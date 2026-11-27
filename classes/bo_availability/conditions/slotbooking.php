@@ -549,6 +549,20 @@ class slotbooking implements bo_condition {
             'teachers' => array_values(array_unique($allteacherids)),
         ];
 
+        // An answer that is updated in place, like a cart reservation that gets booked, keeps
+        // what it holds already: without this the json written below, which carries the slot
+        // data alone, replaces the stored one and the form data of the booking is lost. The
+        // slot data itself is always written anew.
+        if ($excludeanswerid > 0 && empty($newanswer->json)) {
+            $stored = json_decode((string)$DB->get_field('booking_answers', 'json', ['id' => $excludeanswerid]), true);
+            if (is_array($stored)) {
+                unset($stored['slot']);
+                if (!empty($stored)) {
+                    $newanswer->json = json_encode($stored);
+                }
+            }
+        }
+
         slot_answer::set_slot_data($newanswer, $slotdata);
 
         // A reservation can expire before the payment is confirmed: keep the selection until the user is booked.

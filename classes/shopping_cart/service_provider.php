@@ -1313,6 +1313,17 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
                         return false;
                     }
                 }
+                // On a slot booking option the places also have to fit on the reserved slots.
+                if (!empty($settings->slotconfig)) {
+                    $ranges = [];
+                    foreach (slot_answer::get_slot_data((object)$answer)['slots'] ?? [] as $slot) {
+                        $ranges[] = [(int)$slot['start'], (int)$slot['end']];
+                    }
+                    $answerid = (int)(((object)$answer)->baid ?? 0);
+                    if (!empty($ranges) && $nritems > slot_availability::get_free_seats($itemid, $ranges, [$answerid])) {
+                        return false;
+                    }
+                }
                 // Adjust the number of items in the booking answer.
                 enrollink::update_number_of_booked_licenses_for_booking_answer($answer, $nritems);
             }
