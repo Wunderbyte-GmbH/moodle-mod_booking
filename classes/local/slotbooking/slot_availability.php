@@ -39,6 +39,54 @@ class slot_availability {
     /** @var array<int, array<int, int>> places held per booking answer, keyed by option id */
     private static $bookedslotplacescache = [];
 
+    /** @var array<int, int> booking answer that is handing one of its places on, keyed by option id */
+    private static $handoveranswerids = [];
+
+    /**
+     * Marks a booking answer as handing one of its places on to another user.
+     *
+     * While a place bought for somebody else is being booked for that user, the seat is still
+     * held by the answer it was bought with. Without this mark the seat would count twice, and
+     * a slot with a single seat could never be handed on. The caller sets the mark right before
+     * booking the receiving user and removes it right after, by passing 0 as answer id.
+     *
+     * @param int $optionid booking option id
+     * @param int $answerid booking answer handing a place on, 0 to remove the mark
+     * @return void
+     */
+    public static function set_handover_answer(int $optionid, int $answerid): void {
+        if ($answerid > 0) {
+            self::$handoveranswerids[$optionid] = $answerid;
+        } else {
+            unset(self::$handoveranswerids[$optionid]);
+        }
+    }
+
+    /**
+     * Number of seats that are free on every one of the given slots.
+     *
+     * @param int $optionid booking option id
+     * @param array $ranges list of [start, end] pairs
+     * @param int[] $excludeanswerids booking answer ids to ignore, e.g. the own answers of the user
+     * @return int the smallest number of free seats among the slots, 0 without slot configuration
+     */
+    public static function get_free_seats(int $optionid, array $ranges, array $excludeanswerids = []): int {
+        $config = self::get_slot_config($optionid);
+        if (empty($config) || empty($ranges)) {
+            return 0;
+        }
+
+        $maxparticipants = max(1, (int)$config->max_participants_per_slot);
+        $holds = slot_move_store::get_active_holds_for_option($optionid);
+        $freeseats = $maxparticipants;
+        foreach ($ranges as [$start, $end]) {
+            $taken = self::count_bookings($optionid, (int)$start, (int)$end, 0, 0, $holds, $excludeanswerids);
+            $freeseats = min($freeseats, $maxparticipants - $taken);
+        }
+
+        return max(0, $freeseats);
+    }
+
     /**
      * Returns configured number of required teachers per slot.
      *
@@ -147,6 +195,7 @@ class slot_availability {
 
         $rangesbyanswer = self::get_booked_slot_ranges_by_answer($optionid);
         $placesbyanswer = self::$bookedslotplacescache[$optionid] ?? [];
+        $handoveranswerid = self::$handoveranswerids[$optionid] ?? 0;
         foreach ($rangesbyanswer as $answerid => $ranges) {
             if ($excludeanswerid > 0 && $answerid === $excludeanswerid) {
                 continue;
@@ -163,7 +212,12 @@ class slot_availability {
                 // An answer takes as many seats as it holds places, once per checked slot. That is
                 // one for a normal booking, several while bought places are not handed on yet,
                 // and none once all of them are.
-                $count += $placesbyanswer[$answerid] ?? 1;
+                $places = $placesbyanswer[$answerid] ?? 1;
+                if ($answerid === $handoveranswerid) {
+                    // One of these places is on its way to the user being checked.
+                    $places = max(0, $places - 1);
+                }
+                $count += $places;
                 break;
             }
         }
@@ -867,7 +921,12 @@ class slot_availability {
             return $result;
         }
 
-        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, $excludeanswerid);
+        // A place that is handed on comes with the teachers of its slot, so the answer handing it
+        // on does not make them busy for the user receiving it.
+        $teacherexcludeanswerid = $excludeanswerid > 0
+            ? $excludeanswerid
+            : (int)(self::$handoveranswerids[$optionid] ?? 0);
+        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, $teacherexcludeanswerid);
         $selectedteachers = array_values(array_unique(array_filter(
             array_map('intval', $selectedteachers),
             static function (int $id): bool {
