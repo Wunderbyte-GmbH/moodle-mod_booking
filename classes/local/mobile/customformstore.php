@@ -28,6 +28,7 @@ namespace mod_booking\local\mobile;
 use cache;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\customform\customformelements;
 use mod_booking\local\pending_prebooking_data;
 use mod_booking\local\slotbooking\slot_availability;
 use mod_booking\singleton_service;
@@ -220,6 +221,18 @@ class customformstore {
                             }
                         }
                     }
+                }
+            } else if (($elementclass = customformelements::get_class((string)$formelement->formtype)) !== null) {
+                // A type of a booking extension validates its own value.
+                $error = $elementclass::validate(
+                    $identifier,
+                    $formelement,
+                    $data,
+                    singleton_service::get_instance_of_booking_option_settings($this->itemid),
+                    $this->userid
+                );
+                if ($error !== '') {
+                    $errors[$identifier] = $error;
                 }
             }
             if (

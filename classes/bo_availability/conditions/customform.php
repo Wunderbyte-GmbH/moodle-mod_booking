@@ -32,6 +32,7 @@ use mod_booking\bo_availability\bo_condition;
 use mod_booking\bo_availability\freezable_condition;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_option_settings;
+use mod_booking\local\customform\customformelements;
 use mod_booking\local\customform_prefill;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\singleton_service;
@@ -281,17 +282,15 @@ class customform implements bo_condition, freezable_condition {
                 get_string('bocondcustomformrestrict', 'mod_booking')
             );
 
-            $formelementsarray = [
-                0 => get_string('noelement', 'mod_booking'),
-                'advcheckbox' => get_string('checkbox', 'mod_booking'),
-                'static' => get_string('displaytext', 'mod_booking'),
-                'shorttext' => get_string('shorttext', 'mod_booking'),
-                'select' => get_string('select', 'mod_booking'),
-                'url' => get_string('bocondcustomformurl', 'mod_booking'),
-                'mail' => get_string('bocondcustomformmail', 'mod_booking'),
-                'deleteinfoscheckboxuser' => get_string('bocondcustomformdeleteinfoscheckboxuser', 'mod_booking'),
-                'enrolusersaction' => get_string('enrolmultipleusers', 'mod_booking'),
-            ];
+            // The built-in types, those of the booking extensions, and the types this option
+            // already uses, so that an element of a disabled extension survives saving.
+            $storedtypes = [];
+            foreach ((array)($this->customsettings->formsarray ?? []) as $storedelement) {
+                if (!empty($storedelement->formtype)) {
+                    $storedtypes[] = (string)$storedelement->formtype;
+                }
+            }
+            $formelementsarray = customformelements::get_select_options($storedtypes);
 
             // We add four potential elements.
             $counter = 1;
