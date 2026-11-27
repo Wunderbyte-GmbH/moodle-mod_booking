@@ -36,6 +36,9 @@ class slot_availability {
     /** @var array<int, array> */
     private static $bookedslotrangecache = [];
 
+    /** @var array<int, array<int, int>> places held per booking answer, keyed by option id */
+    private static $bookedslotplacescache = [];
+
     /**
      * Returns configured number of required teachers per slot.
      *
@@ -62,8 +65,10 @@ class slot_availability {
     public static function clear_request_cache(int $optionid = 0): void {
         if ($optionid > 0) {
             unset(self::$bookedslotrangecache[$optionid]);
+            unset(self::$bookedslotplacescache[$optionid]);
         } else {
             self::$bookedslotrangecache = [];
+            self::$bookedslotplacescache = [];
         }
     }
 
@@ -114,7 +119,8 @@ class slot_availability {
         return $result;
     }
     /**
-     * Returns number of bookings overlapping with the given time window.
+     * Returns the number of seats taken in the given time window: the places held by the
+     * overlapping booking answers plus one per pending move hold.
      *
      * @param int $optionid booking option id
      * @param int $slotstart slot start timestamp
@@ -139,7 +145,9 @@ class slot_availability {
     ): int {
         $count = 0;
 
-        foreach (self::get_booked_slot_ranges_by_answer($optionid) as $answerid => $ranges) {
+        $rangesbyanswer = self::get_booked_slot_ranges_by_answer($optionid);
+        $placesbyanswer = self::$bookedslotplacescache[$optionid] ?? [];
+        foreach ($rangesbyanswer as $answerid => $ranges) {
             if ($excludeanswerid > 0 && $answerid === $excludeanswerid) {
                 continue;
             }
@@ -152,8 +160,10 @@ class slot_availability {
                     continue;
                 }
 
-                $count++;
-                // One answer represents one participant; count it once per checked slot.
+                // An answer takes as many seats as it holds places, once per checked slot. That is
+                // one for a normal booking, several while bought places are not handed on yet,
+                // and none once all of them are.
+                $count += $placesbyanswer[$answerid] ?? 1;
                 break;
             }
         }
@@ -370,6 +380,7 @@ class slot_availability {
 
     /**
      * Returns booked slot ranges grouped by booking answer id, cached for this request.
+     * The places each of these answers holds are cached alongside, for count_bookings().
      *
      * @param int $optionid booking option id
      * @return array
@@ -382,6 +393,7 @@ class slot_availability {
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         if (empty($settings)) {
             self::$bookedslotrangecache[$optionid] = [];
+            self::$bookedslotplacescache[$optionid] = [];
             return [];
         }
 
@@ -389,10 +401,12 @@ class slot_availability {
         $answers = $answersobject->get_answers();
         if (empty($answers)) {
             self::$bookedslotrangecache[$optionid] = [];
+            self::$bookedslotplacescache[$optionid] = [];
             return [];
         }
 
         $rangesbyanswer = [];
+        $placesbyanswer = [];
         foreach ($answers as $answer) {
             $answerid = (int)($answer->baid ?? 0);
             if ($answerid <= 0) {
@@ -410,9 +424,12 @@ class slot_availability {
             }
 
             $rangesbyanswer[$answerid] = $ranges;
+            // The field is nullable and defaults to one place.
+            $placesbyanswer[$answerid] = isset($answer->places) ? max(0, (int)$answer->places) : 1;
         }
 
         self::$bookedslotrangecache[$optionid] = $rangesbyanswer;
+        self::$bookedslotplacescache[$optionid] = $placesbyanswer;
         return $rangesbyanswer;
     }
 
