@@ -26,6 +26,7 @@ This is the complete developer reference for building `bookingextension_*` subpl
 7. [Admin settings integration](#7-admin-settings-integration)
 8. [Option view integration](#8-option-view-integration)
 9. [Uninstall cleanup](#9-uninstall-cleanup)
+10. [Adding booking form elements](#10-adding-booking-form-elements)
 
 ---
 
@@ -194,6 +195,25 @@ public function uninstall_cleanup() {
     parent::uninstall_cleanup();
 }
 ```
+
+---
+
+## 10. Adding booking form elements
+
+An extension can bring its own element types for the booking form (availability condition `customform`). A type is offered in the option form while the extension is installed and enabled.
+
+Put one class per type into the namespace `bookingextension_<name>\local\customformelements` and implement `mod_booking\local\interfaces\bookingextension\customformelement_interface`:
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `get_type()` | `string` | Key of the type: lower case letters and digits, starting with a letter. Stored as `formtype` of the element and part of the answer key `customform_<type>_<elementid>`. Must not be the key of a built-in type or of another extension. |
+| `get_name()` | `string` | Name shown in the type select of the option form |
+| `add_to_form($mform, $identifier, $formelement, $settings, $userid)` | `void` | Adds the element to the booking form. The value has to be submitted under `$identifier`. |
+| `validate($identifier, $formelement, $data, $settings, $userid)` | `string` | Server side check of the submitted value: the error message for the user, or an empty string |
+
+`$formelement` is the element as configured on the option, with `label`, `value` (the free configuration text of the element) and `notempty`.
+
+The submitted value is stored in the booking answer like every other form value. If the extension is disabled or uninstalled, the booking form skips its elements and does not validate them; the elements stay on the option and work again once the extension is back.
 
 ---
 
