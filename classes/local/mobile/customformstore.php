@@ -29,6 +29,7 @@ use cache;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\local\pending_prebooking_data;
+use mod_booking\local\slotbooking\slot_availability;
 use mod_booking\singleton_service;
 use stdClass;
 
@@ -197,6 +198,25 @@ class customformstore {
                                     'mod_booking',
                                     max(0, $freeonlist)
                                 );
+                            }
+                        }
+                        // On a slot booking option the places also have to fit on the selected slots.
+                        if (empty($errors[$identifier]) && !empty($settings->slotconfig)) {
+                            $slotstore = new slotbookingstore($this->userid, (int)$data['id']);
+                            $ranges = $slotstore->get_selected_ranges($slotstore->get_slotbooking_data());
+                            if (!empty($ranges)) {
+                                $freeseats = slot_availability::get_free_seats(
+                                    (int)$data['id'],
+                                    $ranges,
+                                    slot_availability::get_active_answer_ids_for_user((int)$data['id'], $this->userid)
+                                );
+                                if ($nritems > $freeseats) {
+                                    $errors[$identifier] = get_string(
+                                        'error:enrolusersactionexceedscapacity',
+                                        'mod_booking',
+                                        $freeseats
+                                    );
+                                }
                             }
                         }
                     }

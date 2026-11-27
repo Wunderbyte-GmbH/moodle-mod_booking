@@ -23,6 +23,9 @@ use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\event\enrollink_triggered;
 use mod_booking\local\connectedcourse;
+use mod_booking\local\mobile\slotbookingstore;
+use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\local\slotbooking\slot_availability;
 use moodle_url;
 use stdClass;
 
@@ -171,6 +174,12 @@ class enrollink {
             }
         }
 
+        // On a slot booking option the buyer chose the slots. They are handed on with the place.
+        $isslotoption = !empty($settings->slotconfig);
+        if ($isslotoption && !$this->hand_on_slots($userid, (int)$settings->id)) {
+            return MOD_BOOKING_AUTOENROL_STATUS_BLOCKED_BY_CONDITION;
+        }
+
         try {
             $user = singleton_service::get_instance_of_user($userid);
             $booking = singleton_service::get_instance_of_booking_by_cmid($cmid);
@@ -197,8 +206,58 @@ class enrollink {
             }
         } catch (\Exception $e) {
             $courseenrolmentstatus = MOD_BOOKING_AUTOENROL_STATUS_EXCEPTION;
+        } finally {
+            if ($isslotoption) {
+                // The slots are on the booking answer now, or the booking did not happen.
+                slot_availability::set_handover_answer((int)$settings->id, 0);
+                (new slotbookingstore($userid, (int)$settings->id))->delete_slotbooking_data();
+            }
         }
         return $courseenrolmentstatus;
+    }
+
+    /**
+     * Hands the slots of the booking answer this bundle was bought with on to the given user.
+     *
+     * The slots and their teachers become the slot selection of the user, and the answer is marked
+     * as handing a place on, so its seat does not count against the user who receives it.
+     * enrol_user() removes both again once the booking is through.
+     *
+     * @param int $userid the user receiving a place
+     * @param int $optionid
+     * @return bool false if the bundle has no booking answer with slots to hand on
+     */
+    private function hand_on_slots(int $userid, int $optionid): bool {
+        global $DB;
+
+        if (empty($this->bundle->baid)) {
+            return false;
+        }
+        $answer = $DB->get_record('booking_answers', ['id' => $this->bundle->baid, 'optionid' => $optionid]);
+        $slotdata = $answer ? slot_answer::get_slot_data($answer) : null;
+        if (empty($slotdata['slots']) || !is_array($slotdata['slots'])) {
+            return false;
+        }
+
+        $keys = [];
+        foreach ($slotdata['slots'] as $slot) {
+            $keys[] = (int)$slot['start'] . ':' . (int)$slot['end'];
+        }
+        $teachers = [];
+        foreach ($slotdata['teachers_per_slot'] ?? [] as $entry) {
+            if (!empty($entry['teachers'])) {
+                $teachers[(int)$entry['start'] . ':' . (int)$entry['end']] = array_map('intval', $entry['teachers']);
+            }
+        }
+
+        $store = new slotbookingstore($userid, $optionid);
+        $store->set_slotbooking_data((object)[
+            'slot_selection' => implode(',', $keys),
+            'slot_teacher_selection' => json_encode($teachers),
+        ]);
+        slot_availability::set_handover_answer($optionid, (int)$answer->id);
+
+        return true;
     }
 
     /**
