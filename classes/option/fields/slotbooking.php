@@ -373,6 +373,25 @@ class slotbooking extends field_base {
         $mform->addHelpButton('slot_allow_self_rebooking', 'slot_allow_self_rebooking', 'mod_booking');
         $mform->hideIf('slot_allow_self_rebooking', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
 
+        // Hint when the booking instance lets participants cancel, but this option does not allow rebooking:
+        // then participants can only cancel the whole booking, not single slots, and cannot move slots.
+        // Easy to miss, because the buttons are simply not shown. Hidden as soon as the box is ticked.
+        $bookingid = (int)($formdata['bookingid'] ?? 0);
+        if (empty($bookingid) && $currentoptionid > 0) {
+            $bookingid = (int)($settings->bookingid ?? 0);
+        }
+        $bookingsettings = !empty($bookingid) ? singleton_service::get_instance_of_booking_settings_by_bookingid($bookingid) : null;
+        if (!empty($bookingsettings) && (int)($bookingsettings->cancancelbook ?? 0) === 1) {
+            $mform->addElement(
+                'static',
+                'slot_allow_self_rebooking_hint',
+                '',
+                '<div class="alert alert-info">' . get_string('slot_allow_self_rebooking_hint', 'mod_booking') . '</div>'
+            );
+            $mform->hideIf('slot_allow_self_rebooking_hint', 'slot_allow_self_rebooking', 'checked');
+            $mform->hideIf('slot_allow_self_rebooking_hint', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
+        }
+
         // Relative per-slot deadline (minutes, signed) governing both move and cancel.
         // '' = inherit the instance/plugin default. Applies to slot booking regardless of the
         // rebooking opt-in, because it also gates self-cancellation.

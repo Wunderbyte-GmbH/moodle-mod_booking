@@ -1562,6 +1562,9 @@ $string['campaignstart_help'] = 'Wann soll die Kampagne starten?';
 $string['campaigntype'] = 'Kampagnentyp';
 $string['cancancelbookabsolute'] = 'Stornodatum mit fixem Datum setzen';
 $string['cancancelbookallow'] = 'Teilnehmer:innen dürfen Buchungen selbst stornieren';
+$string['cancancelbookallow_help'] = 'Wenn aktiviert, können Teilnehmer:innen ihre Buchung selbst stornieren, im Rahmen der Stornobedingungen unten.
+
+Slot-Buchungsoptionen: Um einzelne Slots zu stornieren (nicht nur die ganze Buchung), muss in der Buchungsoption auch „Umbuchen erlauben“ aktiviert sein.';
 $string['cancancelbookdays'] = 'Nutzer:innen können nur bis n Tage vor Kursstart stornieren. Negative Werte meinen n Tage NACH Kursstart.';
 $string['cancancelbookdays:bookingclosingtime'] = 'Nutzer:innen können nur bis n Tage vor <b>Anmeldeschluss (Buchungsende)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldeschluss.';
 $string['cancancelbookdays:bookingopeningtime'] = 'Nutzer:innen können nur bis n Tage vor <b>Anmeldebeginn (Buchungsbeginn)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldebeginn.';
@@ -4224,7 +4227,15 @@ $string['skipsetbackoptionstable'] = 'Deaktiviere "setbackoptionstable"-Cache-Be
 $string['skipsetbackoptionstable_desc'] = 'Wenn aktiviert, löst die Aufgabe zum Bereinigen von Kampagnen-Caches NICHT das Ereignis "setbackoptionstable" aus. Dies kann die Leistung verbessern, aber zu veralteten Caches führen; nur auf sehr leistungsstarken Sites mit alternativer Cache-Invaliderung aktivieren.';
 $string['slot_add_examiners_to_slots'] = 'Pruefer:innen zu Slots hinzufuegen';
 $string['slot_allow_self_rebooking'] = 'Umbuchen erlauben';
-$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer:innen ihre eigenen gebuchten Slots selbst auf einen anderen freien Slot umbuchen. Es können nur Slots abgegeben werden, die noch nicht begonnen haben, und es können nur Slots in der Zukunft als Ziel gewählt werden. In dieser ersten Version ist das Umbuchen auf preisgleiche Slots beschränkt.';
+$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer:innen ihre eigenen gebuchten Slots ändern:
+
+* Einen Slot auf eine andere freie Zeit verschieben (Button „Slot verschieben oder stornieren“).
+* Einen einzelnen Slot stornieren (Papierkorb-Button neben jedem gebuchten Slot). Dafür muss in der Buchungsinstanz auch „Teilnehmer:innen dürfen Buchungen selbst stornieren“ aktiviert sein.
+
+Ohne diese Einstellung können Teilnehmer:innen nur ihre ganze Buchung stornieren.
+
+Nur Slots vor der „Frist zum Umbuchen/Stornieren“ können geändert werden. Wird auf einen teureren Slot verschoben, kommt die Differenz in den Warenkorb. Bei einem günstigeren Slot wird die Differenz als Guthaben erstattet.';
+$string['slot_allow_self_rebooking_hint'] = 'Teilnehmer:innen können ihre ganze Buchung stornieren, aber keine einzelnen Slots stornieren oder verschieben. Aktivieren Sie dafür „Umbuchen erlauben“.';
 $string['slot_booked_event_description'] = 'Benutzer:in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer:in {$a->userid} mit {$a->slotcount} Slot(s) erstellt.';
 $string['slot_booked_event_name'] = 'Buchungsslot gebucht';
 $string['slot_booked_examiners'] = 'Prüfer:innen';
@@ -4287,7 +4298,9 @@ $string['slot_change_deadline_m30'] = 'Bis 30 Minuten nach Slot-Start';
 $string['slot_change_deadline_m60'] = 'Bis 1 Stunde nach Slot-Start';
 $string['slot_change_deadline_minutes'] = 'Frist zum Umbuchen/Stornieren (relativ zum Slot-Start)';
 $string['slot_change_deadline_minutes_desc'] = 'Websiteweiter Standard in Minuten für die Umbuch-/Storno-Frist, relativ zum Start jedes Slots (positiv = vor Start, 0 = bis Start, negativ = nach Start). Buchungsinstanzen und Optionen können dies überschreiben.';
-$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer:innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.';
+$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer:innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.
+
+Wenn alle gebuchten Slots einer Person diese Frist überschritten haben, sieht sie keinen Button „Slot verschieben oder stornieren“ und keine Papierkorb-Buttons.';
 $string['slot_closing_time'] = 'Schließzeit (HH:MM)';
 $string['slot_compactcalendar_allday'] = 'Ganztägig';
 $string['slot_compactcalendar_day'] = 'Tag';

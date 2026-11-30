@@ -1563,6 +1563,9 @@ $string['campaignstart_help'] = 'When does the campaign start?';
 $string['campaigntype'] = 'Campaign type';
 $string['cancancelbookabsolute'] = 'Set cancellation date with a fixed date';
 $string['cancancelbookallow'] = 'Allow users to cancel their booking themselves';
+$string['cancancelbookallow_help'] = 'If enabled, participants can cancel their booking themselves, within the cancellation conditions below.
+
+Slot booking options: to cancel single slots (not only the whole booking), "Allow rebooking" must also be enabled in the booking option.';
 $string['cancancelbookdays'] = 'Disallow users to cancel their booking n days before start. Minus means, that users can still cancel n days AFTER course start.';
 $string['cancancelbookdays:bookingclosingtime'] = 'Disallow users to cancel their booking n days before <b>registration end</b> (booking closing time). Minus means, that users can still cancel n days AFTER registration end.';
 $string['cancancelbookdays:bookingopeningtime'] = 'Disallow users to cancel their booking n days before <b>registration start</b> (booking opening time). Minus means, that users can still cancel n days AFTER registration start.';
@@ -4212,7 +4215,15 @@ $string['skipsetbackoptionstable'] = 'Disable "setbackoptionstable" cache purge 
 $string['skipsetbackoptionstable_desc'] = 'If enabled, the campaign cache purge task will NOT trigger the "setbackoptionstable" event. This may improve performance but can lead to stale caches; only enable on very high performance sites with an alternative cache invalidation strategy.';
 $string['slot_add_examiners_to_slots'] = 'Add examiners to slots';
 $string['slot_allow_self_rebooking'] = 'Allow rebooking';
-$string['slot_allow_self_rebooking_help'] = 'If enabled, participants can move their own booked slots to another free slot themselves. Only slots that have not yet started can be given up, and only future slots can be chosen as a target. In this first version, rebooking is limited to slots with the same price.';
+$string['slot_allow_self_rebooking_help'] = 'If enabled, participants can change their own booked slots:
+
+* Move a slot to another free time (button "Move or cancel slot").
+* Cancel a single slot (the bin button next to each booked slot). This also needs "Allow users to cancel their booking themselves" in the booking instance.
+
+Without this setting, participants can only cancel their whole booking.
+
+Only slots before the "Move/cancel deadline" can be changed. If a participant moves to a more expensive slot, the difference goes to the shopping cart. For a cheaper slot, the difference is refunded as credit.';
+$string['slot_allow_self_rebooking_hint'] = 'Participants can cancel their whole booking, but they cannot cancel single slots or move slots. Tick "Allow rebooking" for that.';
 $string['slot_booked_event_description'] = 'User with id {$a->adminid} created slot booking answer {$a->baid} (option {$a->optionid}) for user {$a->userid} with {$a->slotcount} slot(s).';
 $string['slot_booked_event_name'] = 'Booking slot booked';
 $string['slot_booked_examiners'] = 'Examiners';
@@ -4275,7 +4286,9 @@ $string['slot_change_deadline_m30'] = 'Until 30 minutes after slot start';
 $string['slot_change_deadline_m60'] = 'Until 1 hour after slot start';
 $string['slot_change_deadline_minutes'] = 'Move/cancel deadline (relative to slot start)';
 $string['slot_change_deadline_minutes_desc'] = 'Site-wide default in minutes for the slot move/cancel deadline, relative to each slot start (positive = before start, 0 = until start, negative = after start). Booking instances and options can override this.';
-$string['slot_change_deadline_minutes_help'] = 'Until when participants may move or cancel a booked slot, relative to that slot\'s start. Each slot is evaluated individually. "Use default" inherits the booking instance or site default.';
+$string['slot_change_deadline_minutes_help'] = 'Until when participants may move or cancel a booked slot, relative to that slot\'s start. Each slot is evaluated individually. "Use default" inherits the booking instance or site default.
+
+If all booked slots of a participant are past this deadline, the participant sees no "Move or cancel slot" button and no bin buttons.';
 $string['slot_closing_time'] = 'Closing time (HH:MM)';
 $string['slot_compactcalendar_allday'] = 'All day';
 $string['slot_compactcalendar_day'] = 'Day';
