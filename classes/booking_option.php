@@ -843,6 +843,11 @@ class booking_option {
                 'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
             ];
             $reservedanswers = $DB->get_records('booking_answers', $reservedconditions);
+            // The payment of a removed reservation can still be confirmed (e.g. an open payment session after the
+            // cart expired): keep the values the user entered for it, so that booking gets them.
+            foreach ($reservedanswers as $reservedanswer) {
+                customform::keep_values_of_removed_reservation($reservedanswer);
+            }
             $DB->delete_records('booking_answers', $reservedconditions);
             // Only a removed reservation gives back what it took: the answers it demoted to previously booked
             // (book again). Without a removed reservation (e.g. cart cleanup after checkout) nothing is reactivated.

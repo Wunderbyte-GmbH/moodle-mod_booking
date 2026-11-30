@@ -925,9 +925,18 @@ class customform implements bo_condition, freezable_condition {
         }
 
         $customformstore = new customformstore($userid, $settings->id);
-        $data = $customformstore->get_customform_data();
+        if ((int) $newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_RESERVED) {
+            // A new reservation carries the values just entered. Values kept from an earlier, removed reservation
+            // must not come back at its checkout (e.g. after the number of places was changed in the cart).
+            $customformstore->delete_kept_data();
+            $data = $customformstore->get_customform_data();
+        } else {
+            // The values come from the cache. When the payment of a reservation is confirmed after the
+            // reservation was removed (e.g. expired), they come from the values kept from that reservation.
+            $data = $customformstore->get_customform_data_for_answer();
+        }
 
-        // Only if we find the form in cache, we save it to the answer.
+        // Only if we find the form data, we save it to the answer.
         // We can just overwrite any preivous answer.
         if ($data) {
             $data = (object)[
@@ -938,9 +947,30 @@ class customform implements bo_condition, freezable_condition {
         }
 
         // We only delete the json when it's booked.
-        if ($newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_BOOKED) {
+        if ((int) $newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_BOOKED) {
             $customformstore->delete_customform_data();
+            $customformstore->delete_kept_data();
         }
+    }
+
+    /**
+     * Keep the form values of a reservation that is removed (e.g. expired in the cart), so a payment confirmed
+     * afterwards books the user with them. The values are taken from the answer as it is at removal, so changes
+     * made in the cart (e.g. the number of places) are kept as well.
+     *
+     * @param stdClass $reservedanswer the reserved booking answer that is removed
+     * @return void
+     */
+    public static function keep_values_of_removed_reservation(stdClass $reservedanswer): void {
+        if ((int) ($reservedanswer->waitinglist ?? -1) !== MOD_BOOKING_STATUSPARAM_RESERVED || empty($reservedanswer->json)) {
+            return;
+        }
+        $json = json_decode((string) $reservedanswer->json);
+        if (empty($json->condition_customform) || !is_object($json->condition_customform)) {
+            return;
+        }
+        $customformstore = new customformstore((int) $reservedanswer->userid, (int) $reservedanswer->optionid);
+        $customformstore->keep_for_reservation($json->condition_customform);
     }
 
     /**
