@@ -4762,6 +4762,7 @@ $string['taskwaitlistheartbeat'] = 'Booking: Waitlist heartbeat (self-healing)';
 $string['teacher'] = 'Teacher';
 $string['teacherdescription'] = 'Description';
 $string['teacherhourslabel'] = 'Hours';
+$string['teachernames'] = 'All teachers of the booking option, separated by commas (only the names, without a heading).';
 $string['teachernotfound'] = 'Teacher could not be found or does not exist.';
 $string['teacherpageshiddenbookingids'] = 'Booking instances to be hidden on teacher pages';
 $string['teacherpagevisibilitymode'] = 'Assigned teachers\' visibility of hidden options on their own teacher page';

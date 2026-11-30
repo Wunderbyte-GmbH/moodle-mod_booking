@@ -4773,6 +4773,7 @@ $string['taskwaitlistheartbeat'] = 'Booking: Wartelisten-Heartbeat (Selbstrepara
 $string['teacher'] = 'Trainer:in';
 $string['teacherdescription'] = 'Beschreibung';
 $string['teacherhourslabel'] = 'Stunden';
+$string['teachernames'] = 'Alle Trainer:innen der Buchungsoption, durch Kommas getrennt (nur die Namen, ohne Überschrift).';
 $string['teachernotfound'] = 'Trainer:in konnte nicht gefunden werden oder existiert nicht.';
 $string['teacherpageshiddenbookingids'] = 'Buchungsinstanzen, die auf Trainer:innen-Seiten nicht angezeigt werden sollen';
 $string['teacherpagevisibilitymode'] = 'Sichtbarkeit versteckter Optionen für zugewiesene Trainer:innen auf dem eigenen Trainerprofil';
