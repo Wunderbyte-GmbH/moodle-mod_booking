@@ -3739,6 +3739,7 @@ $string['redirectonlogintocourse_desc'] = 'If enabled, users will be redirected 
 $string['relatedcourseidneeded'] = 'A related course is needed because of your availabilty condition(s).';
 $string['reminder1sent'] = 'First reminder sent';
 $string['reminder2sent'] = 'Second reminder sent';
+$string['reminderslot'] = 'The booked slot this reminder is about (date, start and end). Only in rules with the date field "Start of every booked slot".';
 $string['reminderteachersent'] = 'Teacher reminder sent';
 $string['removeafterminutes'] = 'Remove activity completion after N minutes';
 $string['removeoptionfromfavorites'] = 'Remove from favorites';
@@ -3845,6 +3846,7 @@ $string['ruleoptionfieldoptiondatestarttime'] = 'Start of every session (date)';
 $string['ruleoptionfieldpollurl'] = 'Poll url (pollurl)';
 $string['ruleoptionfieldpollurlteachers'] = 'Teachers poll url (pollurlteachers)';
 $string['ruleoptionfieldselflearningcourseenddate'] = 'End date of self-learning course';
+$string['ruleoptionfieldslotstarttime'] = 'Start of every booked slot';
 $string['ruleoptionfieldtext'] = 'Name of the booking option (text)';
 $string['ruleoptionfieldtype'] = 'Option type (type): 0 = default, 1 = self-learning course, 2 = slot booking';
 $string['rulereactonchangeevent_desc'] = 'For the "Booking option updated" event, you can specify options here: <a href="{$a}">Booking Plugin Settings</a>.';

@@ -3754,6 +3754,7 @@ $string['redirectonlogintocourse_desc'] = 'Falls aktiviert, werden Nutzer nach d
 $string['relatedcourseidneeded'] = 'Aufgrund Ihrer Verfügbarkeits-Einstellungen muss ein verknüpfter Moodle-Kurs angegeben werden.';
 $string['reminder1sent'] = 'Erste Benachrichtigung versendet';
 $string['reminder2sent'] = 'Zweite Benachrichtigung versendet';
+$string['reminderslot'] = 'Der gebuchte Slot, um den es in dieser Erinnerung geht (Datum, Beginn und Ende). Nur in Regeln mit dem Datumsfeld "Beginn jedes gebuchten Slots".';
 $string['reminderteachersent'] = 'Benachrichtigung an Trainer:in versendet';
 $string['removeafterminutes'] = 'Aktivitätsabschluss nach N Minuten entfernen';
 $string['removeoptionfromfavorites'] = 'Aus Favoriten entfernen';
@@ -3858,6 +3859,7 @@ $string['ruleoptionfieldoptiondatestarttime'] = 'Beginn eines jeden Termins';
 $string['ruleoptionfieldpollurl'] = 'Umfragelink (pollurl)';
 $string['ruleoptionfieldpollurlteachers'] = 'Umfragelink für Trainer:innen (pollurlteachers)';
 $string['ruleoptionfieldselflearningcourseenddate'] = 'Enddatum eines Selbstlernkurses';
+$string['ruleoptionfieldslotstarttime'] = 'Beginn jedes gebuchten Slots';
 $string['ruleoptionfieldtext'] = 'Name der Buchungsoption (text)';
 $string['ruleoptionfieldtype'] = 'Art der Buchungsoption (type): 0 = Standard, 1 = Selbstlernkurs, 2 = Slot-Buchung';
 $string['rulereactonchangeevent_desc'] = 'Für das "Buchungsoption aktualisiert" Event können Sie Ihre Einstellungen hier ändern: <a href="{$a}">Einstellungen</a>';

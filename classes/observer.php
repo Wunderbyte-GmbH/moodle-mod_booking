@@ -210,12 +210,20 @@ class mod_booking_observer {
      *
      * The booked times of a slot option live in its booking answers, so every change of them has to reach
      * the user's calendar. All three slot events carry the option (other['optionid']) and the booked user.
+     * A moved slot also needs its reminders (rules with the date field "Start of every booked slot") at the
+     * new time, so the time-based rules run again for this user. The reminder of the old time is not sent,
+     * because the rule checks again before sending. Booking runs the rules anyway, releasing needs no new one.
      *
      * @param \core\event\base $event bookinganswer_slotbooked, bookinganswer_slotmoved or bookinganswer_slotcancelled
      * @return void
      */
     public static function bookinganswer_slots_changed(\core\event\base $event) {
-        slot_calendar::sync_user_events((int)($event->other['optionid'] ?? 0), (int)$event->relateduserid);
+        $optionid = (int)($event->other['optionid'] ?? 0);
+        slot_calendar::sync_user_events($optionid, (int)$event->relateduserid);
+
+        if ($event instanceof \mod_booking\event\bookinganswer_slotmoved && !empty($optionid)) {
+            rules_info::execute_rules_for_option($optionid, (int)$event->relateduserid);
+        }
     }
 
     /**
