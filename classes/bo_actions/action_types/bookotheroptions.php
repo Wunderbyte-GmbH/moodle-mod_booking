@@ -62,7 +62,12 @@ class bookotheroptions extends booking_action {
         }
 
         foreach ($actiondata->bookotheroptionsselect as $optionid) {
-            $option = singleton_service::get_instance_of_booking_option($actiondata->cmid, $optionid);
+            // The other options can live in other booking instances, so the course module comes from each option.
+            $othersettings = singleton_service::get_instance_of_booking_option_settings((int)$optionid);
+            $option = singleton_service::get_instance_of_booking_option(
+                (int)($othersettings->cmid ?: $actiondata->cmid),
+                (int)$optionid
+            );
             $option->user_submit_response(
                 $user,
                 0,

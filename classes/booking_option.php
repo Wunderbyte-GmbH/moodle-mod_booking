@@ -5794,7 +5794,9 @@ class booking_option {
             }
         }
         // Make sure, users are enroled to booking option when course is added after users already booked.
-        $bo = singleton_service::get_instance_of_booking_option($cmid, $newoption->id);
+        // When the option was moved to another instance, $cmid still is the one of the old instance.
+        $savedsettings = singleton_service::get_instance_of_booking_option_settings((int)$newoption->id);
+        $bo = singleton_service::get_instance_of_booking_option((int)($savedsettings->cmid ?: $cmid), (int)$newoption->id);
         $ba = singleton_service::get_instance_of_booking_answers($bo->settings);
         foreach ($ba->get_usersonlist() as $bookeduser) {
             $bo->enrol_user_coursestart($bookeduser->id);
