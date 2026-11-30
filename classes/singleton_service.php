@@ -25,6 +25,7 @@ use mod_booking\booking_option;
 use mod_booking\booking_option_settings;
 use mod_booking\booking_settings;
 use mod_booking\placeholders\placeholders_info;
+use moodle_exception;
 use stdClass;
 
 /**
@@ -463,7 +464,7 @@ class singleton_service {
 
         $instance = self::get_instance();
 
-        self::notify_if_option_is_of_another_instance($cmid, $optionid);
+        self::refuse_if_option_is_of_another_instance($cmid, $optionid);
 
         if (isset($instance->bookingoptions[$optionid])) {
             return $instance->bookingoptions[$optionid];
@@ -482,14 +483,15 @@ class singleton_service {
      * A booking option belongs to exactly one booking instance. Callers that ask for an option
      * together with the course module of another instance most probably took both ids from a
      * request without checking that they belong together, and then check rights in the wrong
-     * instance. For now this only tells developers about such callers; the option is still
-     * returned. In a next step the call will be refused.
+     * instance. Such a call is refused: the option is neither built nor cached. Internal callers
+     * that only hold an option id take the course module from booking_option_settings->cmid.
      *
      * @param int $cmid course module id the caller asks with
      * @param int $optionid
      * @return void
+     * @throws moodle_exception
      */
-    private static function notify_if_option_is_of_another_instance(int $cmid, int $optionid): void {
+    private static function refuse_if_option_is_of_another_instance(int $cmid, int $optionid): void {
         if (empty($cmid) || empty($optionid)) {
             return;
         }
@@ -497,10 +499,13 @@ class singleton_service {
         if (empty($optioncmid) || $optioncmid === $cmid) {
             return;
         }
-        debugging(
+        throw new moodle_exception(
+            'invalidcoursemodule',
+            'error',
+            '',
+            null,
             "The booking option $optionid belongs to the course module $optioncmid, but was requested with the "
-            . "course module $cmid. Rights that were checked in the course module $cmid do not count for this option.",
-            DEBUG_DEVELOPER
+            . "course module $cmid. Rights that were checked in the course module $cmid do not count for this option."
         );
     }
 
