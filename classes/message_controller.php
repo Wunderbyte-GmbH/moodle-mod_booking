@@ -271,7 +271,12 @@ class message_controller {
         }
 
         // Booking_option instance.
-        $this->option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        // The course module comes from the option: mails that were scheduled before an option was
+        // moved to another instance still carry the course module of the old instance.
+        $this->option = singleton_service::get_instance_of_booking_option(
+            (int)($this->optionsettings->cmid ?: $cmid),
+            (int)$optionid
+        );
 
         // Resolve the correct message fieldname.
         $this->messagefieldname = $this->get_message_fieldname();

@@ -336,8 +336,10 @@ class mod_booking_observer {
             $event->objectid
         );
 
-        $cmid = $event->contextinstanceid;
-        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        // The event can come from the context of another instance (e.g. while an option is moved),
+        // so the course module comes from the option.
+        $cmid = (int)($settings->cmid ?: $event->contextinstanceid);
+        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, (int)$optionid);
 
         $users = $bookingoption->get_all_users_booked();
         foreach ($users as $user) {
