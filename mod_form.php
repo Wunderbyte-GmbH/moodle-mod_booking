@@ -1148,6 +1148,7 @@ class mod_booking_mod_form extends moodleform_mod {
         $mform->setDefault('disablecancel', (int) booking::get_value_of_json_by_key((int) $bookingid, "disablecancel"));
 
         $mform->addElement('advcheckbox', 'cancancelbook', get_string('cancancelbookallow', 'mod_booking'));
+        $mform->addHelpButton('cancancelbook', 'cancancelbookallow', 'mod_booking');
         $mform->disabledIf('cancancelbook', 'disablecancel', 'eq', 1);
 
         $cancancelbookdaysstring = get_string('cancancelbookdays', 'mod_booking');

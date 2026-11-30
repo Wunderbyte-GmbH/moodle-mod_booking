@@ -73,15 +73,22 @@ Two more examiner pages are reachable from the report of the option — **Studen
 
 | Field | Label | Type | Default | Effect |
 |-------|-------|------|---------|--------|
-| `slot_allow_self_rebooking` | **Allow rebooking** | checkbox | off | Participants may move their own booked slots. |
+| `slot_allow_self_rebooking` | **Allow rebooking** | checkbox | off | Participants may move their own booked slots **and cancel single slots** (bin buttons). Without it, they can only cancel the whole booking. |
 | `slot_change_deadline_minutes` | **Move/cancel deadline (relative to slot start)** | select | *Use default* | Until when a participant may move or cancel a slot. |
 | `slot_buffer_warmup_minutes` | **Warm-up before slot (minutes)** | number | 0 | Blocked time before a slot, e.g. for preparation. |
 | `slot_buffer_cooldown_minutes` | **Cool-down after slot (minutes)** | number | 0 | Blocked time after a slot, e.g. for cleaning or follow-up. |
 | `slot_buffer_combination_mode` | **Adjacent buffer handling** | select | *Buffers are summed* | Whether the cool-down of one slot and the warm-up of the next add up or may overlap. |
 
-*Allow rebooking* help text: *"If enabled, participants can move their own booked slots to another free slot themselves. Only slots that have not yet started can be given up, and only future slots can be chosen as a target. In this first version, rebooking is limited to slots with the same price."*
+*Allow rebooking* switches on two things for participants:
 
-The deadline dropdown offers: *Use default*, *Until 24 hours before slot start*, *Until 12 hours before slot start*, *Until 2 hours before slot start*, *Until 1 hour before slot start*, *Until 30 minutes before slot start*, *Until slot start*, *Until 30 minutes after slot start*, *Until 1 hour after slot start*. *Use default* inherits the booking instance setting, which in turn inherits the site setting. The deadline is evaluated **per individual slot**. Details in [Moving, cancelling and rebooking](move_cancel_rebook.md).
+- **Move** a slot to another free time (button *"Move or cancel slot"*).
+- **Cancel a single slot** (the bin button next to each booked slot). This also needs *"Allow users to cancel their booking themselves"* in the booking instance.
+
+Without it, participants can only cancel their whole booking. If the booking instance allows cancelling but *Allow rebooking* is off, the option form shows a hint below the checkbox.
+
+A move to a more expensive slot goes through the shopping cart; for a cheaper slot the difference is refunded as credit (see [Prices and shopping cart](prices_and_cart.md)).
+
+The deadline dropdown offers: *Use default*, *Until 24 hours before slot start*, *Until 12 hours before slot start*, *Until 2 hours before slot start*, *Until 1 hour before slot start*, *Until 30 minutes before slot start*, *Until slot start*, *Until 30 minutes after slot start*, *Until 1 hour after slot start*. *Use default* inherits the booking instance setting, which in turn inherits the site setting. The deadline is evaluated **per individual slot**. If all booked slots of a participant are past the deadline, the participant sees no *"Move or cancel slot"* button and no bin buttons. Details in [Moving, cancelling and rebooking](move_cancel_rebook.md).
 
 Buffer behaviour is explained in [Capacity and availability](capacity_and_availability.md#buffers).
 
