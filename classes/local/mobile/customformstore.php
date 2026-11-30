@@ -28,6 +28,7 @@ namespace mod_booking\local\mobile;
 use cache;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\pending_prebooking_data;
 use mod_booking\singleton_service;
 use stdClass;
 
@@ -43,6 +44,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class customformstore {
+    /** @var string area of the form values in the data kept for reservations */
+    public const PENDINGAREA = 'customform';
+
     /** @var int */
     protected $userid = 0;
 
@@ -90,6 +94,39 @@ class customformstore {
      */
     public function delete_customform_data() {
         $this->cache->delete($this->cachekey);
+    }
+
+    /**
+     * Form values to be written into a booking answer: from the cache or, if the cache entry is gone,
+     * from the data kept for a reservation (payment confirmed after the reservation expired).
+     *
+     * @return object|false
+     */
+    public function get_customform_data_for_answer() {
+        $data = $this->get_customform_data();
+        if (!empty($data)) {
+            return $data;
+        }
+        return pending_prebooking_data::get($this->userid, $this->itemid, self::PENDINGAREA);
+    }
+
+    /**
+     * Keep the form values of a reservation until the user is booked.
+     *
+     * @param object $data
+     * @return void
+     */
+    public function keep_for_reservation($data): void {
+        pending_prebooking_data::save($this->userid, $this->itemid, self::PENDINGAREA, $data);
+    }
+
+    /**
+     * Remove the form values kept for a reservation.
+     *
+     * @return void
+     */
+    public function delete_kept_data(): void {
+        pending_prebooking_data::delete($this->userid, $this->itemid, self::PENDINGAREA);
     }
 
     /**

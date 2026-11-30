@@ -110,4 +110,13 @@ $tasks = [
         'dayofweek' => '*',
         'month' => '*',
     ],
+    // Remove data kept for cart reservations after its lifetime, every hour.
+    ['classname' => 'mod_booking\task\cleanup_pending_prebooking_data',
+        'blocking' => 0,
+        'minute' => '17',
+        'hour' => '*',
+        'day' => '*',
+        'dayofweek' => '*',
+        'month' => '*',
+    ],
 ];

@@ -6125,5 +6125,30 @@ function xmldb_booking_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026112502, 'booking');
     }
 
+    if ($oldversion < 2026113000) {
+        // Data a user entered before booking (form values, slot selection) is kept for cart reservations,
+        // so a payment confirmed after the reservation expired still books with this data.
+        $table = new xmldb_table('booking_pending_data');
+
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('optionid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('area', XMLDB_TYPE_CHAR, '100', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('json', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+
+        $table->add_index('userid-optionid-area', XMLDB_INDEX_UNIQUE, ['userid', 'optionid', 'area']);
+        $table->add_index('timecreated', XMLDB_INDEX_NOTUNIQUE, ['timecreated']);
+
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026113000, 'booking');
+    }
+
     return true;
 }

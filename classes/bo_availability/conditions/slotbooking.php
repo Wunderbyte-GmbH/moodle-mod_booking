@@ -442,7 +442,9 @@ class slotbooking implements bo_condition {
         }
 
         $store = new slotbookingstore($userid, $optionid);
-        $cached = $store->get_slotbooking_data();
+        // The selection comes from the cache. When the payment of a reservation is confirmed after the
+        // reservation has expired, the cache entry may be gone and the selection comes from the data kept for it.
+        $cached = $store->get_slotbooking_data_for_answer();
         $ranges = $store->get_selected_ranges($cached);
         if (empty($ranges)) {
             return;
@@ -549,6 +551,11 @@ class slotbooking implements bo_condition {
 
         slot_answer::set_slot_data($newanswer, $slotdata);
 
+        // A reservation can expire before the payment is confirmed: keep the selection until the user is booked.
+        if (isset($newanswer->waitinglist) && (int)$newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_RESERVED) {
+            $store->keep_for_reservation((object)$cached);
+        }
+
         if (
             isset($newanswer->waitinglist)
             && in_array(
@@ -558,6 +565,7 @@ class slotbooking implements bo_condition {
             )
         ) {
             $store->delete_slotbooking_data();
+            $store->delete_kept_data();
         }
     }
 

@@ -272,6 +272,18 @@ class provider implements
         );
 
         $collection->add_database_table(
+            'booking_pending_data',
+            [
+                'userid' => 'privacy:metadata:bookingpendingdata:userid',
+                'optionid' => 'privacy:metadata:bookingpendingdata:optionid',
+                'area' => 'privacy:metadata:bookingpendingdata:area',
+                'json' => 'privacy:metadata:bookingpendingdata:json',
+                'timecreated' => 'privacy:metadata:bookingpendingdata:timecreated',
+            ],
+            'privacy:metadata:bookingpendingdata'
+        );
+
+        $collection->add_database_table(
             'booking_slot_student_teacher',
             [
                 'optionid' => 'privacy:metadata:bookingslotstudentteacher:optionid',
@@ -599,6 +611,7 @@ class provider implements
             // Slot booking and sync data is keyed by option, so delete via the options of the instance.
             $optionswhere = 'optionid IN (SELECT id FROM {booking_options} WHERE bookingid = :bookingid)';
             $DB->delete_records_select('booking_bulk_check', $optionswhere, ['bookingid' => $cm->instance]);
+            $DB->delete_records_select('booking_pending_data', $optionswhere, ['bookingid' => $cm->instance]);
             $DB->delete_records_select('booking_slot_moves', $optionswhere, ['bookingid' => $cm->instance]);
             $DB->delete_records_select('booking_slot_student_teacher', $optionswhere, ['bookingid' => $cm->instance]);
             $DB->delete_records_select('booking_teacher_unavailability', $optionswhere, ['bookingid' => $cm->instance]);
@@ -659,6 +672,7 @@ class provider implements
 
         // Slot booking and sync data (keyed by option, not by booking id) is deleted independent of contexts too.
         $DB->delete_records('booking_slot_moves', ['userid' => $userid]);
+        $DB->delete_records('booking_pending_data', ['userid' => $userid]);
         $DB->delete_records('booking_sync_attempts', ['userid' => $userid]);
         $DB->delete_records('booking_slot_student_teacher', ['userid' => $userid]);
         // Where the user is the assigned teacher, the row is primarily the student's booking
@@ -735,6 +749,9 @@ class provider implements
         // Add users with slot moves.
         $userlist->add_from_sql('userid', "SELECT userid FROM {booking_slot_moves}", []);
 
+        // Add users with data kept for cart reservations.
+        $userlist->add_from_sql('userid', "SELECT userid FROM {booking_pending_data}", []);
+
         // Add users with enrolment sync attempts.
         $userlist->add_from_sql('userid', "SELECT userid FROM {booking_sync_attempts}", []);
 
@@ -794,6 +811,7 @@ class provider implements
         $DB->delete_records_select('booking_icalsequence', $select, $params);
         $DB->delete_records_select('booking_optiondates_answers', $select, $params);
         $DB->delete_records_select('booking_slot_moves', $select, $params);
+        $DB->delete_records_select('booking_pending_data', $select, $params);
         $DB->delete_records_select('booking_sync_attempts', $select, $params);
         $DB->delete_records_select('booking_slot_student_teacher', $select, $params);
         // Where a deleted user is the assigned teacher, keep the student's row but drop the reference.
