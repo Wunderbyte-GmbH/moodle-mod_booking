@@ -50,6 +50,10 @@ final class available_places_test extends \advanced_testcase {
         singleton_service::destroy_instance();
         $_POST = [];
         $_GET = [];
+        // The available places filter bypasses the cache. local_wunderbyte_table hides and skips
+        // such filters while "hideallfiltershavingbypasscache" is on (the default), so it is
+        // switched off here to test the filter itself.
+        set_config('hideallfiltershavingbypasscache', 0, 'local_wunderbyte_table');
     }
 
     /**
