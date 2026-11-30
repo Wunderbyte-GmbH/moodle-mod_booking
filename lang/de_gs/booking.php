@@ -442,6 +442,7 @@ $string['nouserfound'] = 'Kein/e Benutzer/in gefunden: ';
 $string['nousers'] = 'Keine Benutzer/innen!';
 $string['onecompetencymustbefound'] = 'Nutzer/in muss mind. eine dieser Kompetenzen haben';
 $string['openbookingdetailinsametab_desc'] = 'Wählen Sie, wie die Detailansicht geöffnet wird, wenn eine/ein Nutzer/in in der Kursliste auf den Titel einer Buchungsoption klickt.';
+$string['optionattachmentspublic_desc'] = 'Wenn diese Einstellung aktiv ist, können die Dateianhänge von Buchungsoptionen von allen heruntergeladen werden, die den Link kennen, auch ohne Anmeldung. Verwenden Sie das, wenn die Anhänge öffentliches Material Ihres Katalogs sind. Ist die Einstellung nicht aktiv, werden die Anhänge nur an angemeldete Nutzer/innen ausgeliefert, die die Buchungsinstanz ansehen dürfen. Bilder von Buchungsoptionen sind immer öffentlich.';
 $string['optiondatesteacheradded'] = 'Trainer/in wurde zu Einzeltermin hinzugefügt';
 $string['optiondatesteacherdeleted'] = 'Trainer/in wurde von Einzeltermin entfernt';
 $string['optiondatesteachersreport_desc'] = 'In diesem Report erhalten Sie eine Übersicht, welche/r Trainer/in an welchem Termin geleitet hat.<br>
