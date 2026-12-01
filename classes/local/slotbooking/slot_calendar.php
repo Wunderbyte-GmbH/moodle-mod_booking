@@ -56,7 +56,15 @@ class slot_calendar {
     public static function sync_user_events(int $optionid, int $userid): void {
         global $DB;
 
-        if (empty($optionid) || empty($userid) || !self::is_slot_option($optionid)) {
+        if (empty($optionid) || empty($userid)) {
+            return;
+        }
+        // The type comes straight from the database, not from the option settings: this also runs
+        // late (rules_info::$eventstoexecute), when the option may be gone. Loading the settings of a
+        // missing option keeps an empty settings object in memory, and in PHPUnit the next test
+        // creates an option with the same id and gets these empty settings.
+        $type = $DB->get_field('booking_options', 'type', ['id' => $optionid]);
+        if ($type === false || (int)$type !== MOD_BOOKING_OPTIONTYPE_SLOTBOOKING) {
             return;
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
