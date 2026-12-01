@@ -26,6 +26,7 @@ namespace mod_booking\option\fields;
 
 use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_option_settings;
+use mod_booking\local\option_edit_access;
 use mod_booking\option\fields_info;
 use mod_booking\option\field_base;
 use mod_booking\output\eventslist as OutputEventslist;
@@ -108,12 +109,19 @@ class eventslist extends field_base {
 
         global $OUTPUT;
 
+        // The list is for everybody who may edit this option, like the form it is shown in. Without
+        // an option (new option, template) it stays with the users who may view the reports of the site.
+        $optionid = (int)($formdata['id'] ?? $formdata['optionid'] ?? 0);
+        $cmid = $optionid > 0 ? (int)(singleton_service::get_instance_of_booking_option_settings($optionid)->cmid ?? 0) : 0;
         $data = new OutputEventslist(
             $formdata['id'] ?? $formdata['optionid'],
             ['\mod_booking\event\bookingoption_updated'],
             'recentupdatescountlabel',
             [],
-            OutputEventslist::get_timecreatedfrom()
+            OutputEventslist::get_timecreatedfrom(),
+            '',
+            [],
+            !empty($cmid) ? option_edit_access::get_table_access($optionid) : []
         );
         $data->icon = 'fa fa-wrench';
         $data->title = get_string('showrecentupdates', 'mod_booking');
