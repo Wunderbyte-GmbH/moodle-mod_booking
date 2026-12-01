@@ -95,6 +95,8 @@ class update_bookingnotes extends external_api {
         return [
             'note' => $note,
             'baid' => $baid,
+            // The note is rendered again with the template edit_bookingnotes and has to stay editable.
+            'editable' => true,
             'warnings' => $warnings,
             'status' => $success,
         ];
@@ -111,6 +113,7 @@ class update_bookingnotes extends external_api {
             'warnings' => new external_warnings(),
             'note' => new external_value(PARAM_TEXT, 'The updated note'),
             'baid' => new external_value(PARAM_INT, 'ID of the booking answer'),
+            'editable' => new external_value(PARAM_BOOL, 'The note can be edited inline', VALUE_OPTIONAL),
             ]);
     }
 }

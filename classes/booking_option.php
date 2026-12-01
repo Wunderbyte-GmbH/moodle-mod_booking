@@ -3415,13 +3415,39 @@ class booking_option {
     }
 
     /**
+     * Add a text on a new line below an existing note.
+     *
+     * @param string|null $existing the note as it is stored
+     * @param string $addition the text to append
+     * @return string
+     */
+    public static function append_note(?string $existing, string $addition): string {
+        $existing = rtrim((string) $existing);
+        $addition = trim($addition);
+        if ($existing === '') {
+            return $addition;
+        }
+        if ($addition === '') {
+            return $existing;
+        }
+        return $existing . "\n" . $addition;
+    }
+
+    /**
      * Change notes for selected users.
      *
      * @param array $allselectedusers
      * @param string $notes
+     * @param bool $append true: add the text below the existing note of each user instead of replacing it
      */
-    public function edit_notes(array $allselectedusers, string $notes): void {
+    public function edit_notes(array $allselectedusers, string $notes, bool $append = false): void {
         global $DB, $COURSE;
+
+        if ($append && trim($notes) === '') {
+            // Nothing to append, the existing notes stay as they are.
+            return;
+        }
+        $notestoadd = $notes;
 
         foreach ($allselectedusers as $ui) {
             $userdata = $DB->get_record_sql(
@@ -3437,6 +3463,9 @@ class booking_option {
             $bookingid = $userdata->bookingid;
             $userid = $userdata->userid;
             $notesold = $userdata->notes;
+            if ($append) {
+                $notes = self::append_note($notesold, $notestoadd);
+            }
             $noteschange = [
                 'notes' => [
                     'notesold' => $notesold,
