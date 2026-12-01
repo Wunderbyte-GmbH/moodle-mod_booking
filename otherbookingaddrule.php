@@ -52,8 +52,12 @@ if (!$context = context_module::instance($cm->id)) {
 
 require_capability('mod/booking:updatebooking', $context);
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 if ($delete == 1) {
-    $DB->delete_records("booking_other", ["id" => $bookingotherid]);
+    // Only a rule of this option is deleted.
+    $DB->delete_records("booking_other", ["id" => $bookingotherid, "optionid" => $optionid]);
     redirect($urlredirect, get_string("deletedrule", "booking"), 5);
 }
 
@@ -80,6 +84,10 @@ if ($mform->is_cancelled()) {
     $bookingother->userslimit = $data->userslimit;
 
     if ($bookingother->id > 0) {
+        // Only a rule of this option is changed.
+        if (!$DB->record_exists('booking_other', ['id' => $bookingother->id, 'optionid' => $optionid])) {
+            throw new moodle_exception('invalidrecord', 'error', '', 'booking_other');
+        }
         $DB->update_record("booking_other", $bookingother);
     } else {
         $DB->insert_record("booking_other", $bookingother);
@@ -92,7 +100,8 @@ if ($mform->is_cancelled()) {
 
     $defaultvalues = new stdClass();
     if ($bookingotherid > 0) {
-        $defaultvalues = $DB->get_record('booking_other', ['id' => $bookingotherid]);
+        // Only a rule of this option is shown.
+        $defaultvalues = $DB->get_record('booking_other', ['id' => $bookingotherid, 'optionid' => $optionid], '*', MUST_EXIST);
         // Must not use course module id here but id of booking_other table.
         $defaultvalues->bookingotherid = $bookingotherid;
         unset($defaultvalues->id);

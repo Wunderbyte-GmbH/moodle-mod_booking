@@ -36,6 +36,9 @@ require_sesskey();
 $context = context_module::instance($cm->id);
 require_capability('mod/booking:updatebooking', $context);
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 $limit = max(1, min(100, $limit));
 $attempts = \mod_booking\local\sync\booking_enrolment::get_recent_attempts_for_option($optionid, $limit);
 

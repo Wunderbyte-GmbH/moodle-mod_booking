@@ -180,6 +180,10 @@ class booking_option {
      */
     public function __construct(int $cmid, int $optionid) {
 
+        // An option is never built with the course module of another booking instance, also not by
+        // code that does not go through the singleton service.
+        singleton_service::require_option_of_cm($cmid, $optionid);
+
         $this->cmid = $cmid;
 
         $this->optionid = $optionid;

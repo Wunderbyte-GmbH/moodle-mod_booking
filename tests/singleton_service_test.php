@@ -145,4 +145,56 @@ final class singleton_service_test extends booking_advanced_testcase {
         $option = singleton_service::get_instance_of_booking_option($cmids['own'], $optionids['own']);
         $this->assertSame($optionids['own'], (int)$option->optionid);
     }
+
+    /**
+     * The check that an option belongs to a course module is the same everywhere: in the function pages
+     * call after their capability check, and in the constructor for code that builds an option directly.
+     * An option without a booking instance (a template) passes.
+     *
+     * @covers \mod_booking\singleton_service::require_option_of_cm
+     * @covers \mod_booking\booking_option::__construct
+     */
+    public function test_option_and_course_module_have_to_belong_together(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $cmids = [];
+        $optionids = [];
+        foreach (['own', 'other'] as $name) {
+            $course = $this->getDataGenerator()->create_course();
+            $booking = $this->getDataGenerator()->create_module('booking', ['course' => $course->id]);
+            $cmids[$name] = (int)$booking->cmid;
+            $optionids[$name] = (int)$plugingenerator->create_option((object)[
+                'bookingid' => $booking->id,
+                'text' => "Option $name",
+            ])->id;
+        }
+        singleton_service::destroy_instance();
+
+        // The own option passes, the option of the other instance does not.
+        singleton_service::require_option_of_cm($cmids['own'], $optionids['own']);
+        try {
+            singleton_service::require_option_of_cm($cmids['own'], $optionids['other']);
+            $this->fail('The option of another instance must be refused.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('invalidcoursemodule', $e->errorcode);
+        }
+
+        // The constructor refuses it as well.
+        try {
+            new booking_option($cmids['own'], $optionids['other']);
+            $this->fail('An option must not be built with the course module of another instance.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('invalidcoursemodule', $e->errorcode);
+        }
+        $option = new booking_option($cmids['other'], $optionids['other']);
+        $this->assertSame($optionids['other'], (int)$option->optionid);
+
+        // A template has no booking instance.
+        $DB->set_field('booking_options', 'bookingid', 0, ['id' => $optionids['own']]);
+        booking_option::purge_cache_for_option($optionids['own']);
+        singleton_service::destroy_instance();
+        singleton_service::require_option_of_cm($cmids['other'], $optionids['own']);
+    }
 }

@@ -807,7 +807,9 @@ class recurringoptions extends field_base {
                             $settings = singleton_service::get_instance_of_booking_by_optionid($optionid);
                             $cmid = $settings->cmid;
                         }
-                        $bo = new booking_option($cmid, $child->id);
+                        // A child can have been moved to another booking instance than its parent.
+                        $childcmid = (int)(singleton_service::get_instance_of_booking_option_settings($child->id)->cmid ?: $cmid);
+                        $bo = new booking_option($childcmid, $child->id);
                         $bo->delete_booking_option();
                         break;
                 }

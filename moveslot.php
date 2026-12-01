@@ -40,6 +40,9 @@ if (!$canmoveslots) {
     require_capability('mod/booking:moveslots', $context);
 }
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 // The booking owner whose slots are being edited (managers act on someone else's answer).
 $movecontext = slot_mover::get_move_context($optionid, $baid);
 $owneruserid = (int)$movecontext['answer']->userid;

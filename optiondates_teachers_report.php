@@ -62,6 +62,9 @@ if (
     die();
 }
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
 
 $bookingoptionname = $settings->text;
