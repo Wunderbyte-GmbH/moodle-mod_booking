@@ -21,6 +21,7 @@ use context_module;
 use context_system;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\local\performance\performance_renderer;
+use mod_booking\local\option_edit_access;
 use mod_booking\local\table_access;
 use mod_booking\output\booked_users;
 use mod_booking\output\bulkcheck;
@@ -86,6 +87,9 @@ final class report_tables_access_test extends advanced_testcase {
             'ruleeditor' => ['mod/booking:editbookingrules' => $this->modulecontext],
             'performanceviewer' => ['mod/booking:viewperformance' => context_system::instance()],
             'bulkcheckmanager' => ['mod/booking:managebulkcheck' => context_system::instance()],
+            'optioneditor' => ['mod/booking:updatebooking' => $this->modulecontext],
+            'optionteacher' => ['mod/booking:editownoption' => $this->modulecontext],
+            'otherteacher' => ['mod/booking:editownoption' => $this->modulecontext],
         ];
         foreach ($capabilities as $name => $usercapabilities) {
             $this->users[$name] = $this->getDataGenerator()->create_user();
@@ -102,6 +106,7 @@ final class report_tables_access_test extends advanced_testcase {
         $option = $plugingenerator->create_option((object)[
             'bookingid' => $booking->id,
             'text' => 'Option with reports',
+            'teachersforoption' => $this->users['optionteacher']->username,
             'courseid' => $course->id,
             'maxanswers' => 5,
         ]);
@@ -233,6 +238,32 @@ final class report_tables_access_test extends advanced_testcase {
         );
         $hash = $this->hash_from_html($eventslist->eventstable);
         $this->assert_audience($hash, ['reportviewer'], ['student', 'mailviewer'], 'log of the report of an option');
+    }
+
+    /**
+     * The list of recent updates in the form of a booking option is for everybody who may edit this
+     * option: users who may edit all options of the instance and the teachers of the option.
+     */
+    public function test_event_log_of_the_option_form(): void {
+        $this->setAdminUser();
+
+        $eventslist = new eventslist(
+            $this->optionid,
+            ['\mod_booking\event\bookingoption_updated'],
+            '',
+            [],
+            0,
+            '',
+            [],
+            option_edit_access::get_table_access($this->optionid)
+        );
+        $hash = $this->hash_from_html($eventslist->eventstable);
+        $this->assert_audience(
+            $hash,
+            ['optioneditor', 'optionteacher'],
+            ['student', 'reportviewer', 'otherteacher'],
+            'log in the form of an option'
+        );
     }
 
     /**
