@@ -234,6 +234,9 @@ $string['cacheturnoffforbookinganswers'] = 'Caching der Antworten (der Buchungen
 $string['caladdascourseevent'] = 'Zum Kalender hinzufügen (nur für Teilnehmer/innen des Moodle-Kurses sichtbar)';
 $string['caladdassiteevent'] = 'Als Website-Termin hinzufügen (für alle Nutzer/innen der Website sichtbar)';
 $string['cancancelbookallow'] = 'Teilnehmer/innen dürfen Buchungen selbst stornieren';
+$string['cancancelbookallow_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre Buchung selbst stornieren, im Rahmen der Stornobedingungen unten.
+
+Slot-Buchungsoptionen: Um einzelne Slots zu stornieren (nicht nur die ganze Buchung), muss in der Buchungsoption auch „Umbuchen erlauben“ aktiviert sein.';
 $string['cancancelbookdays'] = 'Nutzer/innen können nur bis n Tage vor Kursstart stornieren. Negative Werte meinen n Tage NACH Kursstart.';
 $string['cancancelbookdays:bookingclosingtime'] = 'Nutzer/innen können nur bis n Tage vor <b>Anmeldeschluss (Buchungsende)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldeschluss.';
 $string['cancancelbookdays:bookingopeningtime'] = 'Nutzer/innen können nur bis n Tage vor <b>Anmeldebeginn (Buchungsbeginn)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldebeginn.';
@@ -563,12 +566,22 @@ $string['showbookingdetailstoall_desc'] = 'Auch Gäste und ausgeloggte Nutzer/in
 $string['showpriceifnotloggedin'] = 'Preis(e) anzeigen, wenn Nutzer/innen nicht eingeloggt sind';
 $string['showteachersmailinglist'] = 'E-Mail-Liste für alle Trainer/innen anzeigen...';
 $string['slot_add_examiners_to_slots'] = 'Pruefer/innen zu Slots hinzufuegen';
-$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre eigenen gebuchten Slots selbst auf einen anderen freien Slot umbuchen. Es können nur Slots abgegeben werden, die noch nicht begonnen haben, und es können nur Slots in der Zukunft als Ziel gewählt werden. In dieser ersten Version ist das Umbuchen auf preisgleiche Slots beschränkt.';
+$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre eigenen gebuchten Slots ändern:
+
+* Einen Slot auf eine andere freie Zeit verschieben (Button „Slot verschieben oder stornieren“).
+* Einen einzelnen Slot stornieren (Papierkorb-Button neben jedem gebuchten Slot). Dafür muss in der Buchungsinstanz auch „Teilnehmer/innen dürfen Buchungen selbst stornieren“ aktiviert sein.
+
+Ohne diese Einstellung können Teilnehmer/innen nur ihre ganze Buchung stornieren.
+
+Nur Slots vor der „Frist zum Umbuchen/Stornieren“ können geändert werden. Wird auf einen teureren Slot verschoben, kommt die Differenz in den Warenkorb. Bei einem günstigeren Slot wird die Differenz als Guthaben erstattet.';
+$string['slot_allow_self_rebooking_hint'] = 'Teilnehmer/innen können ihre ganze Buchung stornieren, aber keine einzelnen Slots stornieren oder verschieben. Aktivieren Sie dafür „Umbuchen erlauben“.';
 $string['slot_booked_event_description'] = 'Benutzer/in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} mit {$a->slotcount} Slot(s) erstellt.';
 $string['slot_booked_examiners'] = 'Prüfer/innen';
 $string['slot_calendar_teachers'] = 'Gebuchte Pruefer/innen';
 $string['slot_cancelled_event_description'] = 'Benutzer/in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} mit {$a->slotcount} Slot(s) storniert.';
-$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer/innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.';
+$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer/innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.
+
+Wenn alle gebuchten Slots einer Person diese Frist überschritten haben, sieht sie keinen Button „Slot verschieben oder stornieren“ und keine Papierkorb-Buttons.';
 $string['slot_custom_duration_step_minutes_help'] = 'Granularität der wählbaren Slot-Länge zwischen minimaler und maximaler Slot-Dauer. Beispiel: Bei einem Minimum von 15 Minuten, einem Maximum von 30 Minuten und einer Schrittweite von 5 Minuten können Nutzer/innen eine Dauer von 15, 20, 25 oder 30 Minuten wählen.';
 $string['slot_error_teacher_required'] = 'Bitte wählen Sie eine Prüfer/in aus.';
 $string['slot_examiners_per_slot'] = 'Pruefer/innen pro Slot';
@@ -596,6 +609,7 @@ $string['slot_teacher_pool'] = 'Pruefer/innen-Pool';
 $string['slot_teacher_unavailability'] = 'Pruefer/innen-Abwesenheit';
 $string['slot_teachers_required'] = 'Benoetigte Pruefer/innen pro Slot';
 $string['slot_unavailability_scope_system'] = 'System (alle Buchungen mit dieser/diesem Prüfer/in)';
+$string['slotmovenotification_desc'] = 'Wenn ein Slot verschoben wird, bekommt die teilnehmende Person eine Mail von der Buchungsverwalter/in, ebenso die Trainer/innen der Buchungsoption und die Prüfer/innen des Slots. Schalten Sie das aus, wenn eine Buchungsregel auf das Ereignis "Buchungsslot verschoben" diese Mail stattdessen sendet.';
 $string['studentbooked'] = 'Nutzer/innen, die gebucht haben';
 $string['studentbookedandwaitinglist'] = 'Nutzer/innen, die gebucht haben oder auf der Warteliste sind';
 $string['studentdeleted'] = 'Nutzer/innen, die bereits entfernt wurden';
@@ -625,6 +639,7 @@ die innerhalb der letzten X Tage (die Anzahl können Sie hier angeben) auf sicht
 <span class="text-danger">Denken Sie daran, den Tab in den Einstellungen Ihrer Buchungsinstanz hinzuzufügen, nachdem Sie ihn aktiviert haben.</span>';
 $string['taskupdateteachercalendarentries'] = 'Booking: Kalendereinträge der Trainer/innen aktualisieren (Adhoc-Task)';
 $string['teacher'] = 'Trainer/in';
+$string['teachernames'] = 'Alle Trainer/innen der Buchungsoption, durch Kommas getrennt (nur die Namen, ohne Überschrift).';
 $string['teachernotfound'] = 'Trainer/in konnte nicht gefunden werden oder existiert nicht.';
 $string['teacherpageshiddenbookingids'] = 'Buchungsinstanzen, die auf Trainer/innen-Seiten nicht angezeigt werden sollen';
 $string['teacherpagevisibilitymode'] = 'Sichtbarkeit versteckter Optionen für zugewiesene Trainer/innen auf dem eigenen Trainerprofil';
