@@ -44,6 +44,9 @@ if (!has_capability('mod/booking:updatebooking', $context) && !has_capability('m
     require_capability('mod/booking:updatebooking', $context);
 }
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 $baseurl = new moodle_url('/mod/booking/slotrules.php', [
     'id' => $id,
     'optionid' => $optionid,

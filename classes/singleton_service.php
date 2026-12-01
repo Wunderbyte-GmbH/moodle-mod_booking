@@ -464,7 +464,7 @@ class singleton_service {
 
         $instance = self::get_instance();
 
-        self::refuse_if_option_is_of_another_instance($cmid, $optionid);
+        self::require_option_of_cm($cmid, $optionid);
 
         if (isset($instance->bookingoptions[$optionid])) {
             return $instance->bookingoptions[$optionid];
@@ -486,12 +486,17 @@ class singleton_service {
      * instance. Such a call is refused: the option is neither built nor cached. Internal callers
      * that only hold an option id take the course module from booking_option_settings->cmid.
      *
+     * This is the one place that decides whether an option id and a course module id belong together.
+     * Pages and web services that receive both ids call it after they checked the rights in the course
+     * module, and before they do anything with the option. An option without a booking instance
+     * (a template, or an id that does not exist) passes, as there is no other instance it could belong to.
+     *
      * @param int $cmid course module id the caller asks with
      * @param int $optionid
      * @return void
      * @throws moodle_exception
      */
-    private static function refuse_if_option_is_of_another_instance(int $cmid, int $optionid): void {
+    public static function require_option_of_cm(int $cmid, int $optionid): void {
         if (empty($cmid) || empty($optionid)) {
             return;
         }
