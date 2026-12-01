@@ -35,6 +35,7 @@ use mod_booking\booking_rules\booking_rules;
 use mod_booking\booking_rules\conditions\select_user_from_event;
 use mod_booking\booking_rules\rules\rule_react_on_event;
 use mod_booking\booking_rules\rules_info;
+use mod_booking\form\rulesform;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\local\mobile\customformstore;
@@ -2311,6 +2312,156 @@ final class rules_test extends booking_advanced_testcase {
             $this->assertStringContainsString($ruledata['actiondata'], $customdata->rulejson);
             $this->assertEquals($student2->id, $message->get_userid());
         }
+    }
+
+    /**
+     * A rule on "Moved up from waiting list" that is created in the rule form can address the user who moved up.
+     *
+     * The rule is created the way an admin does it: the event is chosen in the form, the condition "user from event"
+     * has to offer the affected user for it, and the submitted form is saved. Then a booked user cancels, the user
+     * on the waiting list moves up and has to receive the mail. The user who cancelled triggered the event and
+     * must not receive it.
+     *
+     * @covers \mod_booking\booking_rules\conditions\select_user_from_event::add_condition_to_mform
+     * @covers \mod_booking\booking_rules\conditions\select_user_from_event::add_userselect_to_mform
+     * @covers \mod_booking\booking_rules\conditions\select_user_from_event::execute
+     * @covers \mod_booking\event\bookinganswer_movedupfromwaitinglist
+     * @covers \mod_booking\form\rulesform::process_dynamic_submission
+     *
+     * @param array $bdata
+     *
+     * @dataProvider booking_common_settings_provider
+     */
+    public function test_rule_on_movedupfromwaitinglist_created_in_form_notifies_moved_up_user(array $bdata): void {
+        global $DB;
+
+        $bdata['cancancelbook'] = 1;
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $bookeduser = $this->getDataGenerator()->create_user();
+        $waitinguser = $this->getDataGenerator()->create_user();
+        $teacher = $this->getDataGenerator()->create_user();
+
+        $bdata['course'] = $course->id;
+        $bdata['bookingmanager'] = $teacher->username;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        $this->setAdminUser();
+
+        $this->getDataGenerator()->enrol_user($bookeduser->id, $course->id, 'student');
+        $this->getDataGenerator()->enrol_user($waitinguser->id, $course->id, 'student');
+        $this->getDataGenerator()->enrol_user($teacher->id, $course->id, 'editingteacher');
+
+        // Step 1: With the event chosen in the rule form, the condition offers both users of the event.
+        $eventname = '\mod_booking\event\bookinganswer_movedupfromwaitinglist';
+        $ajaxformdata = ['rule_react_on_event_event' => $eventname];
+        $mform = new \MoodleQuickForm('conditionformtest' . uniqid(), 'post', '');
+        $condition = new select_user_from_event();
+        $condition->add_condition_to_mform($mform, $ajaxformdata);
+        $types = $this->get_select_values($mform, 'condition_select_user_from_event_type');
+        $this->assertContains('relateduserid', $types, 'The user who moved up has to be selectable.');
+        $this->assertContains('userid', $types);
+
+        // Step 2: Submit the rule form with "user affected by the event" and save the rule.
+        $subject = 'You moved up';
+        $submitdata = rulesform::mock_ajax_submit([
+            'contextid' => 1,
+            'rule_name' => 'notifymovedupuser',
+            'ruleisactive' => 1,
+            'bookingruletype' => 'rule_react_on_event',
+            'rule_react_on_event_event' => $eventname,
+            'rule_react_on_event_condition' => '0',
+            'bookingruleconditiontype' => 'select_user_from_event',
+            'condition_select_user_from_event_type' => 'relateduserid',
+            'bookingruleactiontype' => 'send_mail',
+            'action_send_mail_subject' => $subject,
+            'action_send_mail_template' => ['text' => 'A place is yours now.', 'format' => FORMAT_HTML],
+        ]);
+        $ruleform = new rulesform(null, null, 'post', '', [], true, $submitdata, true);
+        $ruleform->set_data_for_dynamic_submission();
+        $this->assertTrue($ruleform->is_validated(), 'The rule form has to validate.');
+        $ruleform->process_dynamic_submission();
+
+        $rules = $DB->get_records('booking_rules', ['eventname' => $eventname]);
+        $this->assertCount(1, $rules);
+        $rulejson = json_decode(reset($rules)->rulejson);
+        $this->assertSame('select_user_from_event', $rulejson->conditionname);
+        // A value the form does not offer is dropped on submission, so this proves the form accepted the choice.
+        $this->assertSame('relateduserid', $rulejson->conditiondata->userfromeventtype);
+
+        // Step 3: An option with one place and a waiting list.
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $record = new stdClass();
+        $record->bookingid = $booking->id;
+        $record->text = 'football';
+        $record->chooseorcreatecourse = 1; // Connected existing course.
+        $record->courseid = $course->id;
+        $record->maxanswers = 1;
+        $record->maxoverbooking = 1; // Enable waitinglist.
+        $record->description = 'Will start in 2050';
+        $record->optiondateid_0 = "0";
+        $record->daystonotify_0 = "0";
+        $record->coursestarttime_0 = strtotime('20 June 2050 15:00');
+        $record->courseendtime_0 = strtotime('20 July 2050 14:00');
+        $record->teachersforoption = $teacher->username;
+        $option1 = $plugingenerator->create_option($record);
+        singleton_service::destroy_booking_option_singleton($option1->id);
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($option1->id);
+        $boinfo = new bo_info($settings);
+        $option = singleton_service::get_instance_of_booking_option($settings->cmid, $settings->id);
+
+        // The first user takes the only place.
+        $this->setUser($bookeduser);
+        booking_bookit::bookit('option', $settings->id, $bookeduser->id);
+        booking_bookit::bookit('option', $settings->id, $bookeduser->id);
+        [$id] = $boinfo->is_available($settings->id, $bookeduser->id, false);
+        $this->assertEquals(MOD_BOOKING_BO_COND_ALREADYBOOKED, $id);
+
+        // The second user lands on the waiting list.
+        $this->setUser($waitinguser);
+        booking_bookit::bookit('option', $settings->id, $waitinguser->id);
+        booking_bookit::bookit('option', $settings->id, $waitinguser->id);
+        [$id] = $boinfo->is_available($settings->id, $waitinguser->id, true);
+        $this->assertEquals(MOD_BOOKING_BO_COND_ONWAITINGLIST, $id);
+
+        // Nobody moved up yet, so the rule did not fire.
+        $this->assertEmpty(\core\task\manager::get_adhoc_tasks('\mod_booking\task\send_mail_by_rule_adhoc'));
+
+        // Step 4: The booked user cancels. This user triggers the event, the waiting user is the affected one.
+        $this->setUser($bookeduser);
+        $option->user_delete_response($bookeduser->id);
+        singleton_service::destroy_booking_option_singleton($option1->id);
+        singleton_service::destroy_booking_answers($option1->id);
+
+        // The waiting user really moved up to a booked place.
+        [$id] = $boinfo->is_available($settings->id, $waitinguser->id, true);
+        $this->assertEquals(MOD_BOOKING_BO_COND_ALREADYBOOKED, $id);
+
+        // Exactly one mail is scheduled, and it is for the user who moved up.
+        $this->setAdminUser();
+        $tasks = \core\task\manager::get_adhoc_tasks('\mod_booking\task\send_mail_by_rule_adhoc');
+        $this->assertCount(1, $tasks);
+        $task = reset($tasks);
+        $this->assertEquals($waitinguser->id, $task->get_custom_data()->userid);
+        $this->assertEquals($subject, $task->get_custom_data()->customsubject);
+
+        // Step 5: Send the mail and check who received it.
+        $sink = $this->redirectMessages();
+        ob_start();
+        $this->runAdhocTasks();
+        $messages = $sink->get_messages();
+        ob_get_clean();
+        $sink->close();
+
+        $rulemessages = array_filter($messages, fn($message) => $message->subject === $subject);
+        $this->assertCount(1, $rulemessages);
+        $rulemessage = reset($rulemessages);
+        $this->assertEquals($waitinguser->id, $rulemessage->useridto);
+        $this->assertStringContainsString('A place is yours now.', $rulemessage->fullmessagehtml);
+        // The user who cancelled triggered the event, but gets no mail from this rule.
+        $this->assertNotEquals($bookeduser->id, $rulemessage->useridto);
     }
 
     /**

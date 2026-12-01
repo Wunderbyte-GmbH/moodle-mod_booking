@@ -148,6 +148,7 @@ class select_user_from_event implements booking_rule_condition {
             'bookinganswer_confirmed',
             'bookinganswer_cancelled',
             'bookingoptionwaitinglist_booked',
+            'bookinganswer_movedupfromwaitinglist',
             'bookingoption_booked',
             'bookinganswer_waitingforconfirmation',
             'teacher_added',
