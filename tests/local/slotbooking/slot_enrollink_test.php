@@ -169,6 +169,32 @@ final class slot_enrollink_test extends booking_advanced_testcase {
     }
 
     /**
+     * All places of the bundle share the examiner of the buyer: the second guest gets the slot
+     * with the same examiner, the first guest does not make the examiner busy for the second.
+     *
+     * @return void
+     */
+    public function test_every_place_of_the_bundle_keeps_the_examiner_of_the_slot(): void {
+        $examiner = self::getDataGenerator()->create_user();
+        [$optionid, $cmid, $users] = $this->create_slot_option(3, 3, [
+            'slot_add_examiners' => 1,
+            'slot_teacher_pool' => [(int)$examiner->id],
+            'slot_teachers_required' => 1,
+        ]);
+        [$buyer, $first, $second] = $users;
+
+        $erlid = $this->buy_places($optionid, $cmid, $buyer, 2, false, [(int)$examiner->id]);
+        $this->assertSame(MOD_BOOKING_AUTOENROL_STATUS_SUCCESS, $this->open_link($optionid, $erlid, $first));
+        $this->assertSame(MOD_BOOKING_AUTOENROL_STATUS_SUCCESS, $this->open_link($optionid, $erlid, $second));
+
+        foreach ([$first, $second] as $guest) {
+            $slotdata = slot_answer::get_slot_data($this->answer($optionid, $guest));
+            $this->assertSame([(int)$examiner->id], array_map('intval', $slotdata['teachers']));
+        }
+        $this->assertSame(0, (int)$this->answer($optionid, $buyer)->places);
+    }
+
+    /**
      * The number of places is limited by the free seats of the selected slot, not only by the
      * places of the option.
      *
