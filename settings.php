@@ -1895,6 +1895,16 @@ if ($ADMIN->fulltree) {
                 PARAM_INT
             )
         );
+        // Slot booking: may participants shorten their own user-defined booking? Off closes the way
+        // around a cancellation fee (book long, shorten shortly before the start).
+        $settings->add(
+            new admin_setting_configcheckbox(
+                'booking/slot_allow_shortening',
+                get_string('slot_allow_shortening', 'mod_booking'),
+                get_string('slot_allow_shortening_desc', 'mod_booking'),
+                1
+            )
+        );
     } else {
         $settings->add(
             new admin_setting_heading(

@@ -155,6 +155,9 @@ class slot_update_service {
             if (count($removed) > count($added) && slot_mover::self_release_policy_blocked($optionid, $userid)) {
                 $errors[] = 'slot_release_policy_blocked';
             }
+            if (count($newkeys) > 0 && self::shortens_userdefined($optionid, $currentslots, $newkeys)) {
+                $errors[] = 'slot_update_no_shorten';
+            }
         }
         $newslots = [];
         foreach ($newkeys as $key) {
@@ -230,6 +233,40 @@ class slot_update_service {
             return 0.0;
         }
         return target_price_policy::calculate_move_delta($optionid, $userid, $currentslots, $newslots);
+    }
+
+    /**
+     * Whether a self-service change shortens a user-defined booking although the site does not allow it.
+     *
+     * With the setting booking/slot_allow_shortening off, a user-defined booking keeps at least its
+     * booked duration: moving or extending it is fine, giving up part of it is not. Otherwise a
+     * cancellation fee could be avoided by shortening shortly before the start (book 10 hours,
+     * shorten to 1 hour the day before). Cancelling the whole booking is not affected; it follows
+     * the cancellation policy. Managers (actor 'manager') do not get here.
+     *
+     * @param int $optionid booking option id
+     * @param array $currentslots current slots as ['start' => int, 'end' => int]
+     * @param array $newkeys target slot keys ("start:end")
+     * @return bool
+     */
+    public static function shortens_userdefined(int $optionid, array $currentslots, array $newkeys): bool {
+        if (get_config('booking', 'slot_allow_shortening') !== '0') {
+            return false;
+        }
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if ((string)($settings->slotconfig->slot_type ?? '') !== 'userdefined') {
+            return false;
+        }
+        $current = 0;
+        foreach ($currentslots as $slot) {
+            $current += max(0, (int)($slot['end'] ?? 0) - (int)($slot['start'] ?? 0));
+        }
+        $new = 0;
+        foreach ($newkeys as $key) {
+            [$start, $end] = self::parse_key((string)$key);
+            $new += max(0, $end - $start);
+        }
+        return $new < $current;
     }
 
     /**
@@ -342,6 +379,10 @@ class slot_update_service {
         }
 
         // Same-count move/swap: validate + resolve the target slots, then price the change.
+        // This path does not run plan(), so the shortening rule is enforced here as well.
+        if (self::shortens_userdefined($optionid, $ctx['currentslots'], $newkeys)) {
+            throw new \moodle_exception('slot_update_no_shorten', 'mod_booking');
+        }
         $resolved = slot_mover::resolve_self_target_slots($optionid, $baid, $keys);
         $delta = self::price_delta(
             $optionid,
