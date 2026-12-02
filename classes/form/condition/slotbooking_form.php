@@ -971,6 +971,11 @@ class slotbooking_form extends dynamic_form {
                 'durationoptions' => $durationoptions,
                 'defaultduration' => $defaultduration,
                 'startintervalminutes' => max(1, (int)($config->slot_start_interval_minutes ?? 30)),
+                // Opening hours as configured (openfrom/openuntil are clipped to "now" for today): with
+                // 00:00 - 24:00 the picker offers every start of the day, a booking then continues into
+                // the following days (see runsPastClosing() in amd/src/condition/slotBooking.js).
+                'openingtime' => (string)($config->opening_time ?? '08:00'),
+                'closingtime' => (string)($config->closing_time ?? '18:00'),
                 'bookable' => 1,
                 'capacity' => $capacity,
                 'bookedranges' => $bookedranges,
