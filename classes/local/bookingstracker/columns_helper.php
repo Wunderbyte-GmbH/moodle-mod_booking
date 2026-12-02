@@ -29,6 +29,7 @@ use context_module;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\singleton_service;
 
@@ -359,8 +360,8 @@ class columns_helper {
     }
 
     /**
-     * Checks if the option has a customform with an enrolusersaction ("enrol multiple users") element,
-     * i.e. if enrollinks can exist for this option.
+     * Checks if the option has a customform with an element that defines places ("enrol multiple users"
+     * or an element of a booking extension), i.e. if enrollinks can exist for this option.
      *
      * @param int $optionid
      * @return bool
@@ -370,14 +371,7 @@ class columns_helper {
             return false;
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
-        // Depending on the stored availability json, return_formelements returns an array or a stdClass.
-        $formelements = (array)customform::return_formelements($settings);
-        foreach ($formelements as $formelement) {
-            if (($formelement->formtype ?? '') === 'enrolusersaction') {
-                return true;
-            }
-        }
-        return false;
+        return customform_places::option_has_places_element($settings);
     }
 
     /**
@@ -403,7 +397,7 @@ class columns_helper {
         foreach ($formelements as $counter => $formelement) {
             if (
                 $includeenrollink
-                && ($formelement->formtype ?? '') === 'enrolusersaction'
+                && customform_places::type_defines_places((string)($formelement->formtype ?? ''))
                 && !isset($columns['enrollink'])
             ) {
                 $columns['enrollink'] = get_string('enrollink', 'booking');

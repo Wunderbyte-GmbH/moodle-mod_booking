@@ -32,6 +32,7 @@ use mod_booking\bo_availability\bo_condition;
 use mod_booking\bo_availability\freezable_condition;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_option_settings;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\customform\customformelements;
 use mod_booking\local\customform_prefill;
 use mod_booking\local\mobile\customformstore;
@@ -973,7 +974,8 @@ class customform implements bo_condition, freezable_condition {
     }
 
     /**
-     * Update places column in case there is a enrolusersaction field.
+     * Update places column in case there is an element that defines places
+     * ("Enrol multiple users" or an element of a booking extension).
      *
      * @param mixed $data
      * @param mixed $newanswer
@@ -987,14 +989,13 @@ class customform implements bo_condition, freezable_condition {
         if (!isset($data->condition_customform)) {
             return false;
         }
-        foreach ($data->condition_customform as $key => $value) {
-            // For the moment, we only support 1 enrolusersaction field.
-            if (strpos($key, 'customform_enrolusersaction_') === 0) {
-                $newanswer->places = $value;
-                return true;
-            }
+        // Only one element per form defines places; the first one counts.
+        $places = customform_places::get_places($data->condition_customform);
+        if ($places === null) {
+            return false;
         }
-        return false;
+        $newanswer->places = $places;
+        return true;
     }
 
     /**

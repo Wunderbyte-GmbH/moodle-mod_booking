@@ -35,6 +35,7 @@ use mod_booking\booking_bookit;
 use mod_booking\booking_option;
 use mod_booking\enrollink;
 use mod_booking\event\booking_failed;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_change_policy;
 use mod_booking\local\slotbooking\slot_move_store;
@@ -142,9 +143,11 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             $answer = $users[$effectiveuserid] ?? [];
             $bookinginformation = $ba->return_all_booking_information($effectiveuserid);
             $nritems = enrollink::return_number_of_booked_licenses_from_booking_answer((object)$answer);
+            $customformdata = json_decode((string)(((object)$answer)->json ?? ''))->condition_customform ?? [];
 
             $numberofitems = empty($nritems) ? 1 : $nritems;
-            $multipliable = empty($nritems) ? 0 : 1;
+            // The places of an element of a booking extension follow its selection and cannot be changed in the cart.
+            $multipliable = (!empty($nritems) && customform_places::is_adjustable_in_cart($customformdata)) ? 1 : 0;
 
             // Slot options have no course dates, so the service period spans the reserved slots.
             [$serviceperiodstart, $serviceperiodend] = self::apply_slotbooking_service_period(
@@ -1305,6 +1308,14 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
 
             $users = $ba->get_usersreserved();
             if ($answer = $users[$userid] ?? null) {
+                // The places of an element of a booking extension follow its selection and cannot be changed here.
+                $customformdata = json_decode((string)(((object)$answer)->json ?? ''))->condition_customform ?? [];
+                if (
+                    customform_places::find_key($customformdata) !== null
+                    && !customform_places::is_adjustable_in_cart($customformdata)
+                ) {
+                    return false;
+                }
                 if (!empty($settings->maxanswers)) {
                     $currentlybooked = enrollink::return_number_of_booked_licenses_from_booking_answer((object)$answer);
                     $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());
