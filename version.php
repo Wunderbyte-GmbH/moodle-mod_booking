@@ -25,12 +25,12 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version = 2026113000;
+$plugin->version = 2026120200;
 $plugin->requires = 2024100700; // Requires this Moodle version. Current: Moodle 4.5.
 $plugin->release = '10.1.1';
 $plugin->maturity = MATURITY_STABLE;
 $plugin->component = 'mod_booking';
 $plugin->supported = [405, 503];
 $plugin->dependencies = [
-    'local_wunderbyte_table' => 2026112500,
+    'local_wunderbyte_table' => 2026120200,
 ];
