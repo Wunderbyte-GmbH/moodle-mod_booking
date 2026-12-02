@@ -239,10 +239,26 @@ const toDayKey = (timestamp, timezone) => {
     }
 };
 
-const snapStartTimestamp = (timestamp, openFrom, openUntil, duration, intervalSeconds) => {
+/**
+ * Whether a userdefined booking may run on past this day's closing time.
+ *
+ * Only for options open around the clock (00:00 - 24:00): the next day then continues seamlessly,
+ * so a start in the evening with a duration of several hours or days is a valid range (car sharing:
+ * Friday 16:00 to Sunday 18:00). The server checks the whole range (is_within_slot_openings(),
+ * maximum days per slot). With any other opening hours a slot must end by closing time.
+ *
+ * @param {Object} daySlot day entry of the custom calendar
+ * @returns {boolean}
+ */
+const runsPastClosing = (daySlot) => String(daySlot?.openingtime || '') === '00:00'
+    && String(daySlot?.closingtime || '') === '24:00';
+
+const snapStartTimestamp = (timestamp, openFrom, openUntil, duration, intervalSeconds, pastClosing = false) => {
     const minStart = Number(openFrom || 0);
-    const maxStart = Math.max(minStart, Number(openUntil || 0) - Math.max(1, Number(duration || 0)));
     const interval = Math.max(1, Number(intervalSeconds || 0));
+    const maxStart = pastClosing
+        ? Math.max(minStart, Number(openUntil || 0) - interval)
+        : Math.max(minStart, Number(openUntil || 0) - Math.max(1, Number(duration || 0)));
     const raw = Math.max(minStart, Math.min(Number(timestamp || 0), maxStart));
     const stepsFromOpen = Math.ceil((raw - minStart) / interval);
     const snapped = minStart + (Math.max(0, stepsFromOpen) * interval);
@@ -277,12 +293,18 @@ const renderCustomDayEditor = (
     if (openFrom <= 0 || openUntil <= openFrom) {
         return;
     }
+    const pastClosing = runsPastClosing(daySlot);
+    // Latest start of this day for a duration: by closing time, or (open around the clock) the
+    // last start interval of the day - the booking then continues into the following days.
+    const latestStart = (duration) => (pastClosing
+        ? Math.max(openFrom, openUntil - startIntervalSeconds)
+        : Math.max(openFrom, openUntil - Math.max(1, duration)));
 
     container.innerHTML = '';
 
     const existingStart = Number(hiddenStartInput.value || 0);
     const selectedDuration = Number(durationSelect.value || 0);
-    const defaultStart = Math.max(openFrom, Math.min(existingStart || openFrom, openUntil - Math.max(1, selectedDuration)));
+    const defaultStart = Math.max(openFrom, Math.min(existingStart || openFrom, latestStart(selectedDuration)));
 
     const info = document.createElement('div');
     info.className = 'small text-muted mb-2';
@@ -308,10 +330,11 @@ const renderCustomDayEditor = (
     const timeInput = document.createElement('select');
     timeInput.className = 'form-select form-select-sm booking-slot-time-input';
     // Only genuinely bookable starts: from the opening time up to closing time minus the
-    // chosen duration, on the configured start interval. A <select> also ends at its last
+    // chosen duration (open around the clock: every start of the day, see latestStart()), on the
+    // configured start interval. A <select> also ends at its last
     // entry, unlike the native time input whose hour/minute wheels wrap around endlessly.
     const rebuildStartOptions = (duration) => {
-        const maxStart = Math.max(openFrom, openUntil - Math.max(1, duration));
+        const maxStart = latestStart(duration);
         const previous = timeInput.value;
         timeInput.innerHTML = '';
         for (let ts = openFrom; ts <= maxStart; ts += startIntervalSeconds) {
@@ -488,7 +511,8 @@ const renderCustomDayEditor = (
             openFrom,
             openUntil,
             duration,
-            startIntervalSeconds
+            startIntervalSeconds,
+            pastClosing
         );
         rebuildStartOptions(duration);
         hiddenStartInput.value = String(clamped);
@@ -1385,7 +1409,8 @@ export async function init(callsiteoptionid) {
                     Number(daySlot.openfrom || 0),
                     Number(daySlot.openuntil || 0),
                     duration,
-                    intervalSeconds
+                    intervalSeconds,
+                    runsPastClosing(daySlot)
                 ));
                 // Programmatic values fire no 'change' - the live validation listens for it.
                 customDurationSelect.dispatchEvent(new Event('change', {bubbles: true}));
