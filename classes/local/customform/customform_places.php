@@ -19,6 +19,7 @@ namespace mod_booking\local\customform;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_option_settings;
 use mod_booking\local\interfaces\bookingextension\customformelement_places_interface;
+use mod_booking\local\interfaces\bookingextension\customformelement_users_interface;
 use stdClass;
 
 /**
@@ -101,6 +102,26 @@ class customform_places {
             return 0;
         }
         return max(0, $classname::get_places($value, $formelement ?? new stdClass()));
+    }
+
+    /**
+     * The users the element that defines the places names.
+     *
+     * @param array|stdClass $data form data, condition_customform of an answer, or an answer
+     * @param stdClass|null $formelement the configured element, if known
+     * @return int[]|null null when no element defines places or the element does not name users
+     */
+    public static function get_users($data, ?stdClass $formelement = null): ?array {
+        $key = self::find_key($data);
+        if ($key === null) {
+            return null;
+        }
+        $classname = customformelements::get_class((string)self::type_of_key($key));
+        if ($classname === null || !is_subclass_of($classname, customformelement_users_interface::class)) {
+            return null;
+        }
+        $userids = $classname::get_users(((array)$data)[$key], $formelement ?? new stdClass());
+        return array_values(array_unique(array_filter(array_map('intval', $userids))));
     }
 
     /**
