@@ -92,8 +92,8 @@ Feature: Enabling installments as admin configuring installments as a teacher an
     ## Validate updates of installment settings
     And I click on "Show recent updates..." "button"
     And I wait until the page is ready
-    And I wait until "2 of 2 records found" "text" exists
-    And I should see "2 of 2 records found" in the "#showEventList" "css_element"
+    And I wait until "2 of 2 updates found" "text" exists
+    And I should see "2 of 2 updates found" in the "#showEventList" "css_element"
     And I should see "[DELETED]" in the "#showEventList .columnclass.description" "css_element"
     And I should see "Down payment : 44" in the "#showEventList .columnclass.description" "css_element"
     And I should see "[NEW]" in the "#showEventList .columnclass.description" "css_element"
