@@ -901,13 +901,18 @@ class price {
      * Price class caches once determined prices and returns them quickly.
      * If no category identifier has been set, it will return the default price.
      *
+     * The price of an option includes what the booking form of the user adds to it (surcharges
+     * of a select, the number of places). Slot booking options apply their slot price rules to
+     * the plain price first and the booking form afterwards, so they ask for the plain price.
+     *
      * @param string $area
      * @param int $itemid
      * @param object|null $user
+     * @param bool $withcustomform false: the price without what the booking form adds to it
      *
      * @return array
      */
-    public static function get_price(string $area, int $itemid, ?object $user = null): array {
+    public static function get_price(string $area, int $itemid, ?object $user = null, bool $withcustomform = true): array {
 
         global $USER;
 
@@ -993,7 +998,7 @@ class price {
         }
 
         if (
-            $area === "option" && isset($price['price'])
+            $withcustomform && $area === "option" && isset($price['price'])
         ) {
             $customformstore = new customformstore($user->id, $itemid);
             $price['price'] = $customformstore->modify_price((float)$price['price'], $categoryidentifier);
