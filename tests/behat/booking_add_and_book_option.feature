@@ -132,7 +132,7 @@ Feature: In a booking instance create booking options
     ## Two entries: creating the option logs its dates (that event also creates the calendar entries),
     ## then the teacher's update. The creation entry used to stay invisible only because the generator
     ## runs in the long-lived behat process, which kept it in the log store buffer until the run ended.
-    And I should see "2 of 2 records found" in the "#showEventList .wb-records-count-label" "css_element"
+    And I should see "2 of 2 updates found" in the "#showEventList .wb-records-count-label" "css_element"
     And I should see "Title:" in the "#showEventList" "css_element"
     And I should see "Option-created" in the "#showEventList" "css_element"
     And I should see "Option-updated" in the "#showEventList" "css_element"
