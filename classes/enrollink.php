@@ -310,7 +310,8 @@ class enrollink {
      * Hands the slots of the booking answer this bundle was bought with on to the given user.
      *
      * The slots and their teachers become the slot selection of the user, and the answer is marked
-     * as handing a place on, so its seat does not count against the user who receives it.
+     * as handing a place on, so its seat does not count against the user who receives it. Neither
+     * it nor the answers of the users who got a place of this bundle before make the teachers busy.
      * enrol_user() removes both again once the booking is through.
      *
      * @param int $userid the user receiving a place
@@ -345,7 +346,19 @@ class enrollink {
             'slot_selection' => implode(',', $keys),
             'slot_teacher_selection' => json_encode($teachers),
         ]);
-        slot_availability::set_handover_answer($optionid, (int)$answer->id);
+
+        // The users who got a place of this bundle before have the same slots and teachers.
+        $sharedanswerids = $DB->get_fieldset_sql(
+            "SELECT ba.id
+               FROM {booking_answers} ba
+               JOIN {booking_enrollink_items} bei ON bei.userid = ba.userid
+              WHERE bei.erlid = :erlid
+                AND bei.consumed = 1
+                AND ba.optionid = :optionid
+                AND ba.id <> :baid",
+            ['erlid' => $this->erlid, 'optionid' => $optionid, 'baid' => (int)$answer->id]
+        );
+        slot_availability::set_handover_answer($optionid, (int)$answer->id, $sharedanswerids);
 
         return true;
     }
