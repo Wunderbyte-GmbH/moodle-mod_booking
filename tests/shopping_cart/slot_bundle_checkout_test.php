@@ -136,6 +136,51 @@ final class slot_bundle_checkout_test extends booking_advanced_testcase {
     }
 
     /**
+     * A price rule of the slots prices one place, and every place of the booking is paid, like the
+     * price of an option without slots. The rule used to be applied after the multiplication by
+     * the places, so a second child on the slot paid only the base price.
+     *
+     * @runInSeparateProcess
+     * @return void
+     */
+    public function test_slot_price_of_a_price_rule_is_paid_per_place(): void {
+        global $DB;
+
+        [$optionid, $buyer] = $this->create_priced_slot_option(3);
+        $ruleid = (int)$DB->insert_record('booking_slot_rule', (object)[
+            'optionid' => $optionid,
+            'ruletype' => 'price',
+            'priority' => 1,
+            'activefrom' => 0,
+            'activeuntil' => 0,
+            'weekdays' => '',
+            'timerangestart' => '08:00',
+            'timerangeend' => '18:00',
+            'timecreated' => time(),
+        ]);
+        $DB->insert_record('booking_slot_rule_price', (object)[
+            'ruleid' => $ruleid,
+            'pricecategoryidentifier' => 'default',
+            'mode' => 'delta',
+            'value' => 15,
+            'currency' => 'EUR',
+        ]);
+        $this->reset_state($optionid);
+
+        $this->setUser($buyer);
+        $this->fill_in_booking_form($optionid, $buyer, 2);
+        shopping_cart::delete_all_items_from_cart($buyer->id);
+        $added = shopping_cart::add_item_to_cart('mod_booking', 'option', $optionid, 0);
+        $this->assertEquals(1, (int)$added['success']);
+
+        // The rule prices one place: both places pay base price and rule.
+        $expected = 2 * (self::SLOTPRICE + 15);
+        $answer = $DB->get_record('booking_answers', ['optionid' => $optionid, 'userid' => $buyer->id], '*', MUST_EXIST);
+        $this->assertEqualsWithDelta($expected, (float)slot_answer::get_slot_data($answer)['price'], 0.001);
+        $this->assertEqualsWithDelta($expected, (float)$added['price'], 0.001);
+    }
+
+    /**
      * The number of places cannot be raised above the seats of the reserved slot in the cart.
      * The refused click leaves cart and reservation as they were.
      *
