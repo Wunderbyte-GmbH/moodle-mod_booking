@@ -88,7 +88,31 @@ class customformstore {
      * @return void
      */
     public function set_customform_data($data) {
-        $this->cache->set($this->cachekey, $data);
+        $this->cache->set($this->cachekey, self::list_values_as_text($data));
+    }
+
+    /**
+     * Values of booking form elements are stored as text. An element of a booking extension may
+     * submit a list (e.g. a multiple select); it is stored comma separated.
+     *
+     * @param mixed $data the submitted form data
+     * @return mixed
+     */
+    private static function list_values_as_text($data) {
+        if (!is_object($data)) {
+            return $data;
+        }
+        foreach (get_object_vars($data) as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            $type = customform_places::type_of_key((string)$key);
+            if ($type === null || customformelements::get_class($type) === null) {
+                continue;
+            }
+            $data->{$key} = implode(',', array_map('strval', array_filter($value, 'is_scalar')));
+        }
+        return $data;
     }
 
     /**

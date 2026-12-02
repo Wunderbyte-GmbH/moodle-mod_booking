@@ -211,6 +211,27 @@ final class customform_extension_places_test extends booking_advanced_testcase {
     }
 
     /**
+     * A list value of an extension element (e.g. a multiple select) is stored comma separated, like
+     * every other value as text.
+     *
+     * @return void
+     */
+    public function test_list_value_is_stored_comma_separated(): void {
+        [$settings, $buyer, $others] = $this->create_option(false, 20);
+
+        $store = new customformstore((int)$buyer->id, (int)$settings->id);
+        $store->set_customform_data((object)[
+            'id' => $settings->id,
+            'userid' => $buyer->id,
+            self::IDENTIFIER => [(string)$others[0]->id, (string)$others[1]->id],
+        ]);
+
+        $data = $store->get_customform_data();
+        $this->assertSame($others[0]->id . ',' . $others[1]->id, $data->{self::IDENTIFIER});
+        $this->assertSame(2, customform_places::get_places($data));
+    }
+
+    /**
      * The Bookings tracker offers the enrol link column for an option with an extension element
      * that defines places.
      *
