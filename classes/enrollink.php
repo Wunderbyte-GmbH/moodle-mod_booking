@@ -23,6 +23,7 @@ use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\event\enrollink_triggered;
 use mod_booking\local\connectedcourse;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\mobile\slotbookingstore;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_availability;
@@ -592,7 +593,7 @@ class enrollink {
             return false;
         };
         $freeplaces = false;
-        $places = $answer->$key;
+        $places = customform_places::places_of_value((string)customform_places::type_of_key($key), $answer->$key);
         if ($places > 0) {
             $freeplaces = true;
         }
@@ -648,8 +649,8 @@ class enrollink {
     }
 
     /**
-     * Check if enrolusersaction from customform applies.
-     * If so, return key of string in bookinganswer. Otherwise return empty string.
+     * Check if an element that defines places (enrolusersaction or an element of a booking
+     * extension) applies. If so, return key of string in bookinganswer. Otherwise return empty string.
      *
      * @param object $answer
      *
@@ -657,15 +658,11 @@ class enrollink {
      *
      */
     public static function enrolusersaction_applies(object $answer): string {
-        foreach ($answer as $key => $value) {
-            if (
-                strpos($key, 'customform_enrolusersaction_') === 0 &&
-                !empty($value)
-            ) {
-                return $key;
-            }
+        $key = customform_places::find_key($answer);
+        if ($key === null || empty($answer->$key)) {
+            return "";
         }
-        return "";
+        return $key;
     }
 
     /**
@@ -865,14 +862,8 @@ class enrollink {
             return 0;
         }
 
-        // Look for keys like customform_enrolusersaction_1, _2, etc.
-        foreach ($data['condition_customform'] as $key => $value) {
-            if (preg_match('/^customform_enrolusersaction_\d+$/', $key)) {
-                return (int) $value;
-            }
-        }
-
-        return 0;
+        // The element that defines places: customform_enrolusersaction_<n> or an element of a booking extension.
+        return customform_places::get_places($data['condition_customform']) ?? 0;
     }
 
     /**
@@ -895,6 +886,12 @@ class enrollink {
         $data = json_decode($answer->json, true);
 
         if (empty($data['condition_customform']) || !is_array($data['condition_customform'])) {
+            return;
+        }
+
+        // Only the plain number of "Enrol multiple users" can be changed. The value of an element of
+        // a booking extension is a selection, the places follow it.
+        if (!customform_places::is_adjustable_in_cart($data['condition_customform'])) {
             return;
         }
 

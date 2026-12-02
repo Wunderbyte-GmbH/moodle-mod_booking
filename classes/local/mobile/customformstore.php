@@ -28,6 +28,7 @@ namespace mod_booking\local\mobile;
 use cache;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\customform\customformelements;
 use mod_booking\local\pending_prebooking_data;
 use mod_booking\local\slotbooking\slot_availability;
@@ -188,37 +189,9 @@ class customformstore {
                     if ($nritems === 0) {
                         $errors[$identifier] = get_string('error:chooseint', 'mod_booking');
                     } else {
-                        $settings = singleton_service::get_instance_of_booking_option_settings($data['id']);
-                        if (!empty($settings->maxanswers)) {
-                            $ba = singleton_service::get_instance_of_booking_answers($settings);
-                            // Usersonlist already contains both booked and reserved users.
-                            $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());
-                            if ($nritems > $freeonlist) {
-                                $errors[$identifier] = get_string(
-                                    'error:enrolusersactionexceedscapacity',
-                                    'mod_booking',
-                                    max(0, $freeonlist)
-                                );
-                            }
-                        }
-                        // On a slot booking option the places also have to fit on the selected slots.
-                        if (empty($errors[$identifier]) && !empty($settings->slotconfig)) {
-                            $slotstore = new slotbookingstore($this->userid, (int)$data['id']);
-                            $ranges = $slotstore->get_selected_ranges($slotstore->get_slotbooking_data());
-                            if (!empty($ranges)) {
-                                $freeseats = slot_availability::get_free_seats(
-                                    (int)$data['id'],
-                                    $ranges,
-                                    slot_availability::get_active_answer_ids_for_user((int)$data['id'], $this->userid)
-                                );
-                                if ($nritems > $freeseats) {
-                                    $errors[$identifier] = get_string(
-                                        'error:enrolusersactionexceedscapacity',
-                                        'mod_booking',
-                                        $freeseats
-                                    );
-                                }
-                            }
+                        $error = $this->places_capacity_error($nritems, (int)$data['id']);
+                        if ($error !== '') {
+                            $errors[$identifier] = $error;
                         }
                     }
                 }
@@ -231,6 +204,17 @@ class customformstore {
                     singleton_service::get_instance_of_booking_option_settings($this->itemid),
                     $this->userid
                 );
+                // If its value defines places, they have to fit like those of "Enrol multiple users".
+                if ($error === '' && customform_places::type_defines_places((string)$formelement->formtype)) {
+                    $nritems = customform_places::places_of_value(
+                        (string)$formelement->formtype,
+                        $data[$identifier] ?? '',
+                        $formelement
+                    );
+                    if ($nritems > 0) {
+                        $error = $this->places_capacity_error($nritems, (int)$data['id']);
+                    }
+                }
                 if ($error !== '') {
                     $errors[$identifier] = $error;
                 }
@@ -322,7 +306,7 @@ class customformstore {
             $additionalprice = 0;
             if (
                 !isset($formelement->formtype) ||
-                !isset($formelement->value)
+                (!isset($formelement->value) && !customform_places::type_defines_places((string)$formelement->formtype))
             ) {
                 continue;
             }
@@ -349,6 +333,18 @@ class customformstore {
                     }
                     break;
                 default:
+                    // An element of a booking extension that defines places multiplies the price like
+                    // "Enrol multiple users".
+                    if (customform_places::type_defines_places((string)$formelement->formtype)) {
+                        $key = customform::get_element_identifier($formelement, (int)$formdatakey);
+                        if (isset($data[$key])) {
+                            $price = $price * customform_places::places_of_value(
+                                (string)$formelement->formtype,
+                                $data[$key],
+                                $formelement
+                            );
+                        }
+                    }
                     break;
             }
         }
@@ -412,5 +408,41 @@ class customformstore {
             return $categoryprices['default'];
         }
         return 0;
+    }
+
+    /**
+     * Checks that the given number of places fits into the free places of the option and, on a slot
+     * booking option, into the free seats of the selected slots.
+     *
+     * @param int $nritems number of places
+     * @param int $optionid
+     * @return string the error message for the user, an empty string if the places fit
+     */
+    private function places_capacity_error(int $nritems, int $optionid): string {
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if (!empty($settings->maxanswers)) {
+            $ba = singleton_service::get_instance_of_booking_answers($settings);
+            // Usersonlist already contains both booked and reserved users.
+            $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());
+            if ($nritems > $freeonlist) {
+                return get_string('error:enrolusersactionexceedscapacity', 'mod_booking', max(0, $freeonlist));
+            }
+        }
+        // On a slot booking option the places also have to fit on the selected slots.
+        if (!empty($settings->slotconfig)) {
+            $slotstore = new slotbookingstore($this->userid, $optionid);
+            $ranges = $slotstore->get_selected_ranges($slotstore->get_slotbooking_data());
+            if (!empty($ranges)) {
+                $freeseats = slot_availability::get_free_seats(
+                    $optionid,
+                    $ranges,
+                    slot_availability::get_active_answer_ids_for_user($optionid, $this->userid)
+                );
+                if ($nritems > $freeseats) {
+                    return get_string('error:enrolusersactionexceedscapacity', 'mod_booking', $freeseats);
+                }
+            }
+        }
+        return '';
     }
 }
