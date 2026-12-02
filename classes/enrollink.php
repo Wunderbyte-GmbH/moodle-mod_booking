@@ -167,14 +167,103 @@ class enrollink {
         $cmid = $this->get_bo_contextid();
         $bo = singleton_service::get_instance_of_booking_option($cmid, $this->bundle->optionid);
         $settings = singleton_service::get_instance_of_booking_option_settings($bo->id);
-        $ba = singleton_service::get_instance_of_booking_answers($settings);
-        $answersusers = $ba->get_users();
-        foreach ($answersusers as $bauserid => $userdata) {
-            if ($userid == $bauserid) {
-                return MOD_BOOKING_AUTOENROL_STATUS_ALREADY_ENROLLED;
+        if ($this->is_booked_in_option($userid, $settings)) {
+            return MOD_BOOKING_AUTOENROL_STATUS_ALREADY_ENROLLED;
+        }
+
+        return $this->book_with_place($userid, $bo, $settings, $cmid);
+    }
+
+    /**
+     * Books the given users with places of this bundle, all of them or none.
+     *
+     * The users do not open the link themselves: the code that calls this is responsible for the
+     * right to book them (e.g. the booking form element that named them has checked it). On a slot
+     * booking option every user gets the slots and teachers of the buyer. The bookings run in one
+     * transaction, so a user who cannot be booked rolls back the users booked before; the places
+     * then stay with the buyer. Inside a transaction that is open already, only the checks before
+     * the first booking protect against a partial result.
+     *
+     * @param int[] $userids
+     * @return bool true if all users are booked
+     */
+    public function enrol_users(array $userids): bool {
+        global $DB;
+
+        $userids = array_values(array_unique(array_filter(array_map('intval', $userids))));
+        if (empty($userids)) {
+            return true;
+        }
+        if (!empty($this->enrolment_blocking()) || count($userids) > $this->free_places_left()) {
+            return false;
+        }
+
+        $cmid = $this->get_bo_contextid();
+        $bo = singleton_service::get_instance_of_booking_option($cmid, $this->bundle->optionid);
+        $settings = singleton_service::get_instance_of_booking_option_settings($bo->id);
+        foreach ($userids as $userid) {
+            if ($this->is_booked_in_option($userid, $settings)) {
+                return false;
             }
         }
 
+        $transaction = $DB->is_transaction_started() ? null : $DB->start_delegated_transaction();
+        try {
+            foreach ($userids as $userid) {
+                $status = $this->book_with_place($userid, $bo, $settings, $cmid);
+                if (!in_array($status, [MOD_BOOKING_AUTOENROL_STATUS_SUCCESS, MOD_BOOKING_AUTOENROL_STATUS_WAITINGLIST], true)) {
+                    throw new \moodle_exception('enrollink:' . $status, 'mod_booking');
+                }
+            }
+            if ($transaction) {
+                $transaction->allow_commit();
+            }
+            $success = true;
+        } catch (\Throwable $e) {
+            if ($transaction) {
+                try {
+                    $transaction->rollback($e);
+                } catch (\Throwable $rethrown) {
+                    // The rollback throws the exception again; the result is reported as false.
+                    unset($rethrown);
+                }
+            }
+            $success = false;
+        }
+
+        // The request caches may hold bookings that were rolled back, or miss the new ones.
+        $optionid = (int)$settings->id;
+        self::destroy_instances();
+        singleton_service::destroy_booking_answers($optionid);
+        booking_option::purge_cache_for_answers($optionid);
+        slot_availability::clear_request_cache($optionid);
+        $this->set_values($this->erlid);
+
+        return $success;
+    }
+
+    /**
+     * Whether the user has a booking answer for the option already.
+     *
+     * @param int $userid
+     * @param booking_option_settings $settings
+     * @return bool
+     */
+    private function is_booked_in_option(int $userid, booking_option_settings $settings): bool {
+        $ba = singleton_service::get_instance_of_booking_answers($settings);
+        return array_key_exists($userid, $ba->get_users());
+    }
+
+    /**
+     * Books the user with a place of this bundle.
+     *
+     * @param int $userid
+     * @param booking_option $bo
+     * @param booking_option_settings $settings
+     * @param int $cmid
+     * @return int one of the MOD_BOOKING_AUTOENROL_STATUS_* constants
+     */
+    private function book_with_place(int $userid, booking_option $bo, booking_option_settings $settings, int $cmid): int {
         // On a slot booking option the buyer chose the slots. They are handed on with the place.
         $isslotoption = !empty($settings->slotconfig);
         if ($isslotoption && !$this->hand_on_slots($userid, (int)$settings->id)) {
@@ -623,6 +712,17 @@ class enrollink {
             }
         }
 
+        // An element that names the users of the booking: book the other users right away. If that
+        // fails, the places stay with the buyer and the link is offered as usual.
+        $users = customform_places::get_users(json_decode((string)($answer->json ?? ''))->condition_customform ?? []);
+        if ($users !== null) {
+            $others = array_values(array_diff($users, [(int)$userid]));
+            if (!empty($others)) {
+                self::get_instance($data->erlid)->enrol_users($others);
+            }
+            $freeplaces = self::get_instance($data->erlid)->free_places_left() > 0;
+        }
+
         if ($freeplaces) {
             $bas = singleton_service::get_instance_of_booking_answers($settings);
             $basanswers = $bas->get_answers();
@@ -686,6 +786,11 @@ class enrollink {
         $data = json_decode($answer->json);
         if (!isset($data->condition_customform)) {
             return true;
+        }
+        // An element that names the users of the booking: the buyer takes a place only as one of them.
+        $users = customform_places::get_users($data->condition_customform);
+        if ($users !== null) {
+            return in_array((int)$answer->userid, $users, true);
         }
         foreach ($data->condition_customform as $key => $value) {
             if (
