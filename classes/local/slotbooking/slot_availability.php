@@ -42,6 +42,9 @@ class slot_availability {
     /** @var array<int, int> booking answer that is handing one of its places on, keyed by option id */
     private static $handoveranswerids = [];
 
+    /** @var array<int, int[]> answers that got a place from the handing answer before, keyed by option id */
+    private static $handoversharedanswerids = [];
+
     /**
      * Marks a booking answer as handing one of its places on to another user.
      *
@@ -50,15 +53,20 @@ class slot_availability {
      * a slot with a single seat could never be handed on. The caller sets the mark right before
      * booking the receiving user and removes it right after, by passing 0 as answer id.
      *
+     * The answers that got a place from the same answer before share its slots and teachers. They
+     * do not make those teachers busy for the user receiving the next place.
+     *
      * @param int $optionid booking option id
      * @param int $answerid booking answer handing a place on, 0 to remove the mark
+     * @param int[] $sharedanswerids answers that got a place from the same answer before
      * @return void
      */
-    public static function set_handover_answer(int $optionid, int $answerid): void {
+    public static function set_handover_answer(int $optionid, int $answerid, array $sharedanswerids = []): void {
         if ($answerid > 0) {
             self::$handoveranswerids[$optionid] = $answerid;
+            self::$handoversharedanswerids[$optionid] = array_values(array_map('intval', $sharedanswerids));
         } else {
-            unset(self::$handoveranswerids[$optionid]);
+            unset(self::$handoveranswerids[$optionid], self::$handoversharedanswerids[$optionid]);
         }
     }
 
@@ -174,6 +182,7 @@ class slot_availability {
      * @param int $slotstart slot start timestamp
      * @param int $slotend slot end timestamp
      * @param int $excludeanswerid booking answer id to ignore in overlap checks
+     * @param int[] $excludeanswerids further booking answer ids to ignore
      * @param int $excludemoveid pending move id to ignore (holder re-validating their own target)
      * @param array|null $holds pending holds to include in overlap checks
      * @param int[] $excludeanswerids additional booking answer ids to ignore (e.g. all of a
@@ -921,12 +930,19 @@ class slot_availability {
             return $result;
         }
 
-        // A place that is handed on comes with the teachers of its slot, so the answer handing it
-        // on does not make them busy for the user receiving it.
-        $teacherexcludeanswerid = $excludeanswerid > 0
-            ? $excludeanswerid
-            : (int)(self::$handoveranswerids[$optionid] ?? 0);
-        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, $teacherexcludeanswerid);
+        // A place that is handed on comes with the teachers of its slot, so neither the answer handing
+        // it on nor the answers that got a place from it before make them busy for the user receiving it.
+        if ($excludeanswerid > 0) {
+            $teacherexcludeanswerids = [$excludeanswerid];
+        } else if (!empty(self::$handoveranswerids[$optionid])) {
+            $teacherexcludeanswerids = array_merge(
+                [(int)self::$handoveranswerids[$optionid]],
+                self::$handoversharedanswerids[$optionid] ?? []
+            );
+        } else {
+            $teacherexcludeanswerids = [];
+        }
+        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, 0, $teacherexcludeanswerids);
         $selectedteachers = array_values(array_unique(array_filter(
             array_map('intval', $selectedteachers),
             static function (int $id): bool {
@@ -1683,7 +1699,8 @@ class slot_availability {
         \stdClass $config,
         int $slotstart,
         int $slotend,
-        int $excludeanswerid = 0
+        int $excludeanswerid = 0,
+        array $excludeanswerids = []
     ): array {
         global $DB;
 
@@ -1708,7 +1725,8 @@ class slot_availability {
                    AND unavailable_until > :slotstart";
 
         $unavailable = array_map('intval', $DB->get_fieldset_sql($sql, $params));
-        $busy = self::get_busy_teacher_ids($teacherids, $slotstart, $slotend, $excludeanswerid);
+        $excludeanswerids = array_values(array_filter(array_map('intval', array_merge([$excludeanswerid], $excludeanswerids))));
+        $busy = self::get_busy_teacher_ids($teacherids, $slotstart, $slotend, $excludeanswerids);
         $blocked = array_values(array_unique(array_merge($unavailable, $busy)));
         $availableids = array_values(array_diff($teacherids, $blocked));
 
@@ -1768,10 +1786,15 @@ class slot_availability {
      * @param int[] $teacherids
      * @param int $slotstart
      * @param int $slotend
-     * @param int $excludeanswerid
+     * @param int[] $excludeanswerids booking answer ids to ignore
      * @return int[]
      */
-    private static function get_busy_teacher_ids(array $teacherids, int $slotstart, int $slotend, int $excludeanswerid = 0): array {
+    private static function get_busy_teacher_ids(
+        array $teacherids,
+        int $slotstart,
+        int $slotend,
+        array $excludeanswerids = []
+    ): array {
         global $DB, $CFG;
 
         require_once($CFG->dirroot . '/mod/booking/lib.php');
@@ -1794,9 +1817,10 @@ class slot_availability {
         ];
             $params = array_merge($params, $notinparams);
 
-        if ($excludeanswerid > 0) {
-            $sql .= ' AND id <> :excludeanswerid';
-            $params['excludeanswerid'] = $excludeanswerid;
+        if (!empty($excludeanswerids)) {
+            [$exclsql, $exclparams] = $DB->get_in_or_equal($excludeanswerids, SQL_PARAMS_NAMED, 'exclanswer', false);
+            $sql .= " AND id {$exclsql}";
+            $params = array_merge($params, $exclparams);
         }
 
         $answers = $DB->get_records_sql($sql, $params);

@@ -111,6 +111,31 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
     }
 
     /**
+     * On a slot with an examiner the users share the examiner of the buyer: booking the first user
+     * does not make the examiner busy for the second one.
+     *
+     * @return void
+     */
+    public function test_users_share_the_examiner_of_the_buyer(): void {
+        $examiner = self::getDataGenerator()->create_user();
+        [$optionid, $cmid, [$buyer, $first, $second]] = $this->create_slot_option(3, 3, [
+            'slot_add_examiners' => 1,
+            'slot_teacher_pool' => [(int)$examiner->id],
+            'slot_teachers_required' => 1,
+        ]);
+
+        $this->buy_for($optionid, $cmid, $buyer, [$first, $second], [(int)$examiner->id]);
+
+        foreach ([$first, $second] as $user) {
+            $answer = $this->answer($optionid, $user);
+            $this->assertSame((int)MOD_BOOKING_STATUSPARAM_BOOKED, (int)$answer->waitinglist);
+            $this->assertSame([(int)$examiner->id], array_map('intval', slot_answer::get_slot_data($answer)['teachers']));
+            $this->assertTrue($this->is_enrolled($user));
+        }
+        $this->assertSame(0, (int)$this->answer($optionid, $buyer)->places);
+    }
+
+    /**
      * The buyer books for themselves and one other user: the buyer keeps one place and is enrolled.
      *
      * @return void
@@ -238,9 +263,10 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
      * @param int $cmid
      * @param \stdClass $buyer
      * @param \stdClass[] $users
+     * @param int[] $examiners examiners the buyer chooses for the slot
      * @return string
      */
-    private function buy_for(int $optionid, int $cmid, \stdClass $buyer, array $users): string {
+    private function buy_for(int $optionid, int $cmid, \stdClass $buyer, array $users, array $examiners = []): string {
         global $DB;
 
         $this->setUser($buyer);
@@ -252,7 +278,10 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
         ]);
         $key = $this->start . ':' . $this->end;
         $store = new slotbookingstore((int)$buyer->id, $optionid);
-        $store->set_slotbooking_data((object)['slot_selection' => $key, 'slot_teacher_selection' => json_encode([])]);
+        $store->set_slotbooking_data((object)[
+            'slot_selection' => $key,
+            'slot_teacher_selection' => json_encode(empty($examiners) ? [] : [$key => $examiners]),
+        ]);
 
         $option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
         $this->assertTrue($option->user_submit_response($buyer, 0, 0, 0, MOD_BOOKING_VERIFIED));
@@ -266,9 +295,10 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
      *
      * @param int $seats participants per slot
      * @param int $students number of students to create
+     * @param array $overrides settings of the option that differ from the defaults of this test
      * @return array [optionid, cmid, students]
      */
-    private function create_slot_option(int $seats, int $students): array {
+    private function create_slot_option(int $seats, int $students, array $overrides = []): array {
         $course = self::getDataGenerator()->create_course();
         $this->connectedcourse = self::getDataGenerator()->create_course();
         /** @var \mod_booking_generator $plugingenerator */
@@ -318,7 +348,7 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
             $record['slot_day_' . $day] = 1;
         }
 
-        $option = $plugingenerator->create_option((object)$record);
+        $option = $plugingenerator->create_option((object)array_merge($record, $overrides));
         $settings = singleton_service::get_instance_of_booking_option_settings($option->id);
         $cmid = (int)$settings->cmid;
         singleton_service::destroy_instance();
