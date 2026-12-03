@@ -197,7 +197,14 @@ class booking_history_table extends wunderbyte_table {
      * @return string
      */
     public function col_usermodified(stdClass $values) {
-        $user = singleton_service::get_instance_of_user($values->usermodified);
+        // The user is unknown for entries that were restored from a backup without this value.
+        if (empty($values->usermodified)) {
+            return '';
+        }
+        $user = singleton_service::get_instance_of_user((int)$values->usermodified);
+        if (empty($user->id)) {
+            return '';
+        }
         return "$user->firstname $user->lastname";
     }
 }

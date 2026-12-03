@@ -191,7 +191,7 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         $historyitem = new backup_nested_element(
             'historyitem',
             ['id'],
-            ['bookingid', 'optionid', 'answerid', 'userid', 'status', 'json']
+            ['bookingid', 'optionid', 'answerid', 'userid', 'status', 'usermodified', 'timecreated', 'json']
         );
 
         // Booking rules that are scoped to this instance (linked via the module contextid).
@@ -324,6 +324,7 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
 
         // Define id annotations.
         $answer->annotate_ids('user', 'userid');
+        $historyitem->annotate_ids('user', 'usermodified');
         $option->annotate_ids('user', 'usercreated');
         $option->annotate_ids('user', 'usermodified');
 

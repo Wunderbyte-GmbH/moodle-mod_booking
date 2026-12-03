@@ -654,6 +654,10 @@ class restore_booking_activity_structure_step extends restore_activity_structure
         $data->optionid = $this->get_mappingid('booking_option', $data->optionid);
         $data->answerid = $this->get_mappingid('booking_answers', $data->answerid);
         $data->userid = $this->get_mappingid('user', $data->userid);
+        // Backups of older versions contain neither usermodified nor timecreated.
+        // We use 0 for a user who is unknown or not part of the restore.
+        $data->usermodified = empty($data->usermodified) ? 0 : (int)$this->get_mappingid('user', $data->usermodified);
+        $data->timecreated = (int)($data->timecreated ?? 0);
 
         $DB->insert_record('booking_history', $data);
     }
