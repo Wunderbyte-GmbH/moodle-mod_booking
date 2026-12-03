@@ -38,6 +38,7 @@ namespace mod_booking\local\slotbooking;
 use context_module;
 use local_shopping_cart\shopping_cart;
 use mod_booking\booking_option_settings;
+use mod_booking\enrollink;
 use mod_booking\local\credits\user_credits;
 use mod_booking\singleton_service;
 use moodle_exception;
@@ -174,6 +175,9 @@ class slot_update_service {
 
         $delta = self::price_delta($optionid, $userid, $answer, $currentslots, $newslots);
 
+        // The buyer of a bundle who manages its bookings changes the slots for all its users.
+        $errors = array_merge($errors, self::bundle_errors($optionid, $answer, $added, $delta));
+
         if (count($newkeys) === 0) {
             $route = 'cancel';
         } else if (!$isself) {
@@ -229,7 +233,54 @@ class slot_update_service {
         if (user_credits::answer_paid_with_credits($answer)) {
             return 0.0;
         }
-        return target_price_policy::calculate_move_delta($optionid, $userid, $currentslots, $newslots);
+        $delta = target_price_policy::calculate_move_delta($optionid, $userid, $currentslots, $newslots);
+
+        // The buyer of a bundle who manages its bookings pays the slots of all places of the bundle.
+        $bundle = enrollink::get_managed_bundle_of_answer((int)$answer->id);
+        if ($bundle !== null) {
+            $delta *= max(1, (int)$bundle->places);
+        }
+        return $delta;
+    }
+
+    /**
+     * Why the buyer of a bundle who manages its bookings cannot change the slots like this.
+     *
+     * The change applies to every user of the bundle, so every new slot needs a seat for each of
+     * them. A change that costs more is refused: the payment of the difference holds the new slot
+     * for one place only.
+     *
+     * @param int $optionid booking option id
+     * @param stdClass $answer booking answer of the buyer
+     * @param string[] $added slot keys ("start:end") the change adds
+     * @param float $delta net price difference of the change
+     * @return string[] lang string ids, empty if the change is possible or the answer is not a buyer
+     */
+    private static function bundle_errors(int $optionid, stdClass $answer, array $added, float $delta): array {
+        $bundle = enrollink::get_managed_bundle_of_answer((int)$answer->id);
+        if ($bundle === null) {
+            return [];
+        }
+
+        $errors = [];
+        $members = enrollink::get_member_answers($bundle);
+        $seats = max(0, (int)$answer->places) + count($members);
+        $bundleanswerids = array_merge([(int)$answer->id], array_keys($members));
+        foreach ($added as $key) {
+            [$start, $end] = self::parse_key($key);
+            if (
+                $start > 0
+                && $end > $start
+                && slot_availability::get_free_seats($optionid, [[$start, $end]], $bundleanswerids) < $seats
+            ) {
+                $errors[] = 'slot_update_unavailable';
+                break;
+            }
+        }
+        if ($delta > self::PRICE_EPSILON && !user_credits::answer_paid_with_credits($answer)) {
+            $errors[] = 'slot_update_bundle_costs_more';
+        }
+        return $errors;
     }
 
     /**
@@ -269,6 +320,15 @@ class slot_update_service {
     ): array {
         if ($actor === 'manager') {
             return self::apply_manager($optionid, $baid, $keys, $reason);
+        }
+
+        // The buyer of a bundle who manages its bookings changes the slots for all its users: the
+        // change is checked for all of them before anything is saved, and refused with the reason.
+        if (enrollink::get_managed_bundle_of_answer($baid) !== null) {
+            $plan = self::plan($optionid, $baid, $userid, $keys);
+            if (!empty($plan['errors'])) {
+                throw new moodle_exception(reset($plan['errors']), 'mod_booking');
+            }
         }
 
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);

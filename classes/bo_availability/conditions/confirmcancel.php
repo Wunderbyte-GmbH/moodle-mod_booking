@@ -175,7 +175,7 @@ class confirmcancel implements bo_condition {
             // cancellation, so list views do not pay for the query.
             if (
                 $isavailable === false
-                && enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)
+                && enrollink::cancellation_blocked($userid, $settings->id)
             ) {
                 $isavailable = true;
             }

@@ -1039,7 +1039,7 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             }
 
             // Somebody else is booked via the enrollink of this purchase: the booker cannot cancel anymore.
-            if (enrollink::cancellation_blocked_by_used_enrollink($userid ?: (int)$USER->id, $itemid)) {
+            if (enrollink::cancellation_blocked($userid ?: (int)$USER->id, $itemid)) {
                 return false;
             }
 

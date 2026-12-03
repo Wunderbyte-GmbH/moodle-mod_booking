@@ -45,6 +45,9 @@ class slot_availability {
     /** @var array<int, int[]> answers that got a place from the handing answer before, keyed by option id */
     private static $handoversharedanswerids = [];
 
+    /** @var array<int, int[]> answers of a bundle that change their slots together, keyed by option id */
+    private static $bundleanswerids = [];
+
     /**
      * Marks a booking answer as handing one of its places on to another user.
      *
@@ -67,6 +70,26 @@ class slot_availability {
             self::$handoversharedanswerids[$optionid] = array_values(array_map('intval', $sharedanswerids));
         } else {
             unset(self::$handoveranswerids[$optionid], self::$handoversharedanswerids[$optionid]);
+        }
+    }
+
+    /**
+     * Marks the booking answers of a bundle that change their slots together.
+     *
+     * The buyer of a bundle moves the slots for all its users, one answer after the other. They
+     * share the teachers of their slots, so the answers moved before do not make these teachers
+     * busy for the next one. They still take their seats. The caller removes the mark right after
+     * by passing an empty list.
+     *
+     * @param int $optionid booking option id
+     * @param int[] $answerids booking answers of the bundle, empty to remove the mark
+     * @return void
+     */
+    public static function set_bundle_answers(int $optionid, array $answerids): void {
+        if (empty($answerids)) {
+            unset(self::$bundleanswerids[$optionid]);
+        } else {
+            self::$bundleanswerids[$optionid] = array_values(array_map('intval', $answerids));
         }
     }
 
@@ -942,6 +965,8 @@ class slot_availability {
         } else {
             $teacherexcludeanswerids = [];
         }
+        // The answers of a bundle that move together share their teachers too.
+        $teacherexcludeanswerids = array_merge($teacherexcludeanswerids, self::$bundleanswerids[$optionid] ?? []);
         $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, 0, $teacherexcludeanswerids);
         $selectedteachers = array_values(array_unique(array_filter(
             array_map('intval', $selectedteachers),
@@ -1681,7 +1706,13 @@ class slot_availability {
             return true;
         }
 
-        $availableids = self::get_available_teacher_ids($config, $slotstart, $slotend, $excludeanswerid);
+        $availableids = self::get_available_teacher_ids(
+            $config,
+            $slotstart,
+            $slotend,
+            $excludeanswerid,
+            self::$bundleanswerids[(int)$config->optionid] ?? []
+        );
 
         return count($availableids) >= $required;
     }
