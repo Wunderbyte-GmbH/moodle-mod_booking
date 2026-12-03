@@ -1367,12 +1367,10 @@ class booking_option {
                             $confirmationcount = confirmation::get_required_confirmation_count($settings->id);
                             $jsonobject = empty($currentanswer->json) ? (object)[] : json_decode($currentanswer->json);
                             $userconfirmationcount = $jsonobject->confirmationcount ?? 0;
-                            if ($userconfirmationcount < $confirmationcount) {
-                                continue;
-                            }
                             // Without a workflow that requires confirmations, the count above is 0.
-                            // In the reduced mode we only move up users who really were confirmed.
-                            if ($confirmedonly && $userconfirmationcount < 1) {
+                            // A request that was never confirmed must not move up automatically,
+                            // whatever triggered the sync (e.g. the manual deletion of another user).
+                            if ($userconfirmationcount < max(1, $confirmationcount)) {
                                 continue;
                             }
                         }
