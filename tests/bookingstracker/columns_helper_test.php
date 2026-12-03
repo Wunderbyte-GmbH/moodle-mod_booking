@@ -18,6 +18,7 @@ namespace mod_booking;
 
 use advanced_testcase;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\output\booked_users;
 use mod_booking\singleton_service;
 
@@ -275,7 +276,7 @@ final class columns_helper_test extends advanced_testcase {
         $this->assertSame('1', $table->col_slotnumslots($row));
         $this->assertSame('12', $table->col_slotprice($row));
         $this->assertSame(
-            userdate($slotstart, get_string('strftimedatetime', 'langconfig')),
+            date_format::datetime($slotstart),
             $table->col_slotstarttime($row)
         );
         $this->assertStringContainsString('moveslot.php', $table->col_moveslot($row));

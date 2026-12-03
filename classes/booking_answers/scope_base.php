@@ -26,6 +26,7 @@ namespace mod_booking\booking_answers;
 
 use context_system;
 use core\exception\moodle_exception;
+use local_wunderbyte_table\filters\types\datepicker;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\booking_option_settings;
 use mod_booking\customfield\booking_handler;
@@ -81,6 +82,70 @@ class scope_base {
             'coursestarttime' => get_string('coursestarttime', 'mod_booking'),
             'courseendtime' => get_string('courseendtime', 'mod_booking'),
         ];
+    }
+
+    /**
+     * All columns of the Bookings tracker that hold a moment and can be filtered by a period
+     * ([columnkey => header]). Every one of them is a timestamp in the query of the scopes that show it.
+     * Not part of it: start and end of a booked slot and date fields of the user profile, which are
+     * read from a JSON or a text and therefore cannot be compared in the database.
+     *
+     * @return array
+     */
+    public static function date_filter_columns(): array {
+        return self::option_time_columns() + [
+            'timebooked' => get_string('bookingdate', 'mod_booking'),
+            'timecreated' => get_string('timecreated', 'mod_booking'),
+            'timemodified' => get_string('timemodified', 'mod_booking'),
+            'completeddate' => get_string('completeddate', 'mod_booking'),
+        ];
+    }
+
+    /**
+     * Adds a "from - to" date filter for every date column the table shows, in the order of the
+     * columns, so a (potentially very long) table can be narrowed down to a period. Tables without
+     * a date column stay as they are.
+     *
+     * The datepicker filter of local_wunderbyte_table compares two columns with a time span. We name the
+     * same column twice, so both ends of the span apply to it; with "within" as the only operation this
+     * is: column >= start AND column <= end. Rows without a value in the column (e.g. no booking date
+     * on the waiting list, a booking option without dates) are not part of any period.
+     *
+     * The second column must not be left out: the JavaScript of the filter then clears all other
+     * filters of the table whenever the span changes, so two date filters could not be combined.
+     *
+     * @param wunderbyte_table $table
+     * @param array $columns the keys of the columns of the table
+     * @param array $headers the headers of these columns, in the same order; they name the filters
+     * @return void
+     */
+    protected function add_date_filters(wunderbyte_table $table, array $columns, array $headers = []): void {
+        $columns = array_values($columns);
+        $headers = array_values($headers);
+        $datecolumns = self::date_filter_columns();
+
+        $added = false;
+        foreach ($columns as $index => $column) {
+            if (!isset($datecolumns[$column])) {
+                continue;
+            }
+            // The filter has the name of its column, so users find it under the header they see.
+            $label = (string)($headers[$index] ?? $datecolumns[$column]);
+            $datepicker = new datepicker($column, $label, $column, $label);
+            $datepicker->add_options(
+                'in between',
+                '<',
+                get_string('apply_filter', 'local_wunderbyte_table'),
+                'now - 1 month',
+                'now',
+                ['within']
+            );
+            $table->add_filter($datepicker);
+            $added = true;
+        }
+        if ($added) {
+            $table->showfilterontop = true;
+        }
     }
 
     /**

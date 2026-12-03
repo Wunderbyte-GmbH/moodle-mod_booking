@@ -147,14 +147,14 @@ class instanceanswers extends scope_base_answers {
             'lastname' => get_string('lastname', 'core'),
             'email' => get_string('email', 'core'),
         ];
-        $sortablecolumns += self::option_time_columns();
-        $sortablecolumns += self::time_columns();
+        $sortablecolumns += self::date_columns();
         $table->define_sortablecolumns($sortablecolumns);
         $table->sort_default_column = 'timemodified';
         $table->sort_default_order = SORT_DESC;
 
-        // Date filters for creation date, booking date and time modified.
-        $this->add_time_filters($table);
+        // A date filter for every date column: start and end of the booking option, booking date,
+        // creation date and time modified.
+        $this->add_date_filters($table, $columns, $headers);
 
         if ($statusparam != MOD_BOOKING_STATUSPARAM_DELETED) {
             $table->addcheckboxes = true;

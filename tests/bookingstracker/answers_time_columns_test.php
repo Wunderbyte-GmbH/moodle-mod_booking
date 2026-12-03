@@ -29,6 +29,7 @@ use cache_helper;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_answers\scope_base_answers;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\table\manageusers_table;
 use mod_booking\tests\booking_advanced_testcase;
 use mod_booking_generator;
@@ -56,7 +57,10 @@ require_once("$CFG->dirroot/mod/booking/lib.php");
  */
 final class answers_time_columns_test extends booking_advanced_testcase {
     /** @var string[] The three time columns, in the order they are shown. */
-    private const TIMECOLUMNS = ['timecreated', 'timebooked', 'timemodified'];
+    private const TIMECOLUMNS = ['timebooked', 'timecreated', 'timemodified'];
+
+    /** @var string[] All date columns of an answers view, in the order they are shown at the end of the table. */
+    private const DATECOLUMNS = ['coursestarttime', 'courseendtime', 'timebooked', 'timecreated', 'timemodified'];
 
     /**
      * Mandatory clean-up after each test.
@@ -94,7 +98,9 @@ final class answers_time_columns_test extends booking_advanced_testcase {
         $scopeclass = (new booking_answers())->return_class_for_scope($scope);
 
         $columns = $scopeclass->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED, $scopeid);
-        $this->assertSame(self::TIMECOLUMNS, array_slice(array_keys($columns), -3));
+        // All dates stand together at the end: start and end of the booking option, then the times of the answer.
+        $this->assertSame(self::DATECOLUMNS, array_slice(array_keys($columns), -5));
+        $this->assertSame(self::DATECOLUMNS, array_keys(scope_base_answers::date_columns()));
         $this->assertSame(get_string('timecreated', 'mod_booking'), $columns['timecreated']);
         $this->assertSame(get_string('bookingdate', 'mod_booking'), $columns['timebooked']);
         $this->assertSame(get_string('timemodified', 'mod_booking'), $columns['timemodified']);
@@ -117,7 +123,7 @@ final class answers_time_columns_test extends booking_advanced_testcase {
         if ($scope !== 'instanceanswers') {
             // In instance scope, the download columns are configured in the instance settings.
             $download = $scopeclass->return_cols_for_download(MOD_BOOKING_STATUSPARAM_BOOKED, $scopeid);
-            $this->assertSame(self::TIMECOLUMNS, array_slice(array_keys($download), -3));
+            $this->assertSame(self::DATECOLUMNS, array_slice(array_keys($download), -5));
         }
     }
 
@@ -218,9 +224,11 @@ final class answers_time_columns_test extends booking_advanced_testcase {
         $values = (object)['timecreated' => $time, 'timebooked' => $time, 'timemodified' => $time];
         $table = new manageusers_table('timezonetest');
 
-        $expected = userdate($time);
-        $this->assertSame(userdate($time, '', 'Asia/Tokyo'), $expected);
-        $this->assertNotSame(userdate($time, '', 'Europe/Vienna'), $expected);
+        // The compact format with the abbreviated month, like all date columns of the tracker.
+        $format = date_format::datetime_format();
+        $expected = '24 Nov 2026, 19:00';
+        $this->assertSame(userdate($time, $format, 'Asia/Tokyo'), $expected);
+        $this->assertNotSame(userdate($time, $format, 'Europe/Vienna'), $expected);
         $this->assertSame($expected, $table->col_timecreated($values));
         $this->assertSame($expected, $table->col_timebooked($values));
         $this->assertSame($expected, $table->col_timemodified($values));

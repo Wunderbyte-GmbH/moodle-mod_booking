@@ -174,6 +174,10 @@ class option extends scope_base {
 
         $table->define_sortablecolumns($sortablecolumns);
 
+        // A date filter for every date column chosen in the instance settings (e.g. booking date,
+        // completion date) and for the ones a status adds (time modified of deleted bookings).
+        $this->add_date_filters($table, $columns, $headers);
+
         $responsesfields = [];
         if (
             $statusparam == MOD_BOOKING_STATUSPARAM_BOOKED

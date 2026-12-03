@@ -542,17 +542,22 @@ class booked_users implements renderable, templatable {
         $lastnamefilter = new standardfilter('lastname', get_string('lastname'));
         $table->add_filter($lastnamefilter);
 
+        // A "from - to" filter like the date filters of the other tables of the tracker
+        // (see scope_base::add_date_filters()): the column is named twice, so both ends of the
+        // period apply to it, and "within" is the only operation.
         $datepicker = new datepicker(
             'timecreated',
             get_string('timecreated', 'mod_booking'),
+            'timecreated',
+            get_string('timecreated', 'mod_booking')
         );
-        // For the datepicker, we need to add special options.
         $datepicker->add_options(
             'in between',
             '<',
             get_string('apply_filter', 'local_wunderbyte_table'),
+            'now - 1 month',
             'now',
-            'now + 1 year'
+            ['within']
         );
         $table->add_filter($datepicker);
         $table->showfilterontop = true;

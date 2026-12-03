@@ -38,25 +38,58 @@ The scopes that list several booking options (system, course and booking instanc
 | **Start time of the course** | Start of the first date of the booking option. |
 | **End time of the course** | End of the last date of the booking option. |
 
-Both are shown with date and time in the timezone of the user, can be sorted and are empty for booking options without dates (e.g. self-paced courses). They are part of the download of these tables; the download of "View all bookings separately" of a booking instance keeps the columns chosen in the instance settings ("Customize columns and fields"), where start and end can be selected as well. The scope of a single booking option does not show them: its dates are listed in the info box above the table.
+In the options view they stand right after the booking option (and its instance), in the answers view with the other dates at the end of the table (see below). Both are shown with date and time (see [Date format](#date-format)), can be sorted and are empty for booking options without dates (e.g. self-paced courses). They are part of the download of these tables; the download of "View all bookings separately" of a booking instance keeps the columns chosen in the instance settings ("Customize columns and fields"), where start and end can be selected as well. The scope of a single booking option does not show them: its dates are listed in the info box above the table.
 
 ## Link to the user profile
 
 Wherever a table of the Bookings Tracker shows the **first name** and the **last name** of a user, both are links to the Moodle profile of this user, like the name on the legacy `report.php`. The profile opens in a new tab, so the table keeps its page, its filters and the checked rows. Downloads contain the plain names.
 
-## Times of a booking and date filters
+## Times of a booking
 
 The answers view ("View all bookings separately") of the system, course and instance scope shows three times for every booking. All three can be sorted.
 
+All date columns stand together at the end of the table, in this order: **Start time of the course**, **End time of the course**, **Booking date**, **Time created**, **Time modified**. The date filters and the download have the same order.
+
 | Column | Meaning |
 |---|---|
-| **Time created** | When the booking answer was created, i.e. the first contact of the user with the booking option. This can be before the booking: when the user was put on the waiting list, reserved a place in the shopping cart or asked to be notified. |
 | **Booking date** | When the user got the status "booked". For a direct booking it equals the time created. For a user who moved up from the waiting list or was confirmed later, it is the moment of moving up or of the confirmation. Empty as long as the user has never been booked (e.g. in the waiting list table). A cancelled booking keeps its booking date. |
+| **Time created** | When the booking answer was created, i.e. the first contact of the user with the booking option. This can be before the booking: when the user was put on the waiting list, reserved a place in the shopping cart or asked to be notified. |
 | **Time modified** | The last change of the booking answer: booking, moving up from the waiting list, cancellation, change of the completion status. |
 
 All times are shown in the timezone of the user.
 
-Each of the three columns has a **date filter** in the filter area above the table. Tick "Apply filter", choose start and end (date and time): the table then only shows the bookings whose time lies within this period, both ends included. The filters can be combined, e.g. bookings created in October that were booked in November. A booking without a value in the filtered column (no booking date on the waiting list) is not part of any period. The filters also apply to the download, so they are the way to cut a very big table down to a size that can be downloaded.
+## Date format
+
+All date columns of the Bookings Tracker use the same compact format: day, abbreviated name of the month, year and the time in 24 hours, in the language and the timezone of the user. The month is written as a name on purpose: a numeric date like "01/12/2026" is the 1st of December for some readers and the 12th of January for others.
+
+| Language | Date and time | Date only |
+|---|---|---|
+| English | 1 Dec 2026, 05:00 | 1 Dec 2026 |
+| German | 1. Dez. 2026, 05:00 | 1. Dez. 2026 |
+
+- **Date and time**: time created, booking date, time modified, start and end of the booking option, completion date, start and end of a booked slot, the entries of the booking history and the issue and expiry dates of certificates.
+- **Date only**: date fields of the user profile that are shown as columns (e.g. a date of birth), as they stand for a day and not for a moment.
+
+The format comes from the language pack of Moodle: the string `strftimedatemonthabbr` of `langconfig` for the date and `strftimetime24` for the time. To change it for a site, customise these strings under *Site administration > Language > Language customisation*.
+
+**Downloads** do not depend on the language: every time column has the fixed format `2026-12-03 14:30`, which sorts correctly as text and is understood by spreadsheet programs.
+
+## Date filters
+
+Every date column of the Bookings Tracker has a **date filter** in the filter area above its table. Tick "Apply filter", choose start and end (date and time): the table then only shows the rows whose time lies within this period, both ends included.
+
+| Tables | Date filters |
+|---|---|
+| Options view of the system, a course or a booking instance | Start time of the course, End time of the course |
+| Answers view ("View all bookings separately") of the system, a course or a booking instance | Start time of the course, End time of the course, Booking date, Time created, Time modified |
+| Tables of a single booking option | One filter for each date column chosen in the instance settings ("Customize columns and fields": time created, booking date, completion date, start and end). In addition "Time modified" in the table of deleted bookings and "Booking date" in the table of previously booked users. |
+| Table of a single session date | None, as it shows no date column. |
+| Booking history | Time created |
+
+- The filters stand in the order of the columns and can be combined, e.g. bookings created in October for booking options that start in November.
+- A row without a value in the filtered column (no booking date on the waiting list, a booking option without dates) is not part of any period.
+- The filters also apply to the download, so they are the way to cut a very big table down to a size that can be downloaded.
+- Start and end of a booked slot and date fields of the user profile are shown as columns, but cannot be filtered.
 
 ## Downloading a table
 

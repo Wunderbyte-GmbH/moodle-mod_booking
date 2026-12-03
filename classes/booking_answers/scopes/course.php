@@ -151,6 +151,8 @@ class course extends scope_base_options {
         $instancefilter = new standardfilter('instancename', get_string('bookinginstance', 'mod_booking'));
         $table->add_filter($instancefilter);
         $table->showfilterontop = true;
+        // A date filter for start and end of the booking option.
+        $this->add_date_filters($table, $columns, $headers);
 
         $this->declare_users_table_access($table, $scopeid);
 

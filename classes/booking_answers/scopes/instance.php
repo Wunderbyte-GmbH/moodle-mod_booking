@@ -145,6 +145,9 @@ class instance extends scope_base_options {
         $table->sort_default_column = 'timecreated';
         $table->sort_default_order = SORT_DESC;
 
+        // A date filter for start and end of the booking option.
+        $this->add_date_filters($table, $columns, $headers);
+
         $this->declare_users_table_access($table, $scopeid);
 
         return $table;

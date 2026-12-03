@@ -28,6 +28,7 @@ namespace mod_booking;
 use cache_helper;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\table\manageusers_table;
 use mod_booking\tests\booking_advanced_testcase;
 use mod_booking_generator;
@@ -87,15 +88,19 @@ final class option_time_columns_test extends booking_advanced_testcase {
         $this->setAdminUser();
         [$course, $booking, $student] = $this->create_instance();
 
+        // In the future, whenever the test runs: a booking option that has already started can no
+        // longer be booked, so the answers views would miss its row.
+        $firststart = time() + 30 * DAYSECS;
+
         // Three dates, entered out of order: the second one starts first, the first one ends last.
         $withdates = $this->create_option($booking, 'Option with dates', $student, [
-            [self::FIRSTSTART + 7 * DAYSECS, self::FIRSTSTART + 7 * DAYSECS + 3 * HOURSECS],
-            [self::FIRSTSTART, self::FIRSTSTART + 2 * HOURSECS],
-            [self::FIRSTSTART + DAYSECS, self::FIRSTSTART + DAYSECS + HOURSECS],
+            [$firststart + 7 * DAYSECS, $firststart + 7 * DAYSECS + 3 * HOURSECS],
+            [$firststart, $firststart + 2 * HOURSECS],
+            [$firststart + DAYSECS, $firststart + DAYSECS + HOURSECS],
         ]);
         $withoutdates = $this->create_option($booking, 'Option without dates', $student, []);
-        $expectedstart = self::FIRSTSTART;
-        $expectedend = self::FIRSTSTART + 7 * DAYSECS + 3 * HOURSECS;
+        $expectedstart = $firststart;
+        $expectedend = $firststart + 7 * DAYSECS + 3 * HOURSECS;
 
         // What we expect is what the dates of the option say, not just what is stored for the option.
         $dates = $DB->get_records('booking_optiondates', ['optionid' => $withdates->id]);
@@ -110,12 +115,19 @@ final class option_time_columns_test extends booking_advanced_testcase {
         };
         $scopeclass = (new booking_answers())->return_class_for_scope($scope);
 
-        // Columns: right after the booking option and, in system and course scope, its instance.
+        // Columns: in the aggregated views right after the booking option and, in system and course scope,
+        // its instance. In the answers views with all other dates at the end, after the user.
         $columns = array_keys($scopeclass->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED, $scopeid));
         $position = array_search('coursestarttime', $columns);
         $this->assertNotFalse($position, 'The start of the booking option is missing.');
         $this->assertSame('courseendtime', $columns[$position + 1]);
-        $before = in_array($scope, ['instance', 'instanceanswers']) ? 'text' : 'instancename';
+        $before = match ($scope) {
+            'instance' => 'text',
+            'system', 'course' => 'instancename',
+            // In the answers view of an instance the e-mail follows the instance settings and is off here.
+            'instanceanswers' => 'lastname',
+            default => 'email',
+        };
         $this->assertSame($before, $columns[$position - 1]);
 
         $table = $this->build_table($scope, $scopeid);
@@ -180,17 +192,17 @@ final class option_time_columns_test extends booking_advanced_testcase {
             'coursestarttime' => self::FIRSTSTART,
             'courseendtime' => self::FIRSTSTART + 7 * HOURSECS + 30 * MINSECS,
         ];
-        $format = get_string('strftimedatetimeshort', 'langconfig');
+        $format = date_format::datetime_format();
 
         $table = new manageusers_table('optiontimedisplay');
-        // The day keeps its leading zero in this numeric format.
-        $this->assertSame('01/12/26, 18:00', userdate($values->coursestarttime, $format, 'Asia/Tokyo', false));
-        $this->assertSame('01/12/26, 18:00', $table->col_coursestarttime($values));
-        $this->assertSame('02/12/26, 01:30', $table->col_courseendtime($values));
+        // The month is a name, so the date cannot be misread as month/day.
+        $this->assertSame('1 Dec 2026, 18:00', userdate($values->coursestarttime, $format, 'Asia/Tokyo'));
+        $this->assertSame('1 Dec 2026, 18:00', $table->col_coursestarttime($values));
+        $this->assertSame('2 Dec 2026, 01:30', $table->col_courseendtime($values));
         $this->assertStringContainsString('18:00', $table->col_coursestarttime($values));
         $this->assertStringContainsString('01:30', $table->col_courseendtime($values));
         $this->assertNotSame(
-            userdate($values->coursestarttime, $format, 'Europe/Vienna', false),
+            userdate($values->coursestarttime, $format, 'Europe/Vienna'),
             $table->col_coursestarttime($values)
         );
 
@@ -199,14 +211,15 @@ final class option_time_columns_test extends booking_advanced_testcase {
         $download->download = 'csv';
         $downloadformat = '%Y-%m-%d %H:%M';
         $this->assertSame(
-            userdate($values->coursestarttime, $downloadformat, 'Asia/Tokyo'),
+            userdate($values->coursestarttime, $downloadformat, 'Asia/Tokyo', false),
             $download->col_coursestarttime($values)
         );
         $this->assertSame(
-            userdate($values->courseendtime, $downloadformat, 'Asia/Tokyo'),
+            userdate($values->courseendtime, $downloadformat, 'Asia/Tokyo', false),
             $download->col_courseendtime($values)
         );
-        $this->assertStringStartsWith('2026-12-', $download->col_coursestarttime($values));
+        // The day keeps its leading zero, so the values sort as text.
+        $this->assertSame('2026-12-01 18:00', $download->col_coursestarttime($values));
         $this->assertStringEndsWith(' 18:00', $download->col_coursestarttime($values));
         $this->assertStringEndsWith(' 01:30', $download->col_courseendtime($values));
 

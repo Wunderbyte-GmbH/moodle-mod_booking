@@ -102,6 +102,9 @@ class optiondate extends scope_base {
 
         $this->show_download_button($table, $scope, $scopeid, $statusparam);
 
+        // A date filter for every date column. The default columns of a date have none.
+        $this->add_date_filters($table, $columns, $headers);
+
         // Only in optiondate.
         // We are in optiondate scope, so scopeid is optiondateid.
         $optionid = $DB->get_field('booking_optiondates', 'optionid', ['id' => $scopeid]);

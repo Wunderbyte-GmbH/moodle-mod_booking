@@ -39,6 +39,7 @@ use mod_booking\event\bookingoption_completed;
 use mod_booking\event\bookinganswer_confirmed;
 use mod_booking\event\bookinganswer_denied;
 use mod_booking\local\bookingstracker\bookingstracker_helper;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\local\confirmationworkflow\confirmation;
 use mod_booking\price;
@@ -71,11 +72,6 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  */
 class manageusers_table extends wunderbyte_table {
     /**
-     * Fixed format of all time columns in the table downloads, e.g. "2026-08-13 10:29".
-     */
-    private const DOWNLOADTIMEFORMAT = '%Y-%m-%d %H:%M';
-
-    /**
      * Checkbox column.
      * @param stdClass $values
      * @return string
@@ -103,21 +99,13 @@ class manageusers_table extends wunderbyte_table {
     }
 
     /**
-     * Return column timemodified (last change of the booking answer),
-     * displayed like the creation date and the booking date.
+     * Return column timemodified (last change of the booking answer).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timemodified(stdClass $values): string {
-        if (empty($values->timemodified)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timemodified, self::DOWNLOADTIMEFORMAT);
-        }
-        // Not date(): it uses the timezone of the server instead of the timezone of the user.
-        return userdate($values->timemodified);
+        return $this->datetime_cell((int)($values->timemodified ?? 0));
     }
 
     /**
@@ -127,7 +115,7 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_coursestarttime(stdClass $values): string {
-        return $this->option_time((int)($values->coursestarttime ?? 0));
+        return $this->datetime_cell((int)($values->coursestarttime ?? 0));
     }
 
     /**
@@ -137,43 +125,29 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_courseendtime(stdClass $values): string {
-        return $this->option_time((int)($values->courseendtime ?? 0));
+        return $this->datetime_cell((int)($values->courseendtime ?? 0));
     }
 
     /**
-     * Formats the start or the end of a booking option: date and time in a short format, as these
-     * columns stand next to many others. Empty for booking options without dates.
+     * The cell of every column that shows a moment: date and time in the one format of the
+     * Bookings tracker ({@see date_format}), in downloads in the fixed download format.
+     * Empty without a timestamp (e.g. booking options without dates, no booking date on the waiting list).
      *
      * @param int $timestamp
      * @return string
      */
-    private function option_time(int $timestamp): string {
-        if (empty($timestamp)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($timestamp, self::DOWNLOADTIMEFORMAT);
-        }
-        // Not date(): it uses the timezone of the server instead of the timezone of the user.
-        // Without $fixday, as userdate() would strip the leading zero of the day ("1/12/26") in this numeric format.
-        return userdate($timestamp, get_string('strftimedatetimeshort', 'langconfig'), 99, false);
+    private function datetime_cell(int $timestamp): string {
+        return $this->is_downloading() ? date_format::download($timestamp) : date_format::datetime($timestamp);
     }
 
     /**
-     * Return column timecreated (creation date of the booking answer),
-     * displayed exactly like on report.php.
+     * Return column timecreated (creation date of the booking answer).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timecreated(stdClass $values): string {
-        if (empty($values->timecreated)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timecreated, self::DOWNLOADTIMEFORMAT);
-        }
-        return userdate($values->timecreated);
+        return $this->datetime_cell((int)($values->timecreated ?? 0));
     }
 
     /**
@@ -205,36 +179,23 @@ class manageusers_table extends wunderbyte_table {
     }
 
     /**
-     * Return column timebooked (booking date), displayed exactly like on report.php.
+     * Return column timebooked (booking date).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timebooked(stdClass $values): string {
-        if (empty($values->timebooked)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timebooked, self::DOWNLOADTIMEFORMAT);
-        }
-        return userdate($values->timebooked);
+        return $this->datetime_cell((int)($values->timebooked ?? 0));
     }
+
     /**
-     * Return column completeddate.
+     * Return column completeddate: the moment the booking option was completed.
      *
      * @param stdClass $values
-     *
      * @return string
-     *
      */
     public function col_completeddate(stdClass $values): string {
-        if (empty($values->completeddate)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->completeddate, self::DOWNLOADTIMEFORMAT);
-        }
-        return date('d.m.Y', $values->completeddate);
+        return $this->datetime_cell((int)($values->completeddate ?? 0));
     }
 
      /**
@@ -1591,7 +1552,7 @@ class manageusers_table extends wunderbyte_table {
         if (empty($lastcertificate->expires)) {
             $text = get_string('certificatewithoutexpiration', 'mod_booking');
         } else {
-            $dateformatted = userdate($lastcertificate->expires);
+            $dateformatted = date_format::datetime((int)$lastcertificate->expires);
             $text = get_string('certificatewithexpiration', 'mod_booking', $dateformatted);
         }
         $statusicon = (time() < $lastcertificate->expires) ? '&#x2705; ' : '&#x274C; ';
@@ -1626,8 +1587,8 @@ class manageusers_table extends wunderbyte_table {
             );
             $certdata[] = [
                 'code' => $certificate->code,
-                'timecreated' => userdate($certificate->timecreated),
-                'expires' => !empty($certificate->expires) ? userdate($certificate->expires)
+                'timecreated' => date_format::datetime((int)$certificate->timecreated),
+                'expires' => !empty($certificate->expires) ? date_format::datetime((int)$certificate->expires)
                     : get_string('certificatewithoutexpiration', 'mod_booking'),
                 'url' => $url,
             ];
@@ -1659,10 +1620,7 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_slotstarttime(stdClass $values): string {
-        if ($this->is_downloading()) {
-            return slot_answer::render_starttime($values, self::DOWNLOADTIMEFORMAT);
-        }
-        return slot_answer::render_starttime($values);
+        return $this->datetime_cell(slot_answer::get_starttime($values));
     }
 
     /**
@@ -1672,10 +1630,7 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_slotendtime(stdClass $values): string {
-        if ($this->is_downloading()) {
-            return slot_answer::render_endtime($values, self::DOWNLOADTIMEFORMAT);
-        }
-        return slot_answer::render_endtime($values);
+        return $this->datetime_cell(slot_answer::get_endtime($values));
     }
 
     /**
@@ -1751,7 +1706,7 @@ class manageusers_table extends wunderbyte_table {
             $tmp = explode('|', $values->{$colname} ?? '', 2);
             if (count($tmp) == 2) {
                 return $tmp[0] == 'datetime'
-                    ? userdate($tmp[1], get_string('strftimedate', 'langconfig'))
+                    ? date_format::date((int)$tmp[1])
                     : format_string($tmp[1]);
             }
         }

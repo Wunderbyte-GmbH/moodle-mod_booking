@@ -167,6 +167,40 @@ class slot_answer {
     }
 
     /**
+     * The start of the first booked slot, falling back to the startdate of the booking answer.
+     *
+     * @param object $answer booking_answers record (needs json, startdate)
+     * @return int timestamp, 0 if the answer has no start
+     */
+    public static function get_starttime(object $answer): int {
+        $slotdata = self::get_slot_data($answer);
+        if (!empty($slotdata['slots']) && is_array($slotdata['slots'])) {
+            $firstslot = reset($slotdata['slots']);
+            if (is_array($firstslot) && !empty($firstslot['start'])) {
+                return (int)$firstslot['start'];
+            }
+        }
+        return (int)($answer->startdate ?? 0);
+    }
+
+    /**
+     * The end of the last booked slot, falling back to the enddate of the booking answer.
+     *
+     * @param object $answer booking_answers record (needs json, enddate)
+     * @return int timestamp, 0 if the answer has no end
+     */
+    public static function get_endtime(object $answer): int {
+        $slotdata = self::get_slot_data($answer);
+        if (!empty($slotdata['slots']) && is_array($slotdata['slots'])) {
+            $lastslot = end($slotdata['slots']);
+            if (is_array($lastslot) && !empty($lastslot['end'])) {
+                return (int)$lastslot['end'];
+            }
+        }
+        return (int)($answer->enddate ?? 0);
+    }
+
+    /**
      * Renders the start time of the first booked slot for the slot report columns,
      * falling back to the startdate of the booking answer.
      *
@@ -175,20 +209,11 @@ class slot_answer {
      * @return string
      */
     public static function render_starttime(object $answer, string $format = ''): string {
-        $format = $format ?: get_string('strftimedatetime', 'langconfig');
-        $slotdata = self::get_slot_data($answer);
-        if (!empty($slotdata['slots']) && is_array($slotdata['slots'])) {
-            $firstslot = reset($slotdata['slots']);
-            if (is_array($firstslot) && !empty($firstslot['start'])) {
-                return userdate((int)$firstslot['start'], $format);
-            }
+        $timestamp = self::get_starttime($answer);
+        if (empty($timestamp)) {
+            return '';
         }
-
-        if (!empty($answer->startdate)) {
-            return userdate((int)$answer->startdate, $format);
-        }
-
-        return '';
+        return userdate($timestamp, $format ?: get_string('strftimedatetime', 'langconfig'));
     }
 
     /**
@@ -200,20 +225,11 @@ class slot_answer {
      * @return string
      */
     public static function render_endtime(object $answer, string $format = ''): string {
-        $format = $format ?: get_string('strftimedatetime', 'langconfig');
-        $slotdata = self::get_slot_data($answer);
-        if (!empty($slotdata['slots']) && is_array($slotdata['slots'])) {
-            $lastslot = end($slotdata['slots']);
-            if (is_array($lastslot) && !empty($lastslot['end'])) {
-                return userdate((int)$lastslot['end'], $format);
-            }
+        $timestamp = self::get_endtime($answer);
+        if (empty($timestamp)) {
+            return '';
         }
-
-        if (!empty($answer->enddate)) {
-            return userdate((int)$answer->enddate, $format);
-        }
-
-        return '';
+        return userdate($timestamp, $format ?: get_string('strftimedatetime', 'langconfig'));
     }
 
     /**

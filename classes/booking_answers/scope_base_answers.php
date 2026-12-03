@@ -25,7 +25,6 @@
 
 namespace mod_booking\booking_answers;
 
-use local_wunderbyte_table\filters\types\datepicker;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\local\bookingstracker\optiondate_level;
 
@@ -131,61 +130,42 @@ class scope_base_answers extends scope_base {
         if (in_array($this->scope, ['systemanswers', 'courseanswers'])) {
             $columns['instancename'] = get_string('bookinginstance', 'mod_booking');
         }
-        $columns += self::option_time_columns();
         $columns += [
             'firstname' => get_string('firstname', 'core'),
             'lastname'  => get_string('lastname', 'core'),
             'email'     => get_string('email', 'core'),
         ];
-        return $columns + self::time_columns();
+        // All dates stand together at the end of the table: first what the row is about
+        // (booking option and user), then when it takes place and when it was booked.
+        return $columns + self::date_columns();
+    }
+
+    /**
+     * All date columns of an answers view ([columnkey => header]) in the order they are shown, at the
+     * end of the table: start and end of the booking option, then the three times of the booking answer.
+     *
+     * @return array
+     */
+    public static function date_columns(): array {
+        return self::option_time_columns() + self::time_columns();
     }
 
     /**
      * The three time columns of a booking answer ([columnkey => header]), shown in every answers view:
+     * - timebooked: when the user got the status "booked". Empty as long as the user has never been booked.
      * - timecreated: when the answer was created, i.e. the first contact of the user with the booking
      *   option. This can be before the booking (waiting list, reservation, notification list).
-     * - timebooked: when the user got the status "booked". Empty as long as the user has never been booked.
      * - timemodified: the last change of the answer (booking, moving up from the waiting list,
      *   cancellation, completion...).
+     * The booking date comes first, as it is the time users look for most often.
      *
      * @return array
      */
     public static function time_columns(): array {
         return [
-            'timecreated' => get_string('timecreated', 'mod_booking'),
             'timebooked' => get_string('bookingdate', 'mod_booking'),
+            'timecreated' => get_string('timecreated', 'mod_booking'),
             'timemodified' => get_string('timemodified', 'mod_booking'),
         ];
-    }
-
-    /**
-     * Adds a "from - to" date filter for each of the three time columns to the table, so the
-     * (potentially very long) list of answers can be narrowed down to a period.
-     *
-     * The datepicker filter of local_wunderbyte_table compares two columns with a time span. We name the
-     * same column twice, so both ends of the span apply to it; with "within" as the only operation this
-     * is: column >= start AND column <= end. Answers without a value in the column (e.g. no booking date
-     * on the waiting list) are not part of any period.
-     *
-     * The second column must not be left out: the JavaScript of the filter then clears all other
-     * filters of the table whenever the span changes, so two date filters could not be combined.
-     *
-     * @param wunderbyte_table $table
-     * @return void
-     */
-    protected function add_time_filters(wunderbyte_table $table): void {
-        foreach (self::time_columns() as $column => $label) {
-            $datepicker = new datepicker($column, $label, $column, $label);
-            $datepicker->add_options(
-                'in between',
-                '<',
-                get_string('apply_filter', 'local_wunderbyte_table'),
-                'now - 1 month',
-                'now',
-                ['within']
-            );
-            $table->add_filter($datepicker);
-        }
-        $table->showfilterontop = true;
     }
 }
