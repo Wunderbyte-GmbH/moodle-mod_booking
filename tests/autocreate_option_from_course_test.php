@@ -639,11 +639,11 @@ final class autocreate_option_from_course_test extends advanced_testcase {
     }
 
     /**
-     * Recurring children of an auto-created option do not get the marker.
+     * Recurring children and the options split from the dates of an auto-created option do not get the marker.
      *
      * @return void
      */
-    public function test_marker_is_not_copied_to_recurring_options(): void {
+    public function test_marker_is_not_copied_to_recurring_or_split_options(): void {
         global $DB;
 
         [$booking, , $option] = $this->create_autocreated_option();
@@ -677,6 +677,19 @@ final class autocreate_option_from_course_test extends advanced_testcase {
         foreach ($children as $child) {
             $this->assertFalse($this->has_marker($child->json));
         }
+        $this->assertTrue($this->option_has_marker((int)$option->id));
+
+        // Split the option into one option per date.
+        $before = array_keys($DB->get_records('booking_options', ['bookingid' => $booking->id], '', 'id'));
+        $bo = singleton_service::get_instance_of_booking_option((int)$booking->cmid, (int)$option->id);
+        $bo->create_booking_options_from_optiondates();
+        $new = $DB->get_records_select(
+            'booking_options',
+            'bookingid = :bookingid AND id NOT IN (' . implode(',', $before) . ')',
+            ['bookingid' => $booking->id]
+        );
+        $this->assertCount(1, $new);
+        $this->assertFalse($this->has_marker(reset($new)->json));
         $this->assertTrue($this->option_has_marker((int)$option->id));
     }
 
