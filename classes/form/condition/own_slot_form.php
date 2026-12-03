@@ -97,12 +97,6 @@ class own_slot_form extends dynamic_form {
             $durations[$end - $start] = format_time($end - $start);
             ksort($durations);
         }
-        // Shortening not allowed (setting booking/slot_allow_shortening, #1712; unset = allowed): offer
-        // only the booked duration and longer ones; slot_update_service enforces the same rule.
-        if (get_config('booking', 'slot_allow_shortening') === '0' && $end > $start) {
-            $booked = $end - $start;
-            $durations = array_filter($durations, static fn($seconds): bool => (int)$seconds >= $booked, ARRAY_FILTER_USE_KEY);
-        }
         $mform->addElement('select', 'slotduration', get_string('slot_custom_duration', 'mod_booking'), $durations);
         $mform->setType('slotduration', PARAM_INT);
 
