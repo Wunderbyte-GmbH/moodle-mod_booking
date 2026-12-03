@@ -27,6 +27,8 @@ namespace mod_booking\local\credits;
 use cache;
 use cache_store;
 use mod_booking\booking_option_settings;
+use mod_booking\local\customform\customform_places;
+use mod_booking\local\mobile\customformstore;
 use mod_booking\local\mobile\slotbookingstore;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\singleton_service;
@@ -37,7 +39,8 @@ use stdClass;
  * Reads and changes the credits of a user and records what a booking paid with them.
  *
  * The credits live in the custom user profile field of the setting "bookwithcreditsprofilefield".
- * A booking option costs its "credits" value; a slot booking option costs it per slot.
+ * A booking option costs its "credits" value per place; a slot booking option costs it per slot
+ * and place. The places come from the booking form (e.g. the users a parent books for).
  *
  * The flow of a payment:
  * 1. booking_bookit::bookit() checks the credits on the confirming click and calls confirm_payment().
@@ -153,7 +156,23 @@ class user_credits {
     }
 
     /**
-     * The credits this booking costs: the option's credits, per selected slot for slot options.
+     * The number of places the user is booking right now: what the booking form element that
+     * defines the places says (e.g. the users a parent books for), 1 without such an element.
+     *
+     * @param booking_option_settings $settings
+     * @param int $userid
+     * @return int
+     */
+    public static function get_places(booking_option_settings $settings, int $userid): int {
+        if (!customform_places::option_has_places_element($settings)) {
+            return 1;
+        }
+        $data = (new customformstore($userid, (int)$settings->id))->get_customform_data();
+        return max(1, (int)(customform_places::get_places($data ?: []) ?? 1));
+    }
+
+    /**
+     * The credits this booking costs: the option's credits per place, per selected slot for slot options.
      *
      * @param booking_option_settings $settings
      * @param int $userid
@@ -166,7 +185,7 @@ class user_credits {
         ?int $slotcount = null
     ): float {
         $slotcount = $slotcount ?? self::get_slot_count($settings, $userid);
-        return (float)$settings->credits * max(1, $slotcount);
+        return (float)$settings->credits * max(1, $slotcount) * self::get_places($settings, $userid);
     }
 
     /**
@@ -284,7 +303,14 @@ class user_credits {
             return;
         }
 
-        $perslot = self::$confirmedpayments[$key];
+        // Every place is paid. The booking form wrote the places on the answer before (its hook runs
+        // first and empties the form data then), so they are read from there.
+        $places = 1;
+        $settings = singleton_service::get_instance_of_booking_option_settings((int)$newanswer->optionid);
+        if (customform_places::option_has_places_element($settings) && isset($newanswer->places)) {
+            $places = max(1, (int)$newanswer->places);
+        }
+        $perslot = self::$confirmedpayments[$key] * $places;
         $jsonobject = !empty($newanswer->json) ? (json_decode($newanswer->json) ?: new stdClass()) : new stdClass();
         $jsonobject->paidwithcredits = 1;
 
