@@ -564,8 +564,8 @@ class restore_booking_activity_structure_step extends restore_activity_structure
         $data = (object) $data;
         $data->bookingid = $this->get_new_parentid('booking');
         $data->optionid = $this->get_mappingid('booking_option', $data->optionid);
-        // Only change userid, if a mapped id could be found.
-        $data->userid = $this->get_mappingid('user', $data->userid, $data->userid);
+        $originaluserid = (int)$data->userid;
+        $data->userid = $this->get_teacher_userid($originaluserid);
 
         // If one ID is missing, we show a debug message and return.
         if (empty($data->bookingid)) {
@@ -577,7 +577,13 @@ class restore_booking_activity_structure_step extends restore_activity_structure
             return;
         }
         if (empty($data->userid)) {
-            debugging('process_booking_teacher - userid missing for $data: ' . json_encode($data));
+            // No user on this site can be identified as this teacher. This is no error (e.g. a backup without
+            // users restored on another site), so it is written to the restore log instead of a debug message.
+            $this->log(
+                "mod_booking: teacher with original user id $originaluserid of booking option $data->optionid " .
+                'was not restored, as the user could not be found on this site',
+                backup::LOG_WARNING
+            );
             return;
         }
 
@@ -587,6 +593,35 @@ class restore_booking_activity_structure_step extends restore_activity_structure
         teachers_handler::subscribe_teacher_to_all_optiondates($data->optionid, $data->userid);
 
         // No need to save this mapping as far as nothing depends on it.
+    }
+
+    /**
+     * Returns the user id a restored teacher gets on this site, 0 if the teacher can not be restored.
+     *
+     * 1. If the backup contains the user, the restore has mapped the original id to a user of this site.
+     * 2. Without a mapping (backup without users, e.g. when a booking instance is duplicated), the original
+     *    id is only kept on the same site, and only if the user still exists there.
+     * 3. On another site the original id means nothing: it is the id of nobody or of a different person,
+     *    who would become teacher of the booking option. Such a teacher is not restored.
+     *
+     * @param int $originaluserid the user id stored in the backup
+     * @return int the user id on this site or 0
+     */
+    protected function get_teacher_userid(int $originaluserid): int {
+        if (empty($originaluserid)) {
+            return 0;
+        }
+
+        $mappeduserid = (int)$this->get_mappingid('user', $originaluserid);
+        if (!empty($mappeduserid)) {
+            return $mappeduserid;
+        }
+
+        if ($this->get_task()->is_samesite() && !empty(teachers_handler::get_existing_userids([$originaluserid]))) {
+            return $originaluserid;
+        }
+
+        return 0;
     }
 
     /**
