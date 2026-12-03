@@ -2152,6 +2152,18 @@ if ($ADMIN->fulltree) {
     });
     $settings->add($waitinglistshowplaceonwaitinglist);
 
+    $waitinglistsortonlyinoption = new admin_setting_configcheckbox(
+        'booking/waitinglistsortonlyinoption',
+        get_string('waitinglistsortonlyinoption', 'mod_booking'),
+        get_string('waitinglistsortonlyinoption_desc', 'mod_booking'),
+        0
+    );
+    $waitinglistsortonlyinoption->set_updatedcallback(function () {
+        cache_helper::purge_by_event('setbackencodedtables');
+        cache_helper::purge_by_event('changesinwunderbytetable');
+    });
+    $settings->add($waitinglistsortonlyinoption);
+
     $settings->add(
         new admin_setting_configcheckbox(
             'booking/turnoffwaitinglist',
