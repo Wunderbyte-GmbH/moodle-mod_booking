@@ -62,6 +62,8 @@ class enrollink {
     /** @var int errorinfo  */
     public $errorinfo = 0;
 
+    /** @var array<string, bool> whether the buyer of a bundle manages the bookings of its users, keyed by erlid */
+    private static $managedbybuyer = [];
 
     /**
      * Get the singleton instance.
@@ -92,6 +94,7 @@ class enrollink {
      */
     public static function destroy_instances() {
         self::$instances = [];
+        self::$managedbybuyer = [];
         return true;
     }
 
@@ -576,7 +579,9 @@ class enrollink {
      * link are taken by other users, and the link itself would either die with the booking
      * (see enrolment_blocking()) or keep giving away places of a cancelled purchase.
      * The place the booker consumed for themselves does not count, and neither do link users
-     * whose own booking has been cancelled in the meantime.
+     * whose own booking has been cancelled in the meantime. A bundle whose buyer manages the
+     * bookings of its users (see bundle_managed_by_buyer()) does not block: the buyer cancels for
+     * all of them.
      *
      * @param int $userid the booker
      * @param int $optionid
@@ -589,7 +594,7 @@ class enrollink {
         [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'wl');
         [$insql2, $inparams2] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'wl2');
         // Booker's active answer -> its bundle -> consumed items of OTHER users -> their own active answer.
-        $sql = "SELECT COUNT(bei.id)
+        $sql = "SELECT DISTINCT beb.id, beb.erlid, beb.baid
                   FROM {booking_answers} ba
                   JOIN {booking_enrollink_bundles} beb ON beb.baid = ba.id
                   JOIN {booking_enrollink_items} bei ON bei.erlid = beb.erlid
@@ -603,7 +608,174 @@ class enrollink {
                        AND bei.userid <> ba.userid";
         $params = ['userid' => $userid, 'optionid' => $optionid] + $inparams + $inparams2;
 
-        return $DB->count_records_sql($sql, $params) > 0;
+        foreach ($DB->get_records_sql($sql, $params) as $bundle) {
+            if (!self::bundle_managed_by_buyer($bundle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the user cannot cancel the booking of the option: somebody else is booked via the
+     * enrol link of the booking, or the user got the place from a buyer who manages the booking.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function cancellation_blocked(int $userid, int $optionid): bool {
+        return self::booked_by_buyer_of_bundle($userid, $optionid)
+            || self::cancellation_blocked_by_used_enrollink($userid, $optionid);
+    }
+
+    /**
+     * Whether the buyer of the bundle manages the bookings of its users.
+     *
+     * This is the case when the booking form element of the buyer names the users of the booking
+     * (customformelement_users_interface): the places were handed on to these users directly, not
+     * through an enrol link that they opened. The buyer then cancels and moves the slots for all of
+     * them, and they cannot do it themselves. The places of a plain enrol link are not managed.
+     *
+     * @param stdClass $bundle record of booking_enrollink_bundles (at least erlid and baid)
+     * @return bool
+     */
+    public static function bundle_managed_by_buyer(stdClass $bundle): bool {
+        global $DB;
+
+        $erlid = (string)$bundle->erlid;
+        if (!array_key_exists($erlid, self::$managedbybuyer)) {
+            $json = (string)$DB->get_field('booking_answers', 'json', ['id' => (int)$bundle->baid]);
+            $customform = json_decode($json)->condition_customform ?? null;
+            self::$managedbybuyer[$erlid] = !empty($customform) && customform_places::get_users($customform) !== null;
+        }
+        return self::$managedbybuyer[$erlid];
+    }
+
+    /**
+     * The bundle bought with the booking answer, if its buyer manages the bookings of its users.
+     *
+     * @param int $baid booking answer of the buyer
+     * @return stdClass|null record of booking_enrollink_bundles
+     */
+    public static function get_managed_bundle_of_answer(int $baid): ?stdClass {
+        global $DB;
+
+        if ($baid <= 0) {
+            return null;
+        }
+        $bundle = $DB->get_record('booking_enrollink_bundles', ['baid' => $baid], '*', IGNORE_MULTIPLE);
+        return ($bundle && self::bundle_managed_by_buyer($bundle)) ? $bundle : null;
+    }
+
+    /**
+     * Whether the user holds an active booking of the option that bought a bundle whose bookings
+     * the user manages.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function user_manages_bundle(int $userid, int $optionid): bool {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $bundles = $DB->get_records_sql(
+            "SELECT beb.*
+               FROM {booking_enrollink_bundles} beb
+               JOIN {booking_answers} ba ON ba.id = beb.baid
+              WHERE ba.userid = :userid
+                AND ba.optionid = :optionid
+                AND ba.waitinglist $insql",
+            ['userid' => $userid, 'optionid' => $optionid] + $inparams
+        );
+        foreach ($bundles as $bundle) {
+            if (self::bundle_managed_by_buyer($bundle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The active booking answers of the users who got a place of the bundle, without the answer
+     * of the buyer.
+     *
+     * @param stdClass $bundle record of booking_enrollink_bundles
+     * @return stdClass[] booking answers, keyed by id
+     */
+    public static function get_member_answers(stdClass $bundle): array {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $answers = $DB->get_records_sql(
+            "SELECT ba.*
+               FROM {booking_answers} ba
+              WHERE ba.optionid = :optionid
+                AND ba.id <> :baid
+                AND ba.waitinglist $insql
+                AND EXISTS (
+                    SELECT 1
+                      FROM {booking_enrollink_items} bei
+                     WHERE bei.erlid = :erlid
+                       AND bei.consumed = 1
+                       AND bei.userid = ba.userid
+                )
+           ORDER BY ba.id ASC",
+            ['optionid' => (int)$bundle->optionid, 'baid' => (int)$bundle->baid, 'erlid' => (string)$bundle->erlid] + $inparams
+        );
+
+        // A user can hold further answers of the option; only the one booked with the place belongs to the bundle.
+        return array_filter(
+            $answers,
+            static fn(stdClass $answer): bool =>
+                (string)(booking_option::get_data_from_json($answer, 'erlid') ?? '') === (string)$bundle->erlid
+        );
+    }
+
+    /**
+     * The bundle whose buyer manages the booking answer of a user who got a place of it.
+     *
+     * @param stdClass $answer booking answer
+     * @return stdClass|null record of booking_enrollink_bundles, null if nobody else manages the answer
+     */
+    public static function get_managing_bundle_of_member_answer(stdClass $answer): ?stdClass {
+        global $DB;
+
+        $erlid = (string)(booking_option::get_data_from_json($answer, 'erlid') ?? '');
+        if ($erlid === '') {
+            return null;
+        }
+        $bundle = $DB->get_record('booking_enrollink_bundles', ['erlid' => $erlid]);
+        if (empty($bundle) || (int)$bundle->baid === (int)$answer->id || !self::bundle_managed_by_buyer($bundle)) {
+            return null;
+        }
+        return $bundle;
+    }
+
+    /**
+     * Whether the user holds an active booking of the option with a place from a buyer who
+     * manages it. Such a user can neither cancel nor change the slots of the booking.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function booked_by_buyer_of_bundle(int $userid, int $optionid): bool {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $answers = $DB->get_records_select(
+            'booking_answers',
+            "userid = :userid AND optionid = :optionid AND waitinglist $insql",
+            ['userid' => $userid, 'optionid' => $optionid] + $inparams
+        );
+        foreach ($answers as $answer) {
+            if (self::get_managing_bundle_of_member_answer($answer) !== null) {
+                return true;
+            }
+        }
+        return false;
     }
 
 

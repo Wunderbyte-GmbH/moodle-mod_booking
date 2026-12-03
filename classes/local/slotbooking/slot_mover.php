@@ -35,6 +35,7 @@ use local_shopping_cart\shopping_cart_history;
 use mod_booking\bo_availability\conditions\cancelmyself;
 use mod_booking\booking;
 use mod_booking\booking_option;
+use mod_booking\enrollink;
 use mod_booking\event\bookinganswer_slotcancelled;
 use mod_booking\event\bookinganswer_slotmoved;
 use mod_booking\local\credits\user_credits;
@@ -491,6 +492,11 @@ class slot_mover {
             return false;
         }
 
+        // A user who got the place from a buyer who manages the booking cannot cancel slots.
+        if (enrollink::booked_by_buyer_of_bundle($userid, $optionid)) {
+            return false;
+        }
+
         return !self::self_release_policy_blocked($optionid, $userid);
     }
 
@@ -576,10 +582,101 @@ class slot_mover {
             $option = singleton_service::get_instance_of_booking_option((int)$settings->cmid, $optionid);
             // Scope the deletion to THIS answer row: the user may hold further active answers on
             // this option (book again), and giving up the last slot of one booking must not
-            // cancel the others.
+            // cancel the others. The bookings of the users of a bundle the buyer manages are
+            // cancelled with it.
             $option->user_delete_response((int)$answer->userid, onlybaid: $baid);
             return ['released' => count($released), 'remaining' => 0, 'cancelled' => true];
         }
+
+        // The buyer of a bundle who manages its bookings releases the slots for all its users, all or none.
+        $bundle = enrollink::get_managed_bundle_of_answer($baid);
+        $members = $bundle !== null ? enrollink::get_member_answers($bundle) : [];
+        if (empty($members)) {
+            self::release_slots_of_answer($answer, $released, $remaining, $reason, $context, (int)$settings->bookingid);
+        } else {
+            $releasedkeys = array_map(static fn(array $s): string => $s['start'] . ':' . $s['end'], $released);
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                self::release_slots_of_answer($answer, $released, $remaining, $reason, $context, (int)$settings->bookingid);
+                foreach ($members as $member) {
+                    self::release_slots_of_member($member, $releasedkeys, $reason, $context, $settings);
+                }
+                $transaction->allow_commit();
+            } catch (\Throwable $e) {
+                booking_option::purge_cache_for_answers($optionid);
+                $transaction->rollback($e);
+            }
+        }
+
+        return ['released' => count($released), 'remaining' => count($remaining), 'cancelled' => false];
+    }
+
+    /**
+     * Release the given slots of the booking answer of a user of a bundle, as its buyer did.
+     *
+     * The answer gives up the slots of the list that it holds. Without a slot left, it is cancelled.
+     *
+     * @param stdClass $answer booking answer of the user
+     * @param string[] $releasedkeys slot keys ("start:end") the buyer released
+     * @param string $reason
+     * @param context_module $context
+     * @param \mod_booking\booking_option_settings $settings
+     * @return void
+     */
+    private static function release_slots_of_member(
+        stdClass $answer,
+        array $releasedkeys,
+        string $reason,
+        context_module $context,
+        \mod_booking\booking_option_settings $settings
+    ): void {
+        $releaseset = array_fill_keys($releasedkeys, true);
+        $released = [];
+        $remaining = [];
+        foreach (self::extract_current_slots($answer) as $slot) {
+            if (!empty($releaseset[$slot['start'] . ':' . $slot['end']])) {
+                $released[] = $slot;
+            } else {
+                $remaining[] = $slot;
+            }
+        }
+        if (empty($released)) {
+            return;
+        }
+        if (empty($remaining)) {
+            $option = singleton_service::get_instance_of_booking_option((int)$settings->cmid, (int)$settings->id);
+            $option->user_delete_response((int)$answer->userid, onlybaid: (int)$answer->id);
+            return;
+        }
+        self::release_slots_of_answer($answer, $released, $remaining, $reason, $context, (int)$settings->bookingid);
+    }
+
+    /**
+     * Persist the remaining slots of a booking answer that gives up some of its slots.
+     *
+     * Gives back the credits of the released slots, if the answer paid with credits, and fires
+     * the slot-cancelled event for them.
+     *
+     * @param stdClass $answer booking answer
+     * @param array $released slots given up, each ['start' => int, 'end' => int]
+     * @param array $remaining slots kept, at least one
+     * @param string $reason
+     * @param context_module $context
+     * @param int $bookingid
+     * @return void
+     */
+    private static function release_slots_of_answer(
+        stdClass $answer,
+        array $released,
+        array $remaining,
+        string $reason,
+        context_module $context,
+        int $bookingid
+    ): void {
+        global $DB;
+
+        $baid = (int)$answer->id;
+        $optionid = (int)$answer->optionid;
 
         // Partial release: persist the remaining slots. set_slot_data() merges recursively, which
         // would keep a removed slot at a higher index, so replace the slot payload wholesale here.
@@ -616,7 +713,7 @@ class slot_mover {
         user_credits::refund_removed_slots($baid);
 
         booking_option::purge_cache_for_answers($optionid);
-        singleton_service::destroy_answers_for_user((int)$answer->userid, (int)$settings->bookingid);
+        singleton_service::destroy_answers_for_user((int)$answer->userid, $bookingid);
 
         // Fire a slot-cancelled event for the released slots (bookedslots = the cancelled ones,
         // matching the full-cancel payload so booking-rule placeholders render them).
@@ -635,8 +732,6 @@ class slot_mover {
             ],
         ]);
         $event->trigger();
-
-        return ['released' => count($released), 'remaining' => count($remaining), 'cancelled' => false];
     }
 
     /**
@@ -657,6 +752,11 @@ class slot_mover {
         }
 
         if ((int)($answer->waitinglist ?? -1) !== MOD_BOOKING_STATUSPARAM_BOOKED) {
+            return false;
+        }
+
+        // A user who got the place from a buyer who manages the booking cannot change the slots.
+        if (enrollink::get_managing_bundle_of_member_answer($answer) !== null) {
             return false;
         }
 
@@ -814,6 +914,57 @@ class slot_mover {
      * @return array{newstart: int, newend: int, slotcount: int}
      */
     private static function move_validated(
+        int $optionid,
+        int $baid,
+        array $selectedslotkeys,
+        string $reason,
+        string $initiatedby,
+        int $excludemoveid = 0
+    ): array {
+        global $DB;
+
+        // The buyer of a bundle who manages its bookings moves the slots for all its users.
+        $bundle = enrollink::get_managed_bundle_of_answer($baid);
+        $members = $bundle !== null ? enrollink::get_member_answers($bundle) : [];
+        if (empty($members)) {
+            return self::move_answer($optionid, $baid, $selectedslotkeys, $reason, $initiatedby, $excludemoveid);
+        }
+
+        // One answer after the other, all or none: every user is checked like the buyer, so a
+        // target slot without a seat for each of them fails the move of the bundle. The answers
+        // share their teachers, so the answers moved before do not make them busy for the next.
+        $transaction = $DB->start_delegated_transaction();
+        slot_availability::set_bundle_answers($optionid, array_merge([$baid], array_keys($members)));
+        try {
+            $result = self::move_answer($optionid, $baid, $selectedslotkeys, $reason, $initiatedby, $excludemoveid);
+            foreach ($members as $member) {
+                slot_availability::clear_request_cache($optionid);
+                self::move_answer($optionid, (int)$member->id, $selectedslotkeys, $reason, $initiatedby);
+            }
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
+        } finally {
+            slot_availability::set_bundle_answers($optionid, []);
+            slot_availability::clear_request_cache($optionid);
+            booking_option::purge_cache_for_answers($optionid);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Move one booking answer to the selected target slots.
+     *
+     * @param int $optionid booking option id
+     * @param int $baid booking answer id
+     * @param array $selectedslotkeys selected target slot keys ("start:end")
+     * @param string $reason optional move reason
+     * @param string $initiatedby 'manager' or 'self'
+     * @param int $excludemoveid pending move id whose own capacity hold must be ignored
+     * @return array{newstart: int, newend: int, slotcount: int}
+     */
+    private static function move_answer(
         int $optionid,
         int $baid,
         array $selectedslotkeys,

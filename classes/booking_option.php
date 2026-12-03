@@ -807,6 +807,32 @@ class booking_option {
     ) {
         global $USER, $DB;
 
+        // The buyer of a bundle who manages its bookings cancels them with the own booking, all or none.
+        if (
+            !$cancelreservation
+            && !$DB->is_transaction_started()
+            && enrollink::user_manages_bundle((int)$userid, (int)$this->optionid)
+        ) {
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                $result = $this->user_delete_response(
+                    $userid,
+                    $cancelreservation,
+                    $bookingoptioncancel,
+                    $syncwaitinglist,
+                    $deleteall,
+                    $openruleexecution,
+                    $suppresscancelledevent,
+                    $onlybaid
+                );
+                $transaction->allow_commit();
+                return $result;
+            } catch (\Throwable $e) {
+                self::purge_cache_for_answers($this->optionid);
+                $transaction->rollback($e);
+            }
+        }
+
         $optionsettings = singleton_service::get_instance_of_booking_option_settings($this->optionid);
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_bookingid($this->bookingid);
         $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
@@ -836,6 +862,7 @@ class booking_option {
 
         $deletedbookinganswer = false;
         $deletedbaid = 0;
+        $deletedbaids = [];
 
         if ($cancelreservation) {
             $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
@@ -894,6 +921,7 @@ class booking_option {
                         // Remember the baid of the answer we just (soft-)deleted, so the
                         // on-cancel after-actions can address exactly this purchase.
                         $deletedbaid = (int)$result->id;
+                        $deletedbaids[] = $deletedbaid;
                         // A slot booking paid with credits gets the credits of its slots back.
                         user_credits::refund_removed_slots((int)$result->id);
                     }
@@ -920,6 +948,26 @@ class booking_option {
                     $status = self::status_bookinganswer_deleted($useranswer);
                     // Make sure to log this operation into the booking_history table.
                     self::booking_history_insert($status, $result->id, $result->optionid, $result->bookingid, $userid);
+                }
+            }
+
+            // The bookings of the users of a bundle whose buyer manages them are cancelled with the booking of the buyer.
+            foreach ($deletedbaids as $buyerbaid) {
+                $bundle = enrollink::get_managed_bundle_of_answer($buyerbaid);
+                if ($bundle === null) {
+                    continue;
+                }
+                foreach (enrollink::get_member_answers($bundle) as $member) {
+                    $this->user_delete_response(
+                        (int)$member->userid,
+                        false,
+                        $bookingoptioncancel,
+                        $syncwaitinglist,
+                        $deleteall,
+                        $openruleexecution,
+                        $suppresscancelledevent,
+                        (int)$member->id
+                    );
                 }
             }
         }
