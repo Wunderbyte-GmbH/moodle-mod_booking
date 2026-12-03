@@ -4059,7 +4059,8 @@ class booking_option {
             $newoption->courseendtime = $optiondate->endtimestamp;
             if (!$firstrun) {
                 unset($newoption->optionid);
-                unset($newoption->id);
+                // A new option has the id 0, the fields read the id while saving.
+                $newoption->id = 0;
                 unset($newoption->sessions);
                 unset($newoption->optiondate);
                 unset($newoption->identifier);
