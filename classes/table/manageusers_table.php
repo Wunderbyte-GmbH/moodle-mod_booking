@@ -524,6 +524,17 @@ class manageusers_table extends wunderbyte_table {
             ];
         }
 
+        // A site can limit the manual order to the waiting list of a single booking option.
+        if (!empty(get_config('booking', 'waitinglistsortonlyinoption'))) {
+            $scope = (string)($this->rawdata[reset($ids)]->scope ?? '');
+            if (count($optionids) > 1 || $scope !== 'option') {
+                return [
+                    'success' => 0,
+                    'message' => get_string('waitinglistsortonlyinoptionerror', 'mod_booking'),
+                ];
+            }
+        }
+
         // The order of the waiting list decides who moves up. Changing it needs the general edit
         // gate of the tracker, like the other actions that change booking answers.
         foreach (array_keys($optionids) as $optionid) {

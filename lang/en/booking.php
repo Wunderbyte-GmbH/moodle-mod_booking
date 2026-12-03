@@ -5092,6 +5092,9 @@ $string['waitinglistplacesplacesoneleft'] = ' (1 place left on the waiting list)
 $string['waitinglistshowplaceonwaitinglist'] = 'Ranked waiting list';
 $string['waitinglistshowplaceonwaitinglistinfo'] = 'Waiting list: Shows the exact place of the user on the waitinglist.
 It\'s possible to re-rank the order of users on the waiting list manually.';
+$string['waitinglistsortonlyinoption'] = 'Sort the waiting list by hand only in the booking option';
+$string['waitinglistsortonlyinoption_desc'] = 'With the ranked waiting list, the rows of a waiting list can be put into a new order by drag & drop. In the Bookings tracker of a booking instance, a course or the whole site, one list contains the waiting list entries of several booking options, and a new order there changes the places on the waiting lists of the single booking options. Activate this setting to allow the manual order only in the Bookings tracker of a single booking option.';
+$string['waitinglistsortonlyinoptionerror'] = 'The waiting list can only be sorted in the view of a single booking option.';
 $string['waitinglisttaken'] = 'On the waiting list';
 $string['waitinglistusers'] = 'Users on waiting list';
 $string['waitingplacesavailable'] = 'Waiting list places available: {$a->overbookingavailable} of {$a->maxoverbooking}';

@@ -5103,6 +5103,9 @@ $string['waitinglistplacesplacesoneleft'] = ' (1 freier Platz auf der Warteliste
 $string['waitinglistshowplaceonwaitinglist'] = 'Wartelistenplätze aktivieren';
 $string['waitinglistshowplaceonwaitinglistinfo'] = 'Warteliste: Zeige den Platz der Nutzer:innen auf der Warteliste an.
 Sie können die Reihenfolge der Nutzer:innen auf der Warteliste per Drag & Drop anpassen.';
+$string['waitinglistsortonlyinoption'] = 'Warteliste nur in der Buchungsoption manuell sortieren';
+$string['waitinglistsortonlyinoption_desc'] = 'Mit aktivierten Wartelistenplätzen können die Zeilen einer Warteliste per Drag & Drop in eine neue Reihenfolge gebracht werden. Im Buchungstracker einer Buchungsinstanz, eines Kurses oder der ganzen Website enthält eine Liste die Wartelisteneinträge mehrerer Buchungsoptionen, und eine neue Reihenfolge verändert dort die Plätze auf den Wartelisten der einzelnen Buchungsoptionen. Aktivieren Sie diese Einstellung, um das manuelle Sortieren nur im Buchungstracker einer einzelnen Buchungsoption zu erlauben.';
+$string['waitinglistsortonlyinoptionerror'] = 'Die Warteliste kann nur in der Ansicht einer einzelnen Buchungsoption sortiert werden.';
 $string['waitinglisttaken'] = 'Auf der Warteliste';
 $string['waitinglistusers'] = 'Nutzer:innen auf der Warteliste';
 $string['waitingplacesavailable'] = 'Verfügbare Wartelistenplätze:  {$a->overbookingavailable} von {$a->maxoverbooking}';

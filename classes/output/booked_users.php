@@ -196,7 +196,7 @@ class booked_users implements renderable, templatable {
                 array_keys($columns),
                 array_values($columns),
                 // Sorting of waiting list only possible if setting to show place is enabled.
-                (bool)get_config('booking', 'waitinglistshowplaceonwaitinglist'),
+                self::waitinglist_rows_sortable($scope),
                 true,
                 $customfields
             ) : null;
@@ -250,7 +250,7 @@ class booked_users implements renderable, templatable {
                 array_keys($columns),
                 array_values($columns),
                 // Sorting of waiting list only possible if setting to show place is enabled.
-                (bool)get_config('booking', 'waitinglistshowplaceonwaitinglist'),
+                self::waitinglist_rows_sortable($scope),
                 true,
                 $customfields,
             ) : null;
@@ -274,6 +274,27 @@ class booked_users implements renderable, templatable {
             // Sent messages table (message_sent events, like "Show messages" on report.php).
             $this->sentmessages = $showsentmessages ? $this->render_sentmessages_table($scope, $scopeid) : null;
         }
+    }
+
+    /**
+     * Whether the rows of the waiting list can be put into a new order by hand in a scope.
+     *
+     * The order of a waiting list is the order of the times of its booking answers. In scopes
+     * that list the answers of more than one booking option, a new order of the rows changes
+     * the places on the waiting lists of the single options. A site can therefore limit the
+     * manual order to the scope of a single booking option.
+     *
+     * @param string $scope
+     * @return bool
+     */
+    public static function waitinglist_rows_sortable(string $scope): bool {
+        if (empty(get_config('booking', 'waitinglistshowplaceonwaitinglist'))) {
+            return false;
+        }
+        if (!empty(get_config('booking', 'waitinglistsortonlyinoption'))) {
+            return $scope === 'option';
+        }
+        return true;
     }
 
     /**
