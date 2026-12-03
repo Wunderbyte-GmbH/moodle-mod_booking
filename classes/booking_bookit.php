@@ -645,7 +645,7 @@ class booking_bookit {
                 if (
                     !cancelmyself::apply_coolingoff_period($settings, $userid) &&
                     !$cancelmyself->is_available($settings, $userid) &&
-                    !enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)
+                    !enrollink::cancellation_blocked($userid, $settings->id)
                 ) {
                      // If the cancel condition is blocking here, we can actually mark the option for cancelation.
                     $cache = cache::make('mod_booking', 'confirmbooking');
@@ -666,7 +666,7 @@ class booking_bookit {
                 // Last line of defence (stale button, direct webservice call): somebody is booked
                 // via the enrollink of this booking, so it cannot be cancelled anymore. The
                 // re-rendered button shows the explanation.
-                if (enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)) {
+                if (enrollink::cancellation_blocked($userid, $settings->id)) {
                     return [
                         'status' => 0,
                         'message' => 'cancellationblockedbyenrollink',

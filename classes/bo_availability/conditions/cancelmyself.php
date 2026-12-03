@@ -161,10 +161,11 @@ class cancelmyself implements bo_condition {
                 $isavailable = true; // True means cancel button is not shown.
             } else if (
                 (isset($bookinginformation['onwaitinglist']) || isset($bookinginformation['iambooked']))
-                && enrollink::cancellation_blocked_by_used_enrollink($userid, $optionid)
+                && enrollink::cancellation_blocked($userid, $optionid)
             ) {
-                // The user booked places for other users and somebody already used the enrollink:
-                // cancelling is not possible anymore. The condition deliberately stays "blocking"
+                // The user booked places for other users and somebody already used the enrollink,
+                // or the user got the place from a buyer who manages the booking:
+                // cancelling is not possible. The condition deliberately stays "blocking"
                 // (false) so the cancel slot is still rendered - render_button() shows the
                 // explanation instead of a cancel button there, and booking_bookit::bookit()
                 // refuses the cancellation on the server side.
@@ -376,13 +377,15 @@ class cancelmyself implements bo_condition {
             $userid = $USER->id;
         }
 
-        // Somebody already booked via the enrollink of this booking: no cancel button anymore,
-        // just the explanation (no role, no JS - nothing to click).
-        if (enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)) {
+        // Somebody already booked via the enrollink of this booking, or the buyer who gave the user
+        // the place manages the booking: no cancel button, just the explanation (no role, no JS -
+        // nothing to click).
+        $bookedbybuyer = enrollink::booked_by_buyer_of_bundle((int)$userid, (int)$settings->id);
+        if ($bookedbybuyer || enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)) {
             return bo_info::render_button(
                 $settings,
                 $userid,
-                get_string('bocondcancelmyselfenrollinkused', 'mod_booking'),
+                get_string($bookedbybuyer ? 'bocondcancelmyselfbookedbybuyer' : 'bocondcancelmyselfenrollinkused', 'mod_booking'),
                 'alert alert-warning small',
                 false,
                 $fullwidth,
