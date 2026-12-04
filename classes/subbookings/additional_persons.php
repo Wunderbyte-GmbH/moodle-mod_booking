@@ -19,6 +19,11 @@ namespace mod_booking\subbookings;
 use mod_booking\singleton_service;
 use stdClass;
 
+defined('MOODLE_INTERNAL') || die();
+
+// For the status constants (MOD_BOOKING_STATUSPARAM_...).
+require_once($CFG->dirroot . '/mod/booking/lib.php');
+
 /**
  * The persons booked with the additional person subbookings of a booking option.
  *
