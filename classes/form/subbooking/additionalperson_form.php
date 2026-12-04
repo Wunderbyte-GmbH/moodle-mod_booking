@@ -188,17 +188,20 @@ class additionalperson_form extends dynamic_form {
         $optionsettings = singleton_service::get_instance_of_booking_option_settings($data['optionid']);
         $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
         $boinfo = $ba->return_all_booking_information($USER->id);
+        // The additional persons need free places: the user has the option in the shopping cart (reserved)
+        // or, for a subbooking without price, has already booked it.
+        $myinfo = $boinfo['iamreserved'] ?? $boinfo['iambooked'] ?? [];
         if (
-            !empty($boinfo['iamreserved']['fullybooked'])
+            !empty($myinfo['fullybooked'])
         ) {
             $errors['subbooking_addpersons'] =
                 get_string('nomoreseats', 'mod_booking');
         } else if (
-            !empty($boinfo['iamreserved']['freeonlist'])
-            && $boinfo['iamreserved']['freeonlist'] < (int)$data['subbooking_addpersons']
+            !empty($myinfo['freeonlist'])
+            && $myinfo['freeonlist'] < (int)$data['subbooking_addpersons']
         ) {
             $errors['subbooking_addpersons'] =
-                get_string('limitedseats', 'mod_booking', $boinfo['iamreserved']['freeonlist']);
+                get_string('limitedseats', 'mod_booking', $myinfo['freeonlist']);
         }
 
         while ($data["subbooking_addpersons"] >= $counter) {
