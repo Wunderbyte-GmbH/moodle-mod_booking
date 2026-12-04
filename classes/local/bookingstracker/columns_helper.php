@@ -31,6 +31,7 @@ use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\singleton_service;
+use mod_booking\subbookings\additional_persons;
 
 /**
  * Maps the per-instance column settings (responsesfields, reportfields) to Bookings tracker columns.
@@ -448,6 +449,20 @@ class columns_helper {
         }
 
         return $columns;
+    }
+
+    /**
+     * Returns the column of the additional persons ([columnkey => header]): the persons a user has booked
+     * with the additional person subbookings of the option. Only if the option has such a subbooking.
+     *
+     * @param int $optionid
+     * @return array
+     */
+    public static function additional_persons_columns(int $optionid): array {
+        if (!additional_persons::option_has_additional_persons($optionid)) {
+            return [];
+        }
+        return ['additionalpersons' => get_string('additionalpersons', 'mod_booking')];
     }
 
     /**

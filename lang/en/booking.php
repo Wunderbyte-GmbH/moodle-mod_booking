@@ -65,6 +65,7 @@ $string['adddeputies'] = "Update deputies";
 $string['addedrecords'] = '{$a} record(s) added.';
 $string['addholiday'] = 'Add holiday(s)';
 $string['addingnotehere'] = ' Add any note...';
+$string['additionalpersons'] = 'Additional persons';
 $string['additionalpricecategories'] = 'Add or edit price categories';
 $string['addmorebookings'] = 'Add more bookings';
 $string['addnewcategory'] = 'Add new category';

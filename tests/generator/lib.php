@@ -93,6 +93,8 @@ class mod_booking_generator extends testing_module_generator {
         // Keep test runs symmetric: clear backing caches and static acceleration
         // when the generator is reset, not only during teardown.
         cache_helper::purge_all();
+        // Persons loaded for the column "Additional persons" (ids are reused after the reset).
+        \mod_booking\subbookings\additional_persons::reset_cache();
         parent::reset();
     }
 

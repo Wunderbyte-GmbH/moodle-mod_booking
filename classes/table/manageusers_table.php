@@ -31,6 +31,7 @@ use mod_booking\local\certificateclass;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\local\certificate_conditions\certificate_conditions;
 use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\subbookings\additional_persons;
 use user_picture;
 use moodle_exception;
 use core_plugin_manager;
@@ -1662,6 +1663,16 @@ class manageusers_table extends wunderbyte_table {
      */
     public function col_slotprice(stdClass $values): string {
         return slot_answer::render_price($values);
+    }
+
+    /**
+     * Renders the persons the user has booked with the additional person subbookings of the option.
+     *
+     * @param stdClass $values
+     * @return string
+     */
+    public function col_additionalpersons(stdClass $values): string {
+        return additional_persons::render((int)$values->optionid, (int)$values->userid, $this->is_downloading());
     }
 
     /**

@@ -32,6 +32,7 @@ use mod_booking\option\fields\sharedplaces;
 use mod_booking\output\booked_users;
 use mod_booking\output\eventslist;
 use mod_booking\singleton_service;
+use mod_booking\subbookings\additional_persons;
 
 require_once(__DIR__ . '/../../config.php'); // phpcs:ignore moodle.Files.RequireLogin.Missing
 require_once($CFG->dirroot . '/mod/booking/locallib.php');
@@ -822,6 +823,13 @@ if (!$tableallbookings->is_downloading()) {
         }
     }
 
+    // The persons of the additional person subbookings.
+    if (additional_persons::option_has_additional_persons((int)$optionid)) {
+        $columns[] = 'additionalpersons';
+        $headers[] = get_string('additionalpersons', 'mod_booking');
+        $tableallbookings->no_sorting('additionalpersons');
+    }
+
     $strbooking = get_string("modulename", "booking");
     $strbookings = get_string("modulenameplural", "booking");
     $strresponses = get_string("responses", "booking");
@@ -1561,6 +1569,12 @@ if (!$tableallbookings->is_downloading()) {
             $columns[] = 'moveslot';
             $headers[] = get_string('slot_move_action', 'mod_booking');
         }
+    }
+
+    // The persons of the additional person subbookings.
+    if (additional_persons::option_has_additional_persons((int)$optionid)) {
+        $columns[] = 'additionalpersons';
+        $headers[] = get_string('additionalpersons', 'mod_booking');
     }
 
     if (
