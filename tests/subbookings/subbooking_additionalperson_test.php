@@ -82,13 +82,36 @@ final class subbooking_additionalperson_test extends advanced_testcase {
     }
 
     /**
+     * Creates one more additional person subbooking for the option.
+     *
+     * @param string $name
+     * @return int id of the subbooking
+     */
+    private function create_second_subbooking(string $name): int {
+        $json = json_encode((object)[
+            'name' => $name,
+            'type' => 'subbooking_additionalperson',
+            'data' => (object)['description' => $name, 'descriptionformat' => 1, 'useprice' => 0],
+        ]);
+        $subbooking = $this->plugingenerator->create_subbooking((object)[
+            'name' => $name,
+            'type' => 'subbooking_additionalperson',
+            'block' => 0,
+            'optionid' => $this->option->id,
+            'json' => $json,
+        ]);
+        return (int)$subbooking->id;
+    }
+
+    /**
      * Stores the persons entered in the form of the subbooking, like the dynamic form does.
      *
      * @param int $persons
+     * @param int $subbookingid 0 for the subbooking of the fixture
      */
-    private function enter_persons(int $persons): void {
+    private function enter_persons(int $persons, int $subbookingid = 0): void {
         $data = (object)[
-            'id' => $this->subbookingid,
+            'id' => $subbookingid ?: $this->subbookingid,
             'optionid' => $this->option->id,
             'subbooking_addpersons' => $persons,
         ];
@@ -227,5 +250,47 @@ final class subbooking_additionalperson_test extends advanced_testcase {
         $rows = $this->subbooking_answers();
         $this->assertCount(1, $rows);
         $this->assertSame('Last3', json_decode(reset($rows)->json)->person_lastname_3);
+    }
+
+    /**
+     * The persons of two additional person subbookings of the option are added up, but two answer
+     * rows of the same subbooking (left from before the fix of the direct booking of paid
+     * subbookings) count only once.
+     */
+    public function test_places_count_each_subbooking_once(): void {
+        global $DB;
+
+        $this->create_fixture();
+        $secondsubbookingid = $this->create_second_subbooking('Children 4-12');
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $this->user->id]);
+
+        // Old data: the first subbooking (2 persons) was booked twice.
+        $json = json_encode((object)[
+            'id' => $this->subbookingid,
+            'optionid' => $this->option->id,
+            'subbooking_addpersons' => 2,
+        ]);
+        for ($i = 0; $i < 2; $i++) {
+            $DB->insert_record('booking_subbooking_answers', (object)[
+                'itemid' => $this->subbookingid,
+                'sboptionid' => $this->subbookingid,
+                'optionid' => $this->option->id,
+                'userid' => $this->user->id,
+                'usermodified' => $this->user->id,
+                'status' => MOD_BOOKING_STATUSPARAM_BOOKED,
+                'json' => $json,
+                'timecreated' => time(),
+                'timemodified' => time(),
+            ]);
+        }
+
+        // Now the user books 1 person with the second subbooking.
+        $this->setUser($this->user);
+        $this->enter_persons(1, $secondsubbookingid);
+        $result = booking_bookit::bookit('subbooking', $secondsubbookingid, (int)$this->user->id);
+        $this->assertSame(1, (int)$result['status']);
+
+        // The user, 2 persons of the first subbooking (once) and 1 person of the second one.
+        $this->assertSame(4, $this->places());
     }
 }
