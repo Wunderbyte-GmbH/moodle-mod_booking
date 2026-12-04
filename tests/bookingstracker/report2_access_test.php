@@ -26,6 +26,7 @@
 namespace mod_booking;
 
 use advanced_testcase;
+use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\singleton_service;
 use mod_booking_generator;
@@ -324,6 +325,336 @@ final class report2_access_test extends advanced_testcase {
         $this->assertTrue(report2_access::has_system_scope_access());
         $this->assertTrue(report2_access::has_course_scope_access((int)$course->id));
         $this->assertTrue(report2_access::has_instance_scope_access($cmid));
+    }
+
+    /**
+     * A teacher of the booking option sees the sent messages and the booking history of this option (and of
+     * its dates) without any capability, as before the sections got capabilities of their own. The option of
+     * another teacher stays closed.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
+     */
+    public function test_teacher_sees_sections_of_own_option_without_capability(): void {
+        global $DB;
+
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$options] = $this->create_options(2);
+        [$optiona, $optionb] = $options;
+        $optiondateida = $this->create_optiondate($optiona);
+        $optiondateidb = $this->create_optiondate($optionb);
+
+        // Not enrolled in the course, no role: only the record in booking_teachers.
+        $teacher = $this->getDataGenerator()->create_user();
+        $DB->insert_record('booking_teachers', (object)[
+            'bookingid' => (int)$optiona->bookingid,
+            'optionid' => (int)$optiona->id,
+            'userid' => (int)$teacher->id,
+        ]);
+        booking_option::purge_cache_for_option((int)$optiona->id);
+        singleton_service::destroy_instance();
+        $this->setUser($teacher);
+
+        $this->assert_sections(true, true, 'option', (int)$optiona->id);
+        $this->assert_sections(true, true, 'optiondate', $optiondateida);
+        $this->assert_sections(false, false, 'option', (int)$optionb->id);
+        $this->assert_sections(false, false, 'optiondate', $optiondateidb);
+        // Being a teacher never opens the aggregated scopes.
+        $this->assert_sections(false, false, 'instance', (int)$optiona->cmid);
+        $this->assert_sections(false, false, 'system', 0);
+    }
+
+    /**
+     * Responsible contacts (with the setting responsiblecontactcanedit) count as teachers of the option
+     * for the sections, too.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
+     */
+    public function test_responsiblecontact_sees_sections_depending_on_config(): void {
+        global $DB;
+
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$options] = $this->create_options(1);
+        $settings = $options[0];
+
+        $contact = $this->getDataGenerator()->create_user();
+        $DB->set_field('booking_options', 'responsiblecontact', (string)$contact->id, ['id' => $settings->id]);
+        booking_option::purge_cache_for_option((int)$settings->id);
+        singleton_service::destroy_instance();
+        $this->setUser($contact);
+
+        set_config('responsiblecontactcanedit', 0, 'booking');
+        $this->assert_sections(false, false, 'option', (int)$settings->id);
+
+        set_config('responsiblecontactcanedit', 1, 'booking');
+        $this->assert_sections(true, true, 'option', (int)$settings->id);
+    }
+
+    /**
+     * No regression by the upgrade: a role without archetype that holds only ONE of the capabilities which
+     * open the tracker gets both sections by grant_section_capabilities_to_report_roles(), in every scope.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::grant_section_capabilities_to_report_roles
+     * @dataProvider report_capability_provider
+     * @param string $capability
+     */
+    public function test_upgrade_grants_sections_to_roles_with_report_capability(string $capability): void {
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$options, $course] = $this->create_options(1);
+        $settings = $options[0];
+        $optiondateid = $this->create_optiondate($settings);
+        $syscontext = \context_system::instance();
+
+        // A role without archetype gets nothing from the archetypes of the new capabilities.
+        $roleid = $this->getDataGenerator()->create_role(['shortname' => 'onlyonereportcap']);
+        assign_capability($capability, CAP_ALLOW, $roleid, $syscontext->id, true);
+        $user = $this->getDataGenerator()->create_user();
+        role_assign($roleid, $user->id, $syscontext->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->setUser($user);
+
+        $scopes = [
+            ['option', (int)$settings->id],
+            ['optiondate', $optiondateid],
+            ['instance', (int)$settings->cmid],
+            ['instanceanswers', (int)$settings->cmid],
+            ['course', (int)$course->id],
+            ['courseanswers', (int)$course->id],
+            ['system', 0],
+            ['systemanswers', 0],
+        ];
+        foreach ($scopes as [$scope, $scopeid]) {
+            $this->assert_sections(false, false, $scope, $scopeid);
+        }
+
+        $this->assertGreaterThan(0, report2_access::grant_section_capabilities_to_report_roles());
+        accesslib_clear_all_caches_for_unit_testing();
+
+        foreach ($scopes as [$scope, $scopeid]) {
+            $this->assert_sections(true, true, $scope, $scopeid);
+        }
+    }
+
+    /**
+     * The capabilities that open the tracker.
+     *
+     * @return array
+     */
+    public static function report_capability_provider(): array {
+        $data = [];
+        foreach (report2_access::REPORTCAPABILITIES as $capability) {
+            $data[$capability] = [$capability];
+        }
+        return $data;
+    }
+
+    /**
+     * The upgrade copies overrides as well: a role that is allowed a report capability only by an override
+     * in a course gets the sections in this course, and nowhere else.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::grant_section_capabilities_to_report_roles
+     */
+    public function test_upgrade_copies_overrides_in_their_context(): void {
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$optionsa, $coursea] = $this->create_options(1);
+        [$optionsb, $courseb] = $this->create_options(1);
+        $syscontext = \context_system::instance();
+
+        $roleid = $this->getDataGenerator()->create_role(['shortname' => 'overrideonly']);
+        assign_capability(
+            'mod/booking:managebookedusers',
+            CAP_ALLOW,
+            $roleid,
+            \context_course::instance($coursea->id)->id,
+            true
+        );
+        $user = $this->getDataGenerator()->create_user();
+        role_assign($roleid, $user->id, $syscontext->id);
+
+        report2_access::grant_section_capabilities_to_report_roles();
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->setUser($user);
+
+        $this->assert_sections(true, true, 'course', (int)$coursea->id);
+        $this->assert_sections(true, true, 'instance', (int)$optionsa[0]->cmid);
+        $this->assert_sections(true, true, 'option', (int)$optionsa[0]->id);
+        $this->assert_sections(false, false, 'course', (int)$courseb->id);
+        $this->assert_sections(false, false, 'option', (int)$optionsb[0]->id);
+        $this->assert_sections(false, false, 'system', 0);
+    }
+
+    /**
+     * The two sections are independent: a role with only one of the capabilities sees only this section,
+     * and the capability is checked in the context of the scope (course assignment: not the system scope,
+     * not another course).
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
+     */
+    public function test_sections_are_independent_and_checked_in_scope_context(): void {
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$optionsa, $coursea] = $this->create_options(1);
+        [$optionsb, $courseb] = $this->create_options(1);
+        $syscontext = \context_system::instance();
+
+        $messagesrole = $this->getDataGenerator()->create_role(['shortname' => 'onlymessages']);
+        assign_capability(report2_access::CAP_VIEWSENTMESSAGES, CAP_ALLOW, $messagesrole, $syscontext->id, true);
+        $historyrole = $this->getDataGenerator()->create_role(['shortname' => 'onlyhistory']);
+        assign_capability(report2_access::CAP_VIEWBOOKINGHISTORY, CAP_ALLOW, $historyrole, $syscontext->id, true);
+
+        $messagesuser = $this->getDataGenerator()->create_user();
+        role_assign($messagesrole, $messagesuser->id, \context_course::instance($coursea->id)->id);
+        $historyuser = $this->getDataGenerator()->create_user();
+        role_assign($historyrole, $historyuser->id, \context_course::instance($coursea->id)->id);
+        accesslib_clear_all_caches_for_unit_testing();
+
+        $this->setUser($messagesuser);
+        $this->assert_sections(true, false, 'option', (int)$optionsa[0]->id);
+        $this->assert_sections(true, false, 'instance', (int)$optionsa[0]->cmid);
+        $this->assert_sections(true, false, 'course', (int)$coursea->id);
+        $this->assert_sections(false, false, 'course', (int)$courseb->id);
+        $this->assert_sections(false, false, 'option', (int)$optionsb[0]->id);
+        $this->assert_sections(false, false, 'system', 0);
+
+        $this->setUser($historyuser);
+        $this->assert_sections(false, true, 'option', (int)$optionsa[0]->id);
+        $this->assert_sections(false, true, 'instance', (int)$optionsa[0]->cmid);
+        $this->assert_sections(false, true, 'course', (int)$coursea->id);
+        $this->assert_sections(false, false, 'system', 0);
+    }
+
+    /**
+     * The default roles keep the sections (archetypes), a student never sees them, and a section can be
+     * taken away from a role - but not from a teacher of the booking option.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
+     */
+    public function test_default_roles_and_removed_capability(): void {
+        global $DB;
+
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$options, $course] = $this->create_options(1);
+        $settings = $options[0];
+        $optionid = (int)$settings->id;
+
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, 'student');
+        $this->setUser($student);
+        $this->assert_sections(false, false, 'option', $optionid);
+
+        foreach (['teacher', 'editingteacher', 'manager'] as $shortname) {
+            $user = $this->getDataGenerator()->create_user();
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, $shortname);
+            $this->setUser($user);
+            $this->assert_sections(true, true, 'option', $optionid);
+        }
+
+        // Take the booking history away from the editing teachers.
+        $editingteacher = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($editingteacher->id, $course->id, 'editingteacher');
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        assign_capability(
+            report2_access::CAP_VIEWBOOKINGHISTORY,
+            CAP_PREVENT,
+            $roleid,
+            \context_system::instance()->id,
+            true
+        );
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->setUser($editingteacher);
+        $this->assert_sections(true, false, 'option', $optionid);
+
+        // As teacher of the option, the same user sees the history again.
+        $this->setAdminUser();
+        $DB->insert_record('booking_teachers', (object)[
+            'bookingid' => (int)$settings->bookingid,
+            'optionid' => $optionid,
+            'userid' => (int)$editingteacher->id,
+        ]);
+        booking_option::purge_cache_for_option($optionid);
+        singleton_service::destroy_instance();
+        $this->setUser($editingteacher);
+        $this->assert_sections(true, true, 'option', $optionid);
+    }
+
+    /**
+     * Unknown scopes and missing ids never open a section.
+     *
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
+     * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
+     */
+    public function test_unknown_scope_and_missing_ids_are_closed(): void {
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        $this->assert_sections(false, false, 'supervisorteam', 0);
+        $this->assert_sections(false, false, '', 0);
+        $this->assert_sections(false, false, 'option', 0);
+        $this->assert_sections(false, false, 'option', -1);
+        $this->assert_sections(false, false, 'optiondate', 999999);
+        $this->assert_sections(false, false, 'instance', 999999);
+        $this->assert_sections(false, false, 'course', 999999);
+    }
+
+    /**
+     * Assert the visibility of both sections for the current user, by the methods and by the access
+     * callbacks of the tables, which have to return the same.
+     *
+     * @param bool $messages expected visibility of the sent messages
+     * @param bool $history expected visibility of the booking history
+     * @param string $scope
+     * @param int $scopeid
+     * @return void
+     */
+    private function assert_sections(bool $messages, bool $history, string $scope, int $scopeid): void {
+        $info = "$scope $scopeid";
+        $args = ['scope' => $scope, 'scopeid' => $scopeid];
+        $table = new wunderbyte_table('report2accesstest');
+
+        $this->assertSame($messages, report2_access::can_view_sent_messages($scope, $scopeid), "messages $info");
+        $this->assertSame($history, report2_access::can_view_booking_history($scope, $scopeid), "history $info");
+        $this->assertSame($messages, report2_access::table_access_sent_messages($table, $args), "messages $info");
+        $this->assertSame($history, report2_access::table_access_booking_history($table, $args), "history $info");
+    }
+
+    /**
+     * Create a date for a booking option.
+     *
+     * @param object $settings booking option settings
+     * @return int id of the optiondate
+     */
+    private function create_optiondate(object $settings): int {
+        global $DB;
+
+        return (int)$DB->insert_record('booking_optiondates', (object)[
+            'bookingid' => (int)$settings->bookingid,
+            'optionid' => (int)$settings->id,
+            'coursestarttime' => time() + DAYSECS,
+            'courseendtime' => time() + DAYSECS + HOURSECS,
+        ]);
     }
 
     /**

@@ -35,6 +35,7 @@ use mod_booking\booking;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_answers\scope_base;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\singleton_service;
 use mod_booking\table\booking_history_table;
 use moodle_exception;
@@ -427,6 +428,11 @@ class booked_users implements renderable, templatable {
      * @return string|null the rendered booking history table
      */
     private function render_bookinghistory_table(string $scope = 'system', int $scopeid = 0): ?string {
+        // The booking history has a capability of its own, checked in addition to the access to the scope.
+        if (!report2_access::can_view_booking_history($scope, $scopeid)) {
+            return null;
+        }
+
         $table = new booking_history_table("bookinghistorytable_{$scope}_{$scopeid}");
         $table->tabletemplate = 'local_wunderbyte_table/twtable_list';
 
@@ -503,14 +509,19 @@ class booked_users implements renderable, templatable {
         $ba = new booking_answers();
         $scopeclass = $ba->return_class_for_scope($scope);
         $where .= $scopeclass->get_answers_restriction_sql('userid', $scopeid, $params);
-        // The history is for the users who may see the booked users of the scope.
-        $scopeclass->declare_users_table_access($table, $scopeid);
 
         $table->set_sql($fields, $from, $where, $params);
         $table->define_cache('mod_booking', 'bookinghistorytable');
         // The table is reloaded via web service (paging, filters, lazy loading), which validates the
         // context of the table with require_login(). See booking_report_validation_context().
         $table->context = booking_report_validation_context($table->context);
+        // The history is for the users who may see the booked users of the scope and have the capability
+        // of the history. The login is validated in the context above, the access on every request.
+        $table->declare_access_by_callback(
+            [report2_access::class, 'scope_table_access_booking_history'],
+            $scopeclass->get_users_table_access($scopeid)['args'],
+            $table->context
+        );
         $table->use_pages = true;
 
         $columns1 = [];
@@ -634,6 +645,11 @@ class booked_users implements renderable, templatable {
     private function render_sentmessages_table(string $scope = 'system', int $scopeid = 0): ?string {
         global $DB;
 
+        // The sent messages have a capability of their own, checked in addition to the access to the scope.
+        if (!report2_access::can_view_sent_messages($scope, $scopeid)) {
+            return null;
+        }
+
         $optionid = 0;
         $extrawhere = '';
         $extraparams = [];
@@ -694,8 +710,12 @@ class booked_users implements renderable, templatable {
             0,
             $extrawhere,
             $extraparams,
-            // The messages are for the users who may see the booked users of the scope.
-            $scopeclass->get_users_table_access($scopeid)
+            // The messages are for the users who may see the booked users of the scope and have the
+            // capability of the sent messages.
+            [
+                'callback' => [report2_access::class, 'scope_table_access_sent_messages'],
+                'args' => $scopeclass->get_users_table_access($scopeid)['args'],
+            ]
         );
 
         return $eventslist->eventstable;
