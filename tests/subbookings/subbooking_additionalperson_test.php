@@ -21,9 +21,11 @@ use cache;
 use mod_booking\bo_availability\bo_subinfo;
 use mod_booking\booking_answers\scopes\option;
 use mod_booking\booking_bookit;
+use mod_booking\booking_option;
 use mod_booking\form\subbooking\additionalperson_form;
 use mod_booking\local\bookingstracker\columns_helper;
 use mod_booking\price;
+use mod_booking\shopping_cart\service_provider;
 use mod_booking\singleton_service;
 use mod_booking\table\manageusers_table;
 use mod_booking_generator;
@@ -42,6 +44,7 @@ use stdClass;
  * @covers     \mod_booking\subbookings\additional_persons
  * @covers     \mod_booking\local\bookingstracker\columns_helper::additional_persons_columns
  * @covers     \mod_booking\table\manageusers_table::col_additionalpersons
+ * @covers     \mod_booking\booking_option::user_delete_response
  */
 final class subbooking_additionalperson_test extends advanced_testcase {
     /** @var stdClass the booking option */
@@ -456,5 +459,52 @@ final class subbooking_additionalperson_test extends advanced_testcase {
             get_string('personnr', 'mod_booking', 1) . '; ' . get_string('personnr', 'mod_booking', 2),
             additional_persons::render((int)$this->option->id, (int)$this->user->id, true)
         );
+    }
+
+    /**
+     * The clean-up of the shopping cart also runs after the checkout (delete_item_task). It must not delete
+     * the subbooking the user has just paid for. A real cancellation of the booking still deletes it.
+     *
+     * Regression test: booking_option::user_delete_response() deleted all subbookings of the user also
+     * when it only had to remove a reservation, so the persons were gone a few minutes after paying.
+     */
+    public function test_cart_cleanup_after_checkout_keeps_the_subbooking(): void {
+        global $DB;
+
+        $this->create_fixture();
+        $optionid = (int)$this->option->id;
+        $userid = (int)$this->user->id;
+
+        // Option and subbooking with 2 persons in the shopping cart, then the checkout.
+        $this->plugingenerator->create_answer(['optionid' => $optionid, 'userid' => $userid, 'status' => 'addedtocart']);
+        $this->setUser($this->user);
+        $this->enter_persons(2);
+        subbookings_info::save_response('subbooking', $this->subbookingid, MOD_BOOKING_STATUSPARAM_RESERVED, $userid);
+        $this->assertTrue(service_provider::successful_checkout('option', $optionid, 0, $userid));
+        $this->assertTrue(service_provider::successful_checkout('subbooking', $this->subbookingid, 0, $userid));
+
+        $rows = $this->subbooking_answers();
+        $this->assertCount(1, $rows);
+        $this->assertSame(MOD_BOOKING_STATUSPARAM_BOOKED, (int)reset($rows)->status);
+        $this->assertSame(3, $this->places());
+
+        // The clean-up of the cart unloads both items.
+        service_provider::unload_cartitem('option', $optionid, $userid);
+        service_provider::unload_cartitem('subbooking', $this->subbookingid, $userid);
+
+        $this->assertEquals(
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            $DB->get_field('booking_answers', 'waitinglist', ['optionid' => $optionid, 'userid' => $userid])
+        );
+        $rows = $this->subbooking_answers();
+        $this->assertCount(1, $rows);
+        $this->assertSame(MOD_BOOKING_STATUSPARAM_BOOKED, (int)reset($rows)->status);
+        $this->assertSame(3, $this->places());
+
+        // A real cancellation of the booking still deletes the subbooking.
+        booking_option::create_option_from_optionid($optionid)->user_delete_response($userid);
+        $rows = $this->subbooking_answers();
+        $this->assertCount(1, $rows);
+        $this->assertSame(MOD_BOOKING_STATUSPARAM_DELETED, (int)reset($rows)->status);
     }
 }

@@ -954,12 +954,17 @@ class booking_option {
             $this->sync_waiting_list();
         }
 
-        // We also have to trigger unenrolement of corresponding subbookings.
-        $subbookings = subbookings_info::return_array_of_subbookings($this->optionid);
+        // We also have to trigger unenrolement of corresponding subbookings - but only when the booking is
+        // cancelled. Removing a reservation (cart item) deletes no booked answer: the reserved subbookings
+        // are removed from the cart on their own. The clean-up of the cart also runs after the checkout,
+        // and it deleted the subbookings the user had just paid for, while the booking itself stayed.
+        if (!$cancelreservation) {
+            $subbookings = subbookings_info::return_array_of_subbookings($this->optionid);
 
-        foreach ($subbookings as $subbooking) {
-            // We delete this subbooking option.
-            subbookings_info::save_response($subbooking->area, $subbooking->itemid, MOD_BOOKING_STATUSPARAM_DELETED, $userid);
+            foreach ($subbookings as $subbooking) {
+                // We delete this subbooking option.
+                subbookings_info::save_response($subbooking->area, $subbooking->itemid, MOD_BOOKING_STATUSPARAM_DELETED, $userid);
+            }
         }
 
         if ($cancelreservation) {
