@@ -29,6 +29,10 @@ const SELECTOR = {
     CONTINUECONTAINER: ' div.prepage-booking-footer .continue-container',
     CONTINUEBUTTON: ' div.prepage-booking-footer .continue-button',
     BOOKINGBUTTON: '[data-area="subbooking"][data-userid][data-itemid="',
+    // The add to cart button inside the button area: the shopping cart only looks at its own blocked state.
+    CARTBUTTON: '[data-objecttable="local_shopping_cart"]',
+    // The elements the click handlers of mod_booking/bookit and local_shopping_cart/cart react to.
+    ACTIONBUTTON: '[data-objecttable="local_shopping_cart"], .booking-button-mainarea',
 };
 
 /**
@@ -51,7 +55,7 @@ export async function init(shoppingcartisinstalled) {
         // We need to render the dynamic form right away, so we can acutally have all the necessary elements present.
         await dynamicForm.load({id: id});
 
-        const bookitbutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.BOOKINGBUTTON + id);
+        const bookitbutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.BOOKINGBUTTON + id + '"]');
 
         // eslint-disable-next-line no-console
         console.log(bookitbutton, continuebutton);
@@ -88,7 +92,9 @@ export async function init(shoppingcartisinstalled) {
                 e.target.classList.contains('custom-select')
                 || e.target.classList.contains('form-select')
             ) {
-                const button = document.querySelector('.subbooking-additionalperson-form [data-no-submit="1"]');
+                // The button of this form: with more than one additional person subbooking,
+                // there is one form for each of them on the page.
+                const button = container.querySelector('[data-no-submit="1"]');
                 dynamicForm.processNoSubmitButton(button);
             }
         });
@@ -113,7 +119,7 @@ function initButtons(id, container, dynamicForm, shoppingcartisinstalled) {
         return;
     }
 
-    const bookitbutton = prepagemodal.querySelector(SELECTOR.BOOKINGBUTTON + id);
+    const bookitbutton = prepagemodal.querySelector(SELECTOR.BOOKINGBUTTON + id + '"]');
 
     // This goes on the bookit button as well as on the shopping cart.
     // It will prevent the action to be triggered.
@@ -159,21 +165,38 @@ function blockButton(button, dynamicForm) {
     console.log('blockButton', button);
 
     if (!button.dataset.blocked) {
-        button.dataset.blocked = true;
+        setBlocked(button, true);
 
          // eslint-disable-next-line no-console
         console.log('blockButton add listener', button);
 
-        button.addEventListener('click', () => {
+        button.addEventListener('click', e => {
 
             // eslint-disable-next-line no-console
             console.log('click', button.dataset.blocked, button.dataset.blocked == true);
 
-            if (button.dataset.blocked === 'true') {
+            // Only a click on the book or add to cart button itself, not on the price or a label.
+            if (button.dataset.blocked === 'true' && e.target.closest(SELECTOR.ACTIONBUTTON)) {
+                // First save the entered persons. When this worked, unblockButtons() books.
                 dynamicForm.submitFormAjax();
             }
         });
     }
+}
+
+/**
+ * Sets the blocked state of the button area and of the add to cart button inside of it.
+ * While blocked, neither mod_booking/bookit nor local_shopping_cart/cart react to a click.
+ *
+ * @param {HTMLElement} button
+ * @param {boolean} blocked
+ */
+function setBlocked(button, blocked) {
+    const value = blocked ? 'true' : 'false';
+    button.dataset.blocked = value;
+    button.querySelectorAll(SELECTOR.CARTBUTTON).forEach(cartbutton => {
+        cartbutton.dataset.blocked = value;
+    });
 }
 
 /**
@@ -185,11 +208,13 @@ function unblockButtons(id, container) {
 
     // We always need to get the buttons anew, as they might have been replaced.
 
-    const bookitbutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.BOOKINGBUTTON + id);
+    const bookitbutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.BOOKINGBUTTON + id + '"]');
 
     if (bookitbutton && bookitbutton.dataset.blocked === 'true') {
-        bookitbutton.dataset.blocked = 'false';
-        bookitbutton.click();
+        setBlocked(bookitbutton, false);
+        // The click handlers only react to the book or add to cart button, not to the area around it.
+        const actionbutton = bookitbutton.querySelector(SELECTOR.ACTIONBUTTON) ?? bookitbutton;
+        actionbutton.click();
     }
 }
 

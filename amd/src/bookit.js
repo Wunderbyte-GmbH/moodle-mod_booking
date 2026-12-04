@@ -457,6 +457,14 @@ export const initbookitbutton = () => {
                 return;
             }
 
+            // The page holding the button can block it (data-blocked="true" on the button area or
+            // on the area around it): the form of an additional person subbooking has to save the
+            // entered persons first and then clicks the button again itself
+            // (see condition/subbookingAdditionalPerson). Booking right away would book without them.
+            if (button.closest('.booking-button-area[data-blocked="true"]')) {
+                return;
+            }
+
             const { itemid, area, userid } = button.dataset;
 
             if (bookTarget) {
