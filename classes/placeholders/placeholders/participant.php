@@ -77,7 +77,8 @@ class participant extends \mod_booking\placeholders\placeholder_base {
             }
 
             $user = singleton_service::get_instance_of_user($userid);
-            $value = fullname($user);
+            // Always "firstname lastname", independent of the site's fullname display format.
+            $value = trim(($user->firstname ?? '') . ' ' . ($user->lastname ?? ''));
 
             // Save the value to profit from singleton.
             placeholders_info::$placeholders[$cachekey] = $value;
