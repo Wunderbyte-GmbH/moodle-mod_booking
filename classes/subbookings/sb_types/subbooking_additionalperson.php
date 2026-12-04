@@ -440,6 +440,9 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function after_booking_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
+        // A subbooking without price is booked directly, without a reservation before.
+        // So the places have to be set here as well.
+        self::update_places_of_answer($settings->id, $userid);
         return true;
     }
 
@@ -454,38 +457,7 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function reservation_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
-        global $DB;
-
-        // Get number of places.
-        // Get answer object of option.
-        // Update places to the right number..
-
-        $answer = additionalperson_form::get_data_from_cache($this->id);
-        $numberofpersons = $answer->subbooking_addpersons ?? 0;
-
-        if ($numberofpersons == 0) {
-            return false;
-        }
-
-        $id = $DB->get_field(
-            'booking_answers',
-            'id',
-            [
-                'optionid' => $settings->id,
-                'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
-                'userid' => $userid,
-            ]
-        );
-
-        // For now, it's enough to set the number of persons here.
-        // If ever there will be a second way to increase this number, we first need to fetch.
-        $data = [
-            'id' => $id,
-            'places' => $numberofpersons + 1,
-        ];
-
-        $DB->update_record('booking_answers', $data);
-        booking_option::purge_cache_for_answers($settings->id);
+        self::update_places_of_answer($settings->id, $userid);
         return true;
     }
 
@@ -500,30 +472,60 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function reservation_deletion_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
+        self::update_places_of_answer($settings->id, $userid);
+        return true;
+    }
+
+    /**
+     * Sets the places of the user's booking answer of the option: the user plus the persons of all
+     * the user's additional person subbookings of this option which are booked, on the waiting list
+     * or reserved (in the shopping cart).
+     *
+     * The persons are read from the saved subbooking answers, not from the form cache: a booking can
+     * be finished in another session (e.g. the checkout of a cashier or a payment provider).
+     *
+     * @param int $optionid
+     * @param int $userid
+     * @return void
+     */
+    private static function update_places_of_answer(int $optionid, int $userid): void {
         global $DB;
 
-        // Get number of places.
-        // Get answer object of option.
-        // Update places to the right number..
-        $id = $DB->get_field(
-            'booking_answers',
-            'id',
-            [
-                'optionid' => $settings->id,
-                'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
-                'userid' => $userid,
-            ]
-        );
-
-        // For now, it's enough to set the number of persons here.
-        // If ever there will be a second way to increase this number, we first need to fetch.
-        $data = [
-            'id' => $id,
-            'places' => 1,
+        $activestatus = [
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+            MOD_BOOKING_STATUSPARAM_RESERVED,
         ];
 
-        $DB->update_record('booking_answers', $data);
+        [$insql, $inparams] = $DB->get_in_or_equal($activestatus, SQL_PARAMS_NAMED, 'sbstatus');
+        $sql = "SELECT sba.id, sba.json
+                  FROM {booking_subbooking_answers} sba
+                  JOIN {booking_subbooking_options} sbo ON sbo.id = sba.sboptionid
+                 WHERE sba.optionid = :optionid
+                   AND sba.userid = :userid
+                   AND sbo.type = :type
+                   AND sba.status $insql";
+        $params = [
+            'optionid' => $optionid,
+            'userid' => $userid,
+            'type' => 'subbooking_additionalperson',
+        ] + $inparams;
 
-        return true;
+        $persons = 0;
+        foreach ($DB->get_records_sql($sql, $params) as $record) {
+            $data = json_decode($record->json ?? '');
+            $persons += (int)($data->subbooking_addpersons ?? 0);
+        }
+
+        [$insql, $inparams] = $DB->get_in_or_equal($activestatus, SQL_PARAMS_NAMED, 'bastatus');
+        $DB->set_field_select(
+            'booking_answers',
+            'places',
+            $persons + 1,
+            "optionid = :optionid AND userid = :userid AND waitinglist $insql",
+            ['optionid' => $optionid, 'userid' => $userid] + $inparams
+        );
+
+        booking_option::purge_cache_for_answers($optionid);
     }
 }
