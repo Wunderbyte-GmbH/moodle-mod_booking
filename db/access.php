@@ -594,6 +594,32 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+    /* Bookings tracker (report2.php): see the sent messages. Teachers of a booking option see them in
+       their own option without this capability. The upgrade gave it to every role that could open the
+       tracker before, see report2_access::grant_section_capabilities_to_report_roles(). */
+    'mod/booking:viewsentmessages' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'coursecreator' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
+    // Bookings tracker (report2.php): see the booking history. Same rules as for the sent messages.
+    'mod/booking:viewbookinghistory' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'coursecreator' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
     // Entry tickets: scan/verify entry tickets and check participants in (assignable to door/entry staff).
     'mod/booking:scanticket' => [
         'captype' => 'write',

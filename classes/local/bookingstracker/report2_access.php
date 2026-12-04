@@ -28,6 +28,9 @@ use context;
 use context_course;
 use context_module;
 use context_system;
+use local_wunderbyte_table\wunderbyte_table;
+use mod_booking\booking_answers\scope_base;
+use mod_booking\singleton_service;
 
 /**
  * Access rules for the scopes of the bookings tracker (report2.php).
@@ -39,6 +42,26 @@ use context_system;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class report2_access {
+    /** @var string capability to see the sent messages in the tracker */
+    public const CAP_VIEWSENTMESSAGES = 'mod/booking:viewsentmessages';
+
+    /** @var string capability to see the booking history in the tracker */
+    public const CAP_VIEWBOOKINGHISTORY = 'mod/booking:viewbookinghistory';
+
+    /**
+     * The capabilities that open the tracker for a scope. Everyone who could see the sent messages and
+     * the booking history before they got capabilities of their own holds one of them (or is a teacher
+     * of the booking option).
+     *
+     * @var string[]
+     */
+    public const REPORTCAPABILITIES = [
+        'mod/booking:viewreports',
+        'mod/booking:readresponses',
+        'mod/booking:updatebooking',
+        'mod/booking:managebookedusers',
+    ];
+
     /**
      * Whether the current user may view the option and optiondate scopes.
      *
@@ -121,6 +144,166 @@ class report2_access {
         }
         return has_capability('mod/booking:subscribeusers', $context)
             || has_capability('moodle/site:accessallgroups', $context);
+    }
+
+    /**
+     * Whether the current user may see the sent messages of the scope in the tracker.
+     *
+     * This is checked in addition to the access to the scope itself (has_..._scope_access).
+     *
+     * @param string $scope system, course, instance, option or optiondate (incl. the "answers" variants)
+     * @param int $scopeid id matching the scope (0, courseid, cmid, optionid, optiondateid)
+     * @return bool
+     */
+    public static function can_view_sent_messages(string $scope, int $scopeid): bool {
+        return self::can_view_section(self::CAP_VIEWSENTMESSAGES, $scope, $scopeid);
+    }
+
+    /**
+     * Whether the current user may see the booking history of the scope in the tracker.
+     *
+     * This is checked in addition to the access to the scope itself (has_..._scope_access).
+     *
+     * @param string $scope system, course, instance, option or optiondate (incl. the "answers" variants)
+     * @param int $scopeid id matching the scope (0, courseid, cmid, optionid, optiondateid)
+     * @return bool
+     */
+    public static function can_view_booking_history(string $scope, int $scopeid): bool {
+        return self::can_view_section(self::CAP_VIEWBOOKINGHISTORY, $scope, $scopeid);
+    }
+
+    /**
+     * Access callback of the sent messages table (see wunderbyte_table::declare_access_by_callback()).
+     *
+     * @param wunderbyte_table $table
+     * @param array $args scope and scopeid
+     * @return bool
+     */
+    public static function table_access_sent_messages(wunderbyte_table $table, array $args): bool {
+        return self::can_view_sent_messages((string)($args['scope'] ?? ''), (int)($args['scopeid'] ?? 0));
+    }
+
+    /**
+     * Access callback of the booking history table (see wunderbyte_table::declare_access_by_callback()).
+     *
+     * @param wunderbyte_table $table
+     * @param array $args scope and scopeid
+     * @return bool
+     */
+    public static function table_access_booking_history(wunderbyte_table $table, array $args): bool {
+        return self::can_view_booking_history((string)($args['scope'] ?? ''), (int)($args['scopeid'] ?? 0));
+    }
+
+    /**
+     * Access callback of the sent messages table in the tracker: the access to the booked users of the
+     * scope (see scope_base::get_users_table_access()) and the capability of the sent messages.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args scope, scopeid and restriction
+     * @return bool
+     */
+    public static function scope_table_access_sent_messages(wunderbyte_table $table, array $args): bool {
+        return scope_base::users_table_access_callback($table, $args)
+            && self::table_access_sent_messages($table, $args);
+    }
+
+    /**
+     * Access callback of the booking history table in the tracker: the access to the booked users of the
+     * scope (see scope_base::get_users_table_access()) and the capability of the booking history.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args scope, scopeid and restriction
+     * @return bool
+     */
+    public static function scope_table_access_booking_history(wunderbyte_table $table, array $args): bool {
+        return scope_base::users_table_access_callback($table, $args)
+            && self::table_access_booking_history($table, $args);
+    }
+
+    /**
+     * Whether the current user may see a section (sent messages, booking history) of the tracker.
+     *
+     * The capability is checked in the context of the scope. In the option and optiondate scopes, the
+     * teachers of the booking option see the section without the capability, as they open these scopes
+     * without any capability, too (see has_option_scope_access()).
+     *
+     * @param string $capability
+     * @param string $scope
+     * @param int $scopeid
+     * @return bool
+     */
+    private static function can_view_section(string $capability, string $scope, int $scopeid): bool {
+        global $DB;
+
+        switch ($scope) {
+            case 'system':
+            case 'systemanswers':
+                return has_capability($capability, context_system::instance());
+            case 'course':
+            case 'courseanswers':
+                $context = context_course::instance($scopeid, IGNORE_MISSING);
+                return !empty($context) && has_capability($capability, $context);
+            case 'instance':
+            case 'instanceanswers':
+                $context = context_module::instance($scopeid, IGNORE_MISSING);
+                return !empty($context) && has_capability($capability, $context);
+            case 'optiondate':
+                $optionid = (int)$DB->get_field('booking_optiondates', 'optionid', ['id' => $scopeid]);
+                break;
+            case 'option':
+                $optionid = $scopeid;
+                break;
+            default:
+                return false;
+        }
+
+        if (empty($optionid) || $optionid < 0) {
+            return false;
+        }
+        if (booking_check_if_teacher($optionid)) {
+            return true;
+        }
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if (empty($settings->cmid)) {
+            return false;
+        }
+        $context = context_module::instance((int)$settings->cmid, IGNORE_MISSING);
+
+        return !empty($context) && has_capability($capability, $context);
+    }
+
+    /**
+     * Give the capabilities for the sent messages and the booking history to every role that is allowed
+     * one of the capabilities which open the tracker (REPORTCAPABILITIES), in the same contexts (role
+     * definitions and overrides). Used by the upgrade that introduced the two capabilities, so nobody
+     * loses the sections they could see before.
+     *
+     * @return int number of role and context combinations that got the capabilities
+     */
+    public static function grant_section_capabilities_to_report_roles(): int {
+        global $DB;
+
+        [$insql, $params] = $DB->get_in_or_equal(self::REPORTCAPABILITIES, SQL_PARAMS_NAMED);
+        $params['permission'] = CAP_ALLOW;
+        // A recordset, as no column of the result is unique.
+        $records = $DB->get_recordset_sql(
+            "SELECT DISTINCT rc.roleid, rc.contextid
+               FROM {role_capabilities} rc
+               JOIN {role} r ON r.id = rc.roleid
+               JOIN {context} ctx ON ctx.id = rc.contextid
+              WHERE rc.capability $insql AND rc.permission = :permission",
+            $params
+        );
+        $count = 0;
+        foreach ($records as $record) {
+            foreach ([self::CAP_VIEWSENTMESSAGES, self::CAP_VIEWBOOKINGHISTORY] as $capability) {
+                assign_capability($capability, CAP_ALLOW, (int)$record->roleid, (int)$record->contextid);
+            }
+            $count++;
+        }
+        $records->close();
+
+        return $count;
     }
 
     /**
