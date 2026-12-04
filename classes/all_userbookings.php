@@ -29,6 +29,7 @@ use mod_booking\local\bookingstracker\responses_url;
 use coding_exception;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\ticket\ticket_manager;
+use mod_booking\subbookings\additional_persons;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\output\report_edit_bookingnotes;
 use html_writer;
@@ -326,6 +327,16 @@ class all_userbookings extends \table_sql {
      */
     protected function col_slotprice($values): string {
         return slot_answer::render_price($values);
+    }
+
+    /**
+     * Column for the persons the user has booked with the additional person subbookings of the option.
+     *
+     * @param object $values
+     * @return string
+     */
+    protected function col_additionalpersons($values): string {
+        return additional_persons::render((int)$values->optionid, (int)$values->userid, $this->is_downloading());
     }
 
     /**

@@ -65,6 +65,7 @@ $string['adddeputies'] = "Stellvertreter/innen anpassen";
 $string['addedrecords'] = '{$a} Eintrag/Einträge hinzugefügt.';
 $string['addholiday'] = 'Ferien(tag) hinzufügen';
 $string['addingnotehere'] = ' Füge eine Notiz hinzu...';
+$string['additionalpersons'] = 'Weitere Personen';
 $string['additionalpricecategories'] = 'Preiskategorien hinzufügen oder bearbeiten';
 $string['addmorebookings'] = 'Buchungen hinzufügen';
 $string['addnewcategory'] = 'Neue Kategorie hinzufügen';

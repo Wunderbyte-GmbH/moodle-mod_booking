@@ -19,10 +19,13 @@ namespace mod_booking\subbookings;
 use advanced_testcase;
 use cache;
 use mod_booking\bo_availability\bo_subinfo;
+use mod_booking\booking_answers\scopes\option;
 use mod_booking\booking_bookit;
 use mod_booking\form\subbooking\additionalperson_form;
+use mod_booking\local\bookingstracker\columns_helper;
 use mod_booking\price;
 use mod_booking\singleton_service;
+use mod_booking\table\manageusers_table;
 use mod_booking_generator;
 use stdClass;
 
@@ -36,6 +39,9 @@ use stdClass;
  * @covers     \mod_booking\booking_bookit::bookit
  * @covers     \mod_booking\subbookings\sb_types\subbooking_additionalperson
  * @covers     \mod_booking\booking_answers\booking_answers::subbooking_user_status
+ * @covers     \mod_booking\subbookings\additional_persons
+ * @covers     \mod_booking\local\bookingstracker\columns_helper::additional_persons_columns
+ * @covers     \mod_booking\table\manageusers_table::col_additionalpersons
  */
 final class subbooking_additionalperson_test extends advanced_testcase {
     /** @var stdClass the booking option */
@@ -340,5 +346,115 @@ final class subbooking_additionalperson_test extends advanced_testcase {
 
         $this->assertSame(3, $this->places());
         $this->assertSame(2, $this->places((int)$otheruser->id));
+    }
+
+    /**
+     * The column "Additional persons" of the lists of booked users shows the persons of all additional
+     * person subbookings of a user, escaped, one per line (download: separated by semicolons).
+     */
+    public function test_column_shows_the_persons_of_each_user(): void {
+        $this->create_fixture();
+        $secondsubbookingid = $this->create_second_subbooking('Children 4-12');
+        $otheruser = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($otheruser->id, $this->course->id, 'student');
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $this->user->id]);
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $otheruser->id]);
+
+        // The user books 2 persons with the first subbooking and 1 with the second one.
+        $this->setUser($this->user);
+        $this->enter_persons(2);
+        booking_bookit::bookit('subbooking', $this->subbookingid, (int)$this->user->id);
+        additionalperson_form::store_data_in_cache((object)[
+            'id' => $secondsubbookingid,
+            'optionid' => $this->option->id,
+            'subbooking_addpersons' => 1,
+            'person_firstname_1' => '<b>Max</b>',
+            'person_lastname_1' => 'Muster',
+            'person_age_1' => 9,
+        ], $this->user);
+        booking_bookit::bookit('subbooking', $secondsubbookingid, (int)$this->user->id);
+        $this->setAdminUser();
+
+        $this->assertSame(
+            ['additionalpersons' => get_string('additionalpersons', 'mod_booking')],
+            columns_helper::additional_persons_columns((int)$this->option->id)
+        );
+
+        $html = 'First1 Last1, 11<br>First2 Last2, 12<br>&lt;b&gt;Max&lt;/b&gt; Muster, 9';
+        $this->assertSame($html, additional_persons::render((int)$this->option->id, (int)$this->user->id));
+        $this->assertSame(
+            'First1 Last1, 11; First2 Last2, 12; <b>Max</b> Muster, 9',
+            additional_persons::render((int)$this->option->id, (int)$this->user->id, true)
+        );
+        $this->assertSame('', additional_persons::render((int)$this->option->id, (int)$otheruser->id));
+
+        // The cell of the Bookings tracker.
+        $table = new manageusers_table('additionalpersonstest');
+        $row = (object)['optionid' => $this->option->id, 'userid' => $this->user->id];
+        $this->assertSame($html, $table->col_additionalpersons($row));
+
+        // The tables of the option scope: only booked, waiting list and reserved, display and download.
+        $scope = new option();
+        $this->assertArrayHasKey(
+            'additionalpersons',
+            $scope->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED, (int)$this->option->id)
+        );
+        $this->assertArrayHasKey(
+            'additionalpersons',
+            $scope->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_WAITINGLIST, (int)$this->option->id)
+        );
+        $this->assertArrayHasKey(
+            'additionalpersons',
+            $scope->return_cols_for_download(MOD_BOOKING_STATUSPARAM_BOOKED, (int)$this->option->id)
+        );
+        $this->assertArrayNotHasKey(
+            'additionalpersons',
+            $scope->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED_DELETED, (int)$this->option->id)
+        );
+    }
+
+    /**
+     * An option without additional person subbooking gets no column "Additional persons".
+     */
+    public function test_no_column_without_additional_person_subbooking(): void {
+        $this->create_fixture();
+        $otheroption = $this->plugingenerator->create_option([
+            'bookingid' => $this->option->bookingid,
+            'text' => 'Option without subbooking',
+            'description' => 'Option without subbooking',
+        ]);
+
+        $this->assertSame([], columns_helper::additional_persons_columns((int)$otheroption->id));
+        $scope = new option();
+        $this->assertArrayNotHasKey(
+            'additionalpersons',
+            $scope->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED, (int)$otheroption->id)
+        );
+    }
+
+    /**
+     * Answers saved before the names were saved (only the number of persons) show "Person n° 1" etc.
+     */
+    public function test_column_shows_numbers_for_persons_without_name(): void {
+        global $DB;
+
+        $this->create_fixture();
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $this->user->id]);
+        $DB->insert_record('booking_subbooking_answers', (object)[
+            'itemid' => $this->subbookingid,
+            'sboptionid' => $this->subbookingid,
+            'optionid' => $this->option->id,
+            'userid' => $this->user->id,
+            'usermodified' => $this->user->id,
+            'status' => MOD_BOOKING_STATUSPARAM_BOOKED,
+            'json' => json_encode((object)['id' => $this->subbookingid, 'subbooking_addpersons' => '2']),
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+
+        $this->assertSame(
+            get_string('personnr', 'mod_booking', 1) . '; ' . get_string('personnr', 'mod_booking', 2),
+            additional_persons::render((int)$this->option->id, (int)$this->user->id, true)
+        );
     }
 }

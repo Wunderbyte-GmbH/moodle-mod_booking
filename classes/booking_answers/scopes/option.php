@@ -419,6 +419,9 @@ class option extends scope_base {
         // Slot columns for slotbooking options, like on report.php.
         $columns = array_merge($columns, columns_helper::slot_columns($scopeid));
 
+        // The persons of the additional person subbookings, like on report.php.
+        $columns = array_merge($columns, self::additional_persons_columns($statusparam, $scopeid));
+
         // Status-specific columns: the confirm/delete action columns stay automatic,
         // but status (presence) and notes strictly follow the responsesfields setting -
         // only the unconfigured fallback shows them by default.
@@ -501,6 +504,26 @@ class option extends scope_base {
     }
 
     /**
+     * The column of the additional persons, only in the tables of the answers which still count
+     * (booked, waiting list, reserved): the persons of deleted answers are not shown any more.
+     *
+     * @param int $statusparam
+     * @param int $scopeid
+     * @return array
+     */
+    private static function additional_persons_columns(int $statusparam, int $scopeid): array {
+        $activestatus = [
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+            MOD_BOOKING_STATUSPARAM_RESERVED,
+        ];
+        if (!in_array($statusparam, $activestatus)) {
+            return [];
+        }
+        return columns_helper::additional_persons_columns($scopeid);
+    }
+
+    /**
      * Adds the enrollink columns. If an enrollink column already exists (customform mapping),
      * "received from" is inserted right after it, otherwise both are appended.
      *
@@ -545,6 +568,9 @@ class option extends scope_base {
 
         // Slot columns for slotbooking options, like on report.php.
         $columns = array_merge($columns, columns_helper::slot_columns($scopeid));
+
+        // The persons of the additional person subbookings, like on report.php.
+        $columns = array_merge($columns, self::additional_persons_columns($statusparam, $scopeid));
 
         if (
             $statusparam == MOD_BOOKING_STATUSPARAM_WAITINGLIST
