@@ -18,9 +18,11 @@ namespace mod_booking\subbookings;
 
 use advanced_testcase;
 use cache;
+use mod_booking\bo_availability\bo_subinfo;
 use mod_booking\booking_bookit;
 use mod_booking\form\subbooking\additionalperson_form;
 use mod_booking\price;
+use mod_booking\singleton_service;
 use mod_booking_generator;
 use stdClass;
 
@@ -33,6 +35,7 @@ use stdClass;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \mod_booking\booking_bookit::bookit
  * @covers     \mod_booking\subbookings\sb_types\subbooking_additionalperson
+ * @covers     \mod_booking\booking_answers\booking_answers::subbooking_user_status
  */
 final class subbooking_additionalperson_test extends advanced_testcase {
     /** @var stdClass the booking option */
@@ -44,6 +47,9 @@ final class subbooking_additionalperson_test extends advanced_testcase {
     /** @var stdClass the user who books */
     private stdClass $user;
 
+    /** @var stdClass the course of the booking instance */
+    private stdClass $course;
+
     /** @var mod_booking_generator */
     private mod_booking_generator $plugingenerator;
 
@@ -54,10 +60,10 @@ final class subbooking_additionalperson_test extends advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
 
-        $course = $this->getDataGenerator()->create_course();
-        $booking = $this->getDataGenerator()->create_module('booking', ['course' => $course->id]);
+        $this->course = $this->getDataGenerator()->create_course();
+        $booking = $this->getDataGenerator()->create_module('booking', ['course' => $this->course->id]);
         $this->user = $this->getDataGenerator()->create_user();
-        $this->getDataGenerator()->enrol_user($this->user->id, $course->id, 'student');
+        $this->getDataGenerator()->enrol_user($this->user->id, $this->course->id, 'student');
 
         $this->plugingenerator = $this->getDataGenerator()->get_plugin_generator('mod_booking');
         $this->option = $this->plugingenerator->create_option([
@@ -108,8 +114,9 @@ final class subbooking_additionalperson_test extends advanced_testcase {
      *
      * @param int $persons
      * @param int $subbookingid 0 for the subbooking of the fixture
+     * @param stdClass|null $user null for the user of the fixture
      */
-    private function enter_persons(int $persons, int $subbookingid = 0): void {
+    private function enter_persons(int $persons, int $subbookingid = 0, ?stdClass $user = null): void {
         $data = (object)[
             'id' => $subbookingid ?: $this->subbookingid,
             'optionid' => $this->option->id,
@@ -120,7 +127,7 @@ final class subbooking_additionalperson_test extends advanced_testcase {
             $data->{'person_lastname_' . $i} = 'Last' . $i;
             $data->{'person_age_' . $i} = 10 + $i;
         }
-        additionalperson_form::store_data_in_cache($data, $this->user);
+        additionalperson_form::store_data_in_cache($data, $user ?? $this->user);
     }
 
     /**
@@ -136,13 +143,14 @@ final class subbooking_additionalperson_test extends advanced_testcase {
     /**
      * The places of the user's answer of the option.
      *
+     * @param int $userid 0 for the user of the fixture
      * @return int
      */
-    private function places(): int {
+    private function places(int $userid = 0): int {
         global $DB;
         return (int)$DB->get_field('booking_answers', 'places', [
             'optionid' => $this->option->id,
-            'userid' => $this->user->id,
+            'userid' => $userid ?: $this->user->id,
         ], MUST_EXIST);
     }
 
@@ -292,5 +300,45 @@ final class subbooking_additionalperson_test extends advanced_testcase {
 
         // The user, 2 persons of the first subbooking (once) and 1 person of the second one.
         $this->assertSame(4, $this->places());
+    }
+
+    /**
+     * When one user has booked the subbooking, another user who booked the option can still book it.
+     *
+     * Regression test: subbooking_user_status() did not filter by user, so the subbooking of the first
+     * user showed as "booked" (instead of the book button) to everyone else and could not be booked.
+     */
+    public function test_subbooking_of_one_user_does_not_block_other_users(): void {
+        $this->create_fixture();
+        $otheruser = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($otheruser->id, $this->course->id, 'student');
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $this->user->id]);
+        $this->plugingenerator->create_answer(['optionid' => $this->option->id, 'userid' => $otheruser->id]);
+
+        // The first user books 2 persons.
+        $this->setUser($this->user);
+        $this->enter_persons(2);
+        $result = booking_bookit::bookit('subbooking', $this->subbookingid, (int)$this->user->id);
+        $this->assertSame(1, (int)$result['status']);
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($this->option->id);
+        $ba = singleton_service::get_instance_of_booking_answers($settings);
+        $this->assertEquals(MOD_BOOKING_STATUSPARAM_BOOKED, $ba->subbooking_user_status($this->subbookingid, (int)$this->user->id));
+        $this->assertEquals(
+            MOD_BOOKING_STATUSPARAM_NOTBOOKED,
+            $ba->subbooking_user_status($this->subbookingid, (int)$otheruser->id)
+        );
+
+        // The other user still gets the book button and can book 1 person.
+        $this->setUser($otheruser);
+        $results = bo_subinfo::get_subcondition_results($this->option->id, $this->subbookingid, (int)$otheruser->id);
+        $this->assertSame([MOD_BOOKING_BO_COND_BOOKITBUTTON], array_keys($results));
+
+        $this->enter_persons(1, 0, $otheruser);
+        $result = booking_bookit::bookit('subbooking', $this->subbookingid, (int)$otheruser->id);
+        $this->assertSame(1, (int)$result['status']);
+
+        $this->assertSame(3, $this->places());
+        $this->assertSame(2, $this->places((int)$otheruser->id));
     }
 }
