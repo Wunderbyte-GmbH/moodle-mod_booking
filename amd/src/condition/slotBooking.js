@@ -34,9 +34,11 @@ import {
     renderFixedSlotsEditor,
     renderSlotList,
 } from 'mod_booking/slotbooking/slot_day_renderers';
+import {openOwnSlotDialog} from 'mod_booking/slotbooking/own_slot_dialog';
 import Templates from 'core/templates';
 import Notification from 'core/notification';
 import Config from 'core/config';
+import Pending from 'core/pending';
 import {get_string as getString} from 'core/str';
 
 const SLOTBOOKING_REFRESH_EVENT = 'mod_booking:slotbooking-refresh';
@@ -280,7 +282,8 @@ const renderCustomDayEditor = (
     hiddenStartInput,
     durationSelect,
     timeFormatter,
-    legendLabels = {}
+    legendLabels = {},
+    onOwnSlotChanged = () => null
 ) => {
     if (!daySlot || !hiddenStartInput || !durationSelect) {
         return;
@@ -417,7 +420,7 @@ const renderCustomDayEditor = (
         }
     }
 
-    const addBookedBlock = (start, end, mine, manageUrl) => {
+    const addBookedBlock = (start, end, mine, manageUrl, range = {}) => {
         const span = openUntil - openFrom;
         if (span <= 0) {
             return;
@@ -459,7 +462,8 @@ const renderCustomDayEditor = (
         timeLabel.textContent = `${toTimeValue(clippedStart, timeFormatter)} - ${toTimeValue(clippedEnd, timeFormatter)}`;
         header.appendChild(timeLabel);
 
-        if (manageUrl) {
+        // An editable block opens the edit dialog as a whole - no separate link into it.
+        if (manageUrl && !range.canedit && !range.candelete) {
             const link = document.createElement('a');
             link.href = manageUrl;
             link.target = '_blank';
@@ -479,11 +483,33 @@ const renderCustomDayEditor = (
         }
         block.appendChild(header);
 
+        // Editable/deletable own booking (flags from slotbooking_form::get_own_slot_actions()):
+        // the whole block opens the edit dialog instead of the timeline's own click handler, which
+        // would otherwise move the new-selection band here.
+        if (range.canedit || range.candelete) {
+            block.classList.add('booking-slot--editable');
+            block.style.cursor = 'pointer';
+            block.setAttribute('role', 'button');
+            block.tabIndex = 0;
+            block.title = legendLabels.ownedit || '';
+            const open = (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openOwnSlotDialog(range, daySlot, onOwnSlotChanged);
+            };
+            block.addEventListener('click', open);
+            block.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    open(event);
+                }
+            });
+        }
+
         timeline.appendChild(block);
     };
 
     (Array.isArray(daySlot.bookedranges) ? daySlot.bookedranges : []).forEach(range => {
-        addBookedBlock(range.start, range.end, Boolean(range.mine), range.manageurl);
+        addBookedBlock(range.start, range.end, Boolean(range.mine), range.manageurl, range);
     });
 
     const selectionBlock = document.createElement('div');
@@ -919,6 +945,9 @@ export async function init(callsiteoptionid) {
     const slotbookingNoCustomDayAvailableMessage = await getString('slotbooking_no_custom_day_available', 'mod_booking');
     const slotbookingDurationLabel = await getString('slot_booking_duration', 'mod_booking');
     const slotbookingStartLabel = await getString('slot_booking_start', 'mod_booking');
+    const slotbookingOwnEditHint = await getString('slot_own_edit_hint', 'mod_booking');
+    const slotDayBookableLabel = await getString('slot_calendar_day_bookable', 'mod_booking');
+    const slotDayNotBookableLabel = await getString('notbookable', 'mod_booking');
 
     // The calendar day (as a "YYYY-MM-DD" key) the user was last looking at - declared here (outer
     // scope, not inside setupInteractiveUi) and kept up to date on every day change so it survives a
@@ -1148,6 +1177,7 @@ export async function init(callsiteoptionid) {
             blocked: (legendBlockedInput?.value || 'Not bookable').trim(),
             duration: slotbookingDurationLabel,
             start: slotbookingStartLabel,
+            ownedit: slotbookingOwnEditHint,
         };
 
         if (!selectionInput) {
@@ -1283,7 +1313,11 @@ export async function init(callsiteoptionid) {
                     customStartInput,
                     customDurationSelect,
                     timeFormatter,
-                    legendLabels
+                    legendLabels,
+                    // Edited/deleted own booking: reload the booking form via AJAX, so the calendar
+                    // and this timeline show the new state (the day stays open, see
+                    // persistedActiveDayKey) - no page reload.
+                    () => reloadForm()
                 );
                 customEditorRoot.style.display = '';
             };
@@ -1441,17 +1475,29 @@ export async function init(callsiteoptionid) {
             }
 
             if (!calendarRoot.dataset.slotCalendarInitialized) {
+                // Days carrying one of the user's own bookings (bookedranges tagged 'mine' by
+                // get_custom_open_days()) are marked in the grid like the fixed-type calendar marks
+                // the current booking - otherwise they were only visible after opening the day.
+                const hasOwnBooking = (slot) => (Array.isArray(slot.bookedranges) ? slot.bookedranges : [])
+                    .some(range => Boolean(range.mine));
                 customCalendarPicker = initSlotCalendarPicker(calendarRoot, {
                     slots,
                     timezone,
                     maxSelection: 1,
+                    currentKeys: slots.filter(hasOwnBooking).map(slot => slot.key),
+                    currentLabel: legendLabels.mine,
+                    // Marking only - keep opening on today/the first bookable day for a new booking.
+                    openOnCurrentDay: false,
                     dayCountFormatter: (daySlots) => {
                         const candidates = getCustomDayCandidates('', daySlots);
-                        return candidates.some(c => c.bookable) ? 'Buchbar' : 'Nicht buchbar';
+                        if (candidates.some(hasOwnBooking)) {
+                            return legendLabels.mine;
+                        }
+                        return candidates.some(c => c.bookable) ? slotDayBookableLabel : slotDayNotBookableLabel;
                     },
                     dayStateResolver: (daySlots) => {
                         const candidates = getCustomDayCandidates('', daySlots);
-                        return candidates.some(c => c.bookable) ? '' : 'full';
+                        return candidates.some(c => c.bookable) || candidates.some(hasOwnBooking) ? '' : 'full';
                     },
                     // This custom-day mode renders its OWN editor below (customEditorRoot) instead
                     // of the picker's built-in slot-list panel - suppress that panel the same way
@@ -2068,8 +2114,16 @@ export async function init(callsiteoptionid) {
             validationButton.dataset.blocked = 'true';
         }
 
-        await dynamicForm.load(currentLoadArgs);
-        await setupInteractiveUi();
+        // The form is only usable once the calendar and the editor are rebuilt, and that happens
+        // after the AJAX request of the form has finished. Keep one pending entry over both steps,
+        // so Behat does not continue in between.
+        const pendingReload = new Pending('mod_booking/condition/slotBooking:reloadForm');
+        try {
+            await dynamicForm.load(currentLoadArgs);
+            await setupInteractiveUi();
+        } finally {
+            pendingReload.resolve();
+        }
     };
 
     // Fall 2: when a self-service move tab is present, wire the Book/Move switcher. The move tab

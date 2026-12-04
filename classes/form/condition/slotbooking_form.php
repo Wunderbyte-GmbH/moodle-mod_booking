@@ -25,14 +25,18 @@
 namespace mod_booking\form\condition;
 
 use context;
+use context_module;
 use context_system;
 use core_form\dynamic_form;
 use html_writer;
 use mod_booking\local\credits\user_credits;
 use mod_booking\local\mobile\slotbookingstore;
 use mod_booking\bo_availability\conditions\cancelmyself;
+use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_availability;
+use mod_booking\local\slotbooking\slot_change_policy;
 use mod_booking\local\slotbooking\slot_dto;
+use mod_booking\local\slotbooking\slot_mover;
 use mod_booking\local\slotbooking\slot_notice_policy;
 use mod_booking\local\slotbooking\slot_validity;
 use mod_booking\singleton_service;
@@ -492,25 +496,11 @@ class slotbooking_form extends dynamic_form {
         if ($slottype === 'userdefined') {
             $start = (int)($data['slot_custom_start'] ?? 0);
             $duration = (int)($data['slot_custom_duration'] ?? 0);
-            $durationoptions = self::get_custom_duration_options($config);
-            $startintervalseconds = max(1, (int)($config->slot_start_interval_minutes ?? 30)) * MINSECS;
-
-            if ($start <= 0 || $duration <= 0 || !array_key_exists($duration, $durationoptions)) {
-                $errors[$errortarget] = get_string('slot_error_selection_required', 'mod_booking');
-                return $errors;
-            }
-
             $end = $start + $duration;
-            $openingseconds = self::time_to_seconds((string)($config->opening_time ?? '08:00'));
-            $daystart = strtotime('midnight', $start);
-            $dayopening = $daystart + $openingseconds;
-            if ($start < $dayopening || (($start - $dayopening) % $startintervalseconds) !== 0) {
-                $errors[$errortarget] = get_string('slot_error_selected_unavailable', 'mod_booking');
-                return $errors;
-            }
 
-            if (!slot_availability::is_within_slot_openings($optionid, $start, $end)) {
-                $errors[$errortarget] = get_string('slot_error_selected_unavailable', 'mod_booking');
+            $rangeerror = self::validate_userdefined_range($optionid, $start, $duration);
+            if ($rangeerror !== '') {
+                $errors[$errortarget] = get_string($rangeerror, 'mod_booking');
                 return $errors;
             }
 
@@ -763,12 +753,96 @@ class slotbooking_form extends dynamic_form {
 
 
     /**
+     * Check the shape of a user-defined slot: an offered duration, a start on the opening time
+     * plus a whole number of start intervals, and a range inside the slot openings.
+     *
+     * Availability (other bookings, capacity) is not part of this - the callers check that with
+     * their own exclusions (new booking vs. editing an existing answer, see own_slot_form).
+     *
+     * @param int $optionid booking option id
+     * @param int $start slot start timestamp
+     * @param int $duration slot duration in seconds
+     * @return string empty when valid, otherwise the mod_booking lang string id of the error
+     */
+    public static function validate_userdefined_range(int $optionid, int $start, int $duration): string {
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        $config = $settings->slotconfig ?? null;
+        $durationoptions = self::get_custom_duration_options($config);
+        $startintervalseconds = max(1, (int)($config->slot_start_interval_minutes ?? 30)) * MINSECS;
+
+        if ($start <= 0 || $duration <= 0 || !array_key_exists($duration, $durationoptions)) {
+            return 'slot_error_selection_required';
+        }
+
+        $openingseconds = self::time_to_seconds((string)($config->opening_time ?? '08:00'));
+        $dayopening = strtotime('midnight', $start) + $openingseconds;
+        if ($start < $dayopening || (($start - $dayopening) % $startintervalseconds) !== 0) {
+            return 'slot_error_selected_unavailable';
+        }
+
+        if (!slot_availability::is_within_slot_openings($optionid, $start, $start + $duration)) {
+            return 'slot_error_selected_unavailable';
+        }
+
+        return '';
+    }
+
+    /**
+     * What the user may do with each of their own booked slots of this option, keyed by slot key.
+     *
+     * Mirrors the gates of the services that commit the change, so the timeline only offers what
+     * would actually go through: editing is the self-service update (slot_update_service), deleting
+     * is the per-slot release (release_slots webservice). Both need the slot to be still before its
+     * change deadline.
+     *
+     * @param int $optionid booking option id
+     * @param int $userid the viewing user
+     * @return array<string, array{baid: int, canedit: bool, candelete: bool}>
+     */
+    private static function get_own_slot_actions(int $optionid, int $userid): array {
+        global $DB, $USER;
+
+        // Self-service only ever acts for the logged-in user.
+        if ($userid <= 0 || (int)$USER->id !== $userid) {
+            return [];
+        }
+        $answerids = slot_availability::get_active_answer_ids_for_user($optionid, $userid);
+        if (empty($answerids)) {
+            return [];
+        }
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        $mayself = has_capability('mod/booking:moveslotsself', context_module::instance((int)$settings->cmid));
+        $mayrelease = $mayself && slot_mover::per_slot_release_available($optionid, $userid);
+        $offset = slot_change_policy::resolve_deadline_minutes($optionid);
+        $now = time();
+
+        $actions = [];
+        foreach ($DB->get_records_list('booking_answers', 'id', $answerids) as $answer) {
+            $editable = $mayself && slot_mover::self_rebooking_allowed($optionid, $answer);
+            foreach ((slot_answer::get_slot_data($answer)['slots'] ?? []) as $slot) {
+                if (!is_array($slot) || empty($slot['start']) || empty($slot['end'])) {
+                    continue;
+                }
+                $actionable = $editable && slot_change_policy::slot_actionable((int)$slot['start'], $offset, $now);
+                $actions[(int)$slot['start'] . ':' . (int)$slot['end']] = [
+                    'baid' => (int)$answer->id,
+                    'canedit' => $actionable,
+                    'candelete' => $actionable && $mayrelease,
+                ];
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
      * Build allowed duration options for user-defined slots.
      *
      * @param object|null $config
      * @return array<int, string>
      */
-    private static function get_custom_duration_options(?object $config): array {
+    public static function get_custom_duration_options(?object $config): array {
         $maxminutes = max(1, (int)($config->slot_duration_minutes ?? 30));
         $minminutes = max(1, (int)($config->slot_interval_minutes ?? 60));
         $maxdays = max(1, (int)($config->slot_max_days_per_slot ?? 1));
@@ -880,25 +954,31 @@ class slotbooking_form extends dynamic_form {
             ['cmid' => $settings->cmid, 'optionid' => $optionid]
         ))->out(false);
 
+        $ownslotactions = self::get_own_slot_actions($optionid, $userid);
+
         $days = [];
+        // Days are stepped with strtotime('+1 day') rather than += DAYSECS: across a DST change a
+        // day is 23 or 25 hours long, and a fixed step shifted every following day by an hour (the
+        // "28 Oct" entry then really covered 28 Oct 23:00 - 29 Oct 23:00, so bookings showed up on
+        // the wrong day). Same midnight convention as validation()'s userdefined branch.
         $daycursor = strtotime('midnight', $rangestart);
 
-        while ($daycursor < $rangeend) {
+        for (; $daycursor < $rangeend; $daycursor = $nextday) {
+            $nextday = strtotime('+1 day', $daycursor);
             $dayofweek = (int)date('N', $daycursor);
             if (!in_array($dayofweek, $alloweddays, true)) {
-                $daycursor += DAYSECS;
                 continue;
             }
 
-            $openfrom = $daycursor + $openingseconds;
-            $openuntil = $daycursor + $closingseconds;
+            $dayopening = $daycursor + $openingseconds;
+            $openfrom = $dayopening;
+            // A closing time of 24:00 means the next midnight, also on a 23/25-hour day.
+            $openuntil = $closingseconds >= DAYSECS ? $nextday : $daycursor + $closingseconds;
             if ($openuntil <= $openfrom) {
-                $daycursor += DAYSECS;
                 continue;
             }
 
             if ($openuntil <= $rangestart || $openfrom >= $rangeend) {
-                $daycursor += DAYSECS;
                 continue;
             }
 
@@ -912,14 +992,12 @@ class slotbooking_form extends dynamic_form {
             // unaligned openfrom here would make the very FIRST selectable moment of TODAY always
             // fail that check, even though evaluate_slot_for_user() itself has no problem with it.
             // Snap forward to the next valid boundary.
-            $dayopeningforalignment = $daycursor + $openingseconds;
-            if ($openfrom > $dayopeningforalignment) {
-                $stepsfromopening = (int)ceil(($openfrom - $dayopeningforalignment) / $stepseconds);
-                $openfrom = $dayopeningforalignment + ($stepsfromopening * $stepseconds);
+            if ($openfrom > $dayopening) {
+                $stepsfromopening = (int)ceil(($openfrom - $dayopening) / $stepseconds);
+                $openfrom = $dayopening + ($stepsfromopening * $stepseconds);
             }
 
             if ($openuntil <= $openfrom) {
-                $daycursor += DAYSECS;
                 continue;
             }
 
@@ -937,20 +1015,30 @@ class slotbooking_form extends dynamic_form {
                 }
             }
 
-            if (!$bookable) {
-                $daycursor += DAYSECS;
-                continue;
-            }
-
             $bookedranges = slot_availability::get_booked_ranges_for_day(
                 $optionid,
                 $daycursor,
-                $daycursor + DAYSECS,
+                $nextday,
                 $userid
             );
-            $bookedranges = array_map(static function (array $range) use ($cancelable, $manageurl): array {
+            $hasownbooking = !empty(array_filter($bookedranges, static fn(array $range): bool => !empty($range['mine'])));
+
+            // A day without any free time is left out - unless the user's own booking fills it
+            // (e.g. a full-day or multi-day trip): that day must stay in the calendar, or the
+            // booking would vanish from it. It is sent as not bookable.
+            if (!$bookable && !$hasownbooking) {
+                continue;
+            }
+
+            $bookedranges = array_map(static function (array $range) use ($cancelable, $manageurl, $ownslotactions): array {
                 if (!empty($range['mine'])) {
                     $range['manageurl'] = $cancelable ? $manageurl : '';
+                    // Edit/delete in the timeline (see condition/slotBooking.js): the slot key and
+                    // answer the services need, plus what the user is allowed to do with it.
+                    $key = $range['start'] . ':' . $range['end'];
+                    $actions = $ownslotactions[$key] ?? ['baid' => 0, 'canedit' => false, 'candelete' => false];
+                    $range['slotkey'] = $key;
+                    $range += $actions;
                 }
                 return $range;
             }, $bookedranges);
@@ -963,7 +1051,7 @@ class slotbooking_form extends dynamic_form {
                 'optionid' => $optionid,
                 'optionname' => format_string($settings->text ?? ''),
                 'start' => $daycursor,
-                'end' => $daycursor + DAYSECS,
+                'end' => $nextday,
                 'daylabel' => slot_dto::day_label($daycursor),
                 'timelabel' => slot_dto::time_range_label($openfrom, $openuntil),
                 'openfrom' => $openfrom,
@@ -976,12 +1064,10 @@ class slotbooking_form extends dynamic_form {
                 // the following days (see runsPastClosing() in amd/src/condition/slotBooking.js).
                 'openingtime' => (string)($config->opening_time ?? '08:00'),
                 'closingtime' => (string)($config->closing_time ?? '18:00'),
-                'bookable' => 1,
+                'bookable' => $bookable ? 1 : 0,
                 'capacity' => $capacity,
                 'bookedranges' => $bookedranges,
             ];
-
-            $daycursor += DAYSECS;
         }
 
         return $days;
