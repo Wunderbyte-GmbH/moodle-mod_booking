@@ -38,6 +38,7 @@ import {openOwnSlotDialog} from 'mod_booking/slotbooking/own_slot_dialog';
 import Templates from 'core/templates';
 import Notification from 'core/notification';
 import Config from 'core/config';
+import Pending from 'core/pending';
 import {get_string as getString} from 'core/str';
 
 const SLOTBOOKING_REFRESH_EVENT = 'mod_booking:slotbooking-refresh';
@@ -2113,8 +2114,16 @@ export async function init(callsiteoptionid) {
             validationButton.dataset.blocked = 'true';
         }
 
-        await dynamicForm.load(currentLoadArgs);
-        await setupInteractiveUi();
+        // The form is only usable once the calendar and the editor are rebuilt, and that happens
+        // after the AJAX request of the form has finished. Keep one pending entry over both steps,
+        // so Behat does not continue in between.
+        const pendingReload = new Pending('mod_booking/condition/slotBooking:reloadForm');
+        try {
+            await dynamicForm.load(currentLoadArgs);
+            await setupInteractiveUi();
+        } finally {
+            pendingReload.resolve();
+        }
     };
 
     // Fall 2: when a self-service move tab is present, wire the Book/Move switcher. The move tab
