@@ -63,6 +63,16 @@ final class subbooking_additionalperson_test extends advanced_testcase {
     private mod_booking_generator $plugingenerator;
 
     /**
+     * Destroys the singletons after each test: the ids of a test can be used again by the next one.
+     */
+    public function tearDown(): void {
+        parent::tearDown();
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $plugingenerator->teardown();
+    }
+
+    /**
      * Create a booking instance with one option (10 places) and one additional person subbooking.
      */
     private function create_fixture(): void {
