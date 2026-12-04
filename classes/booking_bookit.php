@@ -29,6 +29,7 @@ use cache;
 use context_module;
 use context_system;
 use mod_booking\bo_availability\bo_info;
+use mod_booking\bo_availability\bo_subinfo;
 use mod_booking\bo_availability\conditions\cancelmyself;
 use mod_booking\enrollink;
 use mod_booking\local\credits\user_credits;
@@ -759,6 +760,13 @@ class booking_bookit {
             }
             return array_merge($bookingresult, ['status' => 1, 'message' => 'booked']);
         } else if (strpos($area, 'subbooking') === 0) {
+            if (!self::subbooking_can_be_booked_directly($area, $itemid, $userid)) {
+                // Nothing changed, so the client leaves the button as it is.
+                return [
+                    'status' => 0,
+                    'message' => 'notallowedtobook',
+                ];
+            }
             // As a subbooking can have different slots, we use the area to provide the subbooking id.
             // The syntax is "subbooking-1" for the subbooking id 1.
             return array_merge(
@@ -921,6 +929,31 @@ class booking_bookit {
         ];
 
         return $item;
+    }
+
+    /**
+     * Checks if a subbooking may be booked directly (without the shopping cart) by the bookit webservice.
+     *
+     * This is only the case when the book button is the only condition left, which is also the only case
+     * in which the book button is shown. A subbooking with a price has to go through the shopping cart, a
+     * subbooking of an option the user has not booked must not be booked and a booked one not again.
+     * The add to cart button of a subbooking calls the webservice as well: without this check, a
+     * subbooking with a price was booked at once (without paying) next to the reservation in the cart.
+     *
+     * @param string $area
+     * @param int $itemid
+     * @param int $userid
+     * @return bool
+     */
+    private static function subbooking_can_be_booked_directly(string $area, int $itemid, int $userid): bool {
+        $subbooking = subbookings_info::get_subbooking_by_area_and_id($area, $itemid);
+        if (empty($subbooking->optionid)) {
+            return false;
+        }
+
+        $results = bo_subinfo::get_subcondition_results((int)$subbooking->optionid, (int)$subbooking->id, $userid);
+
+        return array_keys($results) === [MOD_BOOKING_BO_COND_BOOKITBUTTON];
     }
 
     /**
