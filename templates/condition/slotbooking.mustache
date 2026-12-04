@@ -74,7 +74,13 @@
     {{/showmovetab}}
 </div>
 {{#js}}
+// Registered here and not in init(): this line runs in the same tick in which the markup is inserted,
+// while the callback of require() and the first request of init() only start later. Without it the
+// page looks ready for a moment although the slot form is still empty.
+M.util.js_pending('mod_booking/condition/slotBooking:init{{optionid}}');
 require(['mod_booking/condition/slotBooking'], function(init) {
-    init.init({{optionid}});
+    init.init({{optionid}}).finally(function() {
+        M.util.js_complete('mod_booking/condition/slotBooking:init{{optionid}}');
+    });
 });
 {{/js}}
