@@ -48,12 +48,14 @@ export async function init(shoppingcartisinstalled) {
 
     containers.forEach(async container => {
         const id = container.dataset.id;
+        // The user who books: not the current user when e.g. a cashier books for someone else.
+        const userid = container.dataset.userid || 0;
 
         const continuebutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.CONTINUEBUTTON);
         const dynamicForm = new DynamicForm(container, 'mod_booking\\form\\subbooking\\additionalperson_form');
 
         // We need to render the dynamic form right away, so we can acutally have all the necessary elements present.
-        await dynamicForm.load({id: id});
+        await dynamicForm.load({id: id, userid: userid});
 
         const bookitbutton = container.closest(SELECTOR.MODALBODY).querySelector(SELECTOR.BOOKINGBUTTON + id + '"]');
 
@@ -65,7 +67,7 @@ export async function init(shoppingcartisinstalled) {
 
             if (response) {
 
-                await dynamicForm.load({id: id});
+                await dynamicForm.load({id: id, userid: userid});
 
                 unblockButtons(id, container);
             }

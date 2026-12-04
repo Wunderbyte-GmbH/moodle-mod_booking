@@ -145,7 +145,8 @@ class booking_subbookit {
                 $condition = new $extrabuttoncondition();
             }
 
-            [$template, $data] = $condition->render_button($settings, $subbookingid, 0, $full);
+            // The user the button is for (e.g. the user a cashier books for), 0 for the current user.
+            [$template, $data] = $condition->render_button($settings, $subbookingid, $userid, $full);
 
             // This supports multiple templates as well.
             $datas[] = new bookit_button($data);
@@ -154,7 +155,7 @@ class booking_subbookit {
         }
 
         $condition = new $buttoncondition();
-        [$template, $data] = $condition->render_button($settings, $subbookingid, 0, $full);
+        [$template, $data] = $condition->render_button($settings, $subbookingid, $userid, $full);
 
         $datas[] = new bookit_button($data);
         $templates[] = $template;

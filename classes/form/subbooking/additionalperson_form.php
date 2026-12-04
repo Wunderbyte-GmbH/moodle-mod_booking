@@ -35,8 +35,10 @@ use context;
 use context_system;
 use core_form\dynamic_form;
 use mod_booking\booking_subbookit;
+use mod_booking\local\bookingworkflow\bookforothers;
 use mod_booking\singleton_service;
 use mod_booking\subbookings\subbookings_info;
+use moodle_exception;
 use moodle_url;
 use stdClass;
 
@@ -61,33 +63,46 @@ class additionalperson_form extends dynamic_form {
 
     /**
      * Check access for dynamic submission.
+     * The persons can be entered for another user only by someone who may book for this user (e.g. a cashier).
      * @return void
      */
     protected function check_access_for_dynamic_submission(): void {
+        global $USER;
+
         require_capability('mod/booking:conditionforms', context_system::instance());
+
+        $userid = $this->get_userid();
+        if ($userid !== (int)$USER->id) {
+            $subbooking = subbookings_info::get_subbooking_by_area_and_id('subbooking', (int)($this->_ajaxformdata['id'] ?? 0));
+            [$allowed, ] = empty($subbooking->optionid) ? [false] :
+                bookforothers::check_booking_capability((int)$subbooking->optionid, (int)$USER->id, $userid);
+            if (!$allowed) {
+                throw new moodle_exception('norighttoaccess', 'mod_booking');
+            }
+        }
     }
 
+    /**
+     * The user the persons are booked for: the current user or, e.g. for a cashier, the user booked for.
+     * @return int
+     */
+    private function get_userid(): int {
+        global $USER;
+        $userid = (int)($this->_ajaxformdata['userid'] ?? 0);
+        return empty($userid) ? (int)$USER->id : $userid;
+    }
 
     /**
      * Set data for dynamic submission.
      * @return void
      */
     public function set_data_for_dynamic_submission(): void {
-        global $USER;
-
-        $data = new stdClass();
-
         $formdata = $this->_ajaxformdata;
-        $subbooking = subbookings_info::get_subbooking_by_area_and_id('subbooking', $formdata['id']);
 
-        $userid = $USER->id; // Might be a different user!
-        $optionid = $subbooking->optionid;
-        $subbookingid = $subbooking->id;
-
-        $cache = cache::make('mod_booking', 'subbookingforms');
-        $cachekey = $userid . '_' . $optionid . '_' . $subbookingid;
-
-        $data = $cache->get($cachekey);
+        $data = self::get_data_from_cache(
+            (int)$formdata['id'],
+            singleton_service::get_instance_of_user($this->get_userid())
+        );
 
         $this->set_data($data);
     }
@@ -99,7 +114,7 @@ class additionalperson_form extends dynamic_form {
     public function process_dynamic_submission(): stdClass {
         $data = $this->get_data();
 
-        self::store_data_in_cache($data);
+        self::store_data_in_cache($data, singleton_service::get_instance_of_user($this->get_userid()));
 
         return $data;
     }
@@ -116,18 +131,26 @@ class additionalperson_form extends dynamic_form {
         $id = $formdata['id'];
         $subbooking = subbookings_info::get_subbooking_by_area_and_id('subbooking', $id);
 
+        // The persons are stored for the user who books, who is not the current user when a cashier books.
+        $userid = $this->get_userid();
+        $user = singleton_service::get_instance_of_user($userid);
+
         // We know this is already a filled out form when we have this key.
         if (isset($formdata["subbooking_addpersons"])) {
             $data = (object)$formdata;
 
-            self::store_data_in_cache($data);
+            self::store_data_in_cache($data, $user);
         } else {
             // We still might find sth in cache.
-            $data = self::get_data_from_cache($id);
+            $data = self::get_data_from_cache($id, $user);
         }
 
         $mform->addElement('hidden', 'id', $id);
+        $mform->setType('id', PARAM_INT);
         $mform->addElement('hidden', 'optionid', $subbooking->optionid ?? 0);
+        $mform->setType('optionid', PARAM_INT);
+        $mform->addElement('hidden', 'userid', $userid);
+        $mform->setType('userid', PARAM_INT);
 
         $mform->addElement(
             'static',
@@ -160,7 +183,9 @@ class additionalperson_form extends dynamic_form {
         while ($counter <= $bookedpersons) {
             $mform->addElement('static', 'person_' . $counter, '', get_string('personnr', 'mod_booking', $counter));
             $mform->addElement('text', 'person_firstname_' . $counter, get_string('firstname'));
+            $mform->setType('person_firstname_' . $counter, PARAM_TEXT);
             $mform->addElement('text', 'person_lastname_' . $counter, get_string('lastname'));
+            $mform->setType('person_lastname_' . $counter, PARAM_TEXT);
             $mform->addElement('text', 'person_age_' . $counter, get_string('age', 'mod_booking'));
             $mform->setType('person_age_' . $counter, PARAM_INT);
             $counter++;
@@ -169,7 +194,7 @@ class additionalperson_form extends dynamic_form {
         // We only show the "Add to cart button" when we actually have sth to add to the cart.
         if ($bookedpersons > 0) {
             $settings = singleton_service::get_instance_of_booking_option_settings($subbooking->optionid);
-            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id);
+            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id, $userid);
             $mform->addElement('html', $html);
         }
     }
@@ -181,13 +206,13 @@ class additionalperson_form extends dynamic_form {
      * @return array $errors
      */
     public function validation($data, $files): array {
-        global $USER;
         $errors = [];
 
         $counter = 1;
         $optionsettings = singleton_service::get_instance_of_booking_option_settings($data['optionid']);
         $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
-        $boinfo = $ba->return_all_booking_information($USER->id);
+        // The free places of the user who books (e.g. the user a cashier books for).
+        $boinfo = $ba->return_all_booking_information($this->get_userid());
         // The additional persons need free places: the user has the option in the shopping cart (reserved)
         // or, for a subbooking without price, has already booked it.
         $myinfo = $boinfo['iamreserved'] ?? $boinfo['iambooked'] ?? [];

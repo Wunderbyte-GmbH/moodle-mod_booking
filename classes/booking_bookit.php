@@ -512,9 +512,19 @@ class booking_bookit {
         }
 
         if (!empty($userid) && $userid != $USER->id) {
+            // A subbooking belongs to a booking option: the same check as for the option itself
+            // (e.g. a cashier with the capability in the course of the option).
+            $subbooking = strpos($area, 'subbooking') === 0
+                ? subbookings_info::get_subbooking_by_area_and_id($area, $itemid) : null;
             if ($area === 'option') {
                 [$allowedtobook, ] = \mod_booking\local\bookingworkflow\bookforothers::check_booking_capability(
                     $itemid,
+                    $USER->id,
+                    $userid
+                );
+            } else if (!empty($subbooking->optionid)) {
+                [$allowedtobook, ] = \mod_booking\local\bookingworkflow\bookforothers::check_booking_capability(
+                    (int)$subbooking->optionid,
                     $USER->id,
                     $userid
                 );
@@ -974,7 +984,9 @@ class booking_bookit {
 
         $settings = singleton_service::get_instance_of_booking_option_settings($subbooking->optionid);
 
-        $cartinformation = $settings->return_subbooking_option_information($itemid);
+        // Price, description and user of the cart item are those of the user who books (e.g. for a cashier).
+        $user = empty($userid) ? null : singleton_service::get_instance_of_user($userid);
+        $cartinformation = $settings->return_subbooking_option_information($itemid, $user);
 
         return $cartinformation;
     }

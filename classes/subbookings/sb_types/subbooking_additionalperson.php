@@ -310,11 +310,12 @@ class subbooking_additionalperson implements booking_subbooking {
             return [];
         }
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        $data = additionalperson_form::get_data_from_cache($this->id);
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        $data = additionalperson_form::get_data_from_cache($this->id, $user);
 
-        // If we find the multiplier here, we set it, else it's 1.
-        $multiplier = (int)$data->subbooking_addpersons ?? 1;
+        // If we find the multiplier here, we set it, else it's 1 (also when nothing was entered yet).
+        $multiplier = (int)($data->subbooking_addpersons ?? 1);
 
         if (empty($multiplier)) {
             $multiplier = 1;
@@ -338,8 +339,9 @@ class subbooking_additionalperson implements booking_subbooking {
 
         $PAGE->set_context(context_system::instance());
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        if (!$data = additionalperson_form::get_data_from_cache($this->id)) {
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        if (!$data = additionalperson_form::get_data_from_cache($this->id, $user)) {
             return $this->description;
         }
 
@@ -356,10 +358,11 @@ class subbooking_additionalperson implements booking_subbooking {
             $lnkey = "person_lastname_$counter";
             $akey = "person_age_$counter";
 
+            // The names are missing while the number of persons is chosen, but not entered yet.
             $templatedata['personbooked'][] = [
-                'firstname' => $data->{$fnkey},
-                'lastname' => $data->{$lnkey},
-                'age' => $data->{$akey},
+                'firstname' => $data->{$fnkey} ?? '',
+                'lastname' => $data->{$lnkey} ?? '',
+                'age' => $data->{$akey} ?? '',
             ];
             $counter++;
         }
@@ -395,8 +398,9 @@ class subbooking_additionalperson implements booking_subbooking {
      */
     public function return_answer_json(int $itemid, ?object $user = null): string {
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        $data = additionalperson_form::get_data_from_cache($this->id);
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        $data = additionalperson_form::get_data_from_cache($this->id, $user);
         return json_encode($data);
     }
 
