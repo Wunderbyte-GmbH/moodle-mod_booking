@@ -484,6 +484,11 @@ class subbooking_additionalperson implements booking_subbooking {
      * The persons are read from the saved subbooking answers, not from the form cache: a booking can
      * be finished in another session (e.g. the checkout of a cashier or a payment provider).
      *
+     * Only one answer per subbooking counts (the newest one). An option can have more than one
+     * additional person subbooking (e.g. "children 0-3" and "children 4-12"), these are added up.
+     * But a subbooking with a price used to get two answer rows for the same booking (one from the
+     * shopping cart, one booked directly by the bookit webservice), which must not count twice.
+     *
      * @param int $optionid
      * @param int $userid
      * @return void
@@ -498,21 +503,28 @@ class subbooking_additionalperson implements booking_subbooking {
         ];
 
         [$insql, $inparams] = $DB->get_in_or_equal($activestatus, SQL_PARAMS_NAMED, 'sbstatus');
-        $sql = "SELECT sba.id, sba.json
+        $sql = "SELECT sba.id, sba.sboptionid, sba.json
                   FROM {booking_subbooking_answers} sba
                   JOIN {booking_subbooking_options} sbo ON sbo.id = sba.sboptionid
                  WHERE sba.optionid = :optionid
                    AND sba.userid = :userid
                    AND sbo.type = :type
-                   AND sba.status $insql";
+                   AND sba.status $insql
+              ORDER BY sba.id ASC";
         $params = [
             'optionid' => $optionid,
             'userid' => $userid,
             'type' => 'subbooking_additionalperson',
         ] + $inparams;
 
-        $persons = 0;
+        // One answer per subbooking: ordered by id, the newest one overwrites older ones.
+        $answerpersubbooking = [];
         foreach ($DB->get_records_sql($sql, $params) as $record) {
+            $answerpersubbooking[$record->sboptionid] = $record;
+        }
+
+        $persons = 0;
+        foreach ($answerpersubbooking as $record) {
             $data = json_decode($record->json ?? '');
             $persons += (int)($data->subbooking_addpersons ?? 0);
         }
