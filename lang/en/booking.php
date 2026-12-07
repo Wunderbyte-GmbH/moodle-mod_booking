@@ -4599,7 +4599,15 @@ $string['subbookingadditionalperson'] = "Additional person booking";
 $string['subbookingadditionalperson_desc'] = "This permits you to add other persons to this booking option,
  e.g. to book places for your family members.";
 $string['subbookingadditionalpersondescription'] = "Describe the additional person booking option";
+$string['subbookingadditionalpersonmaxpersons'] = "Maximum number of additional persons";
+$string['subbookingadditionalpersonmaxpersons_error'] = 'Enter a whole number, or leave the field empty to use the site setting.';
+$string['subbookingadditionalpersonmaxpersons_help'] = 'How many additional persons a user can add with this booking. Each person takes one place of the booking option. Leave the field empty or enter 0 to use the site setting (currently {$a}).';
+$string['subbookingadditionalpersonmaxpersonssetting'] = 'Additional person booking: maximum number of persons';
+$string['subbookingadditionalpersonmaxpersonssetting_desc'] = 'The highest number of additional persons (for example family members) a user can add with an "Additional person booking". Each person takes one place in the booking option. This value is the default for all booking options. You can set a different value for a single booking option: edit the booking option, open the additional person booking under "Subbookings" and enter a number in "Maximum number of additional persons". If this field is empty or 0, this default value is used.';
 $string['subbookingaddpersons'] = "Add additional person(s)";
+$string['subbookingaddpersonsnoplaceleft'] = "No more places are left for additional persons.";
+$string['subbookingaddpersonsoneplaceleft'] = "Only 1 place is left for additional persons.";
+$string['subbookingaddpersonsplacesleft'] = 'Only {$a} places are left for additional persons.';
 $string['subbookingbookedpersons'] = "The following person(s) are added:";
 $string['subbookingduration'] = "Duration in minutes";
 $string['subbookingname'] = "Name of the subbooking";

@@ -34,6 +34,7 @@ use cache_helper;
 use context;
 use context_system;
 use core_form\dynamic_form;
+use html_writer;
 use mod_booking\booking_subbookit;
 use mod_booking\local\bookingworkflow\bookforothers;
 use mod_booking\singleton_service;
@@ -135,9 +136,13 @@ class additionalperson_form extends dynamic_form {
         $userid = $this->get_userid();
         $user = singleton_service::get_instance_of_user($userid);
 
+        // The maximum of the subbooking or of the site setting. The browser can send any number, so we never take more.
+        $maxpersons = $subbooking->get_maxpersons();
+
         // We know this is already a filled out form when we have this key.
         if (isset($formdata["subbooking_addpersons"])) {
             $data = (object)$formdata;
+            $data->subbooking_addpersons = max(0, min((int)$data->subbooking_addpersons, $maxpersons));
 
             self::store_data_in_cache($data, $user);
         } else {
@@ -159,15 +164,33 @@ class additionalperson_form extends dynamic_form {
             $subbooking->description ?? get_string('subbookingadditionalperson_desc', 'mod_booking')
         );
 
+        // Numbers above the free places stay in the menu, but cannot be chosen. A note says why.
+        $freeplaces = $subbooking->get_free_places_for_persons($userid);
+        $selectattributes = [];
+        if ($freeplaces !== null && $freeplaces < $maxpersons) {
+            $noteid = 'mod-booking-addpersons-note-' . (int)$id;
+            $note = self::get_free_places_message($freeplaces);
+            $mform->addElement('html', html_writer::div($note, 'alert alert-warning', ['id' => $noteid]));
+            // Screen readers read the note together with the menu.
+            $selectattributes['aria-describedby'] = $noteid;
+        }
+
+        $personselect = $mform->createElement(
+            'select',
+            'subbooking_addpersons',
+            get_string('subbookingaddpersons', 'mod_booking'),
+            [],
+            $selectattributes
+        );
+        for ($number = 0; $number <= $maxpersons; $number++) {
+            $disabled = ($freeplaces !== null && $number > $freeplaces) ? ['disabled' => 'disabled'] : null;
+            $personselect->addOption((string)$number, $number, $disabled);
+        }
+
         $mform->registerNoSubmitButton('btn_addperson');
         $buttonargs = ['style' => 'visibility:hidden;'];
         $categoryselect = [
-            $mform->createElement(
-                'select',
-                'subbooking_addpersons',
-                get_string('subbookingaddpersons', 'mod_booking'),
-                [0 => 0, 1 => 1, 2 => 2, 3 => 3, 4 => 4]
-            ),
+            $personselect,
             $mform->createElement(
                 'submit',
                 'btn_addperson',
@@ -178,7 +201,7 @@ class additionalperson_form extends dynamic_form {
         $mform->addGroup($categoryselect, 'subbooking_addpersons', get_string('subbookingaddpersons', 'mod_booking'), ' ', false);
         $mform->setType('btn_addperson', PARAM_NOTAGS);
 
-        $bookedpersons = $formdata['subbooking_addpersons'] ?? $data->subbooking_addpersons ?? 0;
+        $bookedpersons = max(0, min((int)($data->subbooking_addpersons ?? 0), $maxpersons));
         $counter = 1;
         while ($counter <= $bookedpersons) {
             $mform->addElement('static', 'person_' . $counter, '', get_string('personnr', 'mod_booking', $counter));
@@ -209,27 +232,16 @@ class additionalperson_form extends dynamic_form {
         $errors = [];
 
         $counter = 1;
-        $optionsettings = singleton_service::get_instance_of_booking_option_settings($data['optionid']);
-        $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
-        // The free places of the user who books (e.g. the user a cashier books for).
-        $boinfo = $ba->return_all_booking_information($this->get_userid());
-        // The additional persons need free places: the user has the option in the shopping cart (reserved)
-        // or, for a subbooking without price, has already booked it.
-        $myinfo = $boinfo['iamreserved'] ?? $boinfo['iambooked'] ?? [];
-        if (
-            !empty($myinfo['fullybooked'])
-        ) {
-            $errors['subbooking_addpersons'] =
-                get_string('nomoreseats', 'mod_booking');
-        } else if (
-            !empty($myinfo['freeonlist'])
-            && $myinfo['freeonlist'] < (int)$data['subbooking_addpersons']
-        ) {
-            $errors['subbooking_addpersons'] =
-                get_string('limitedseats', 'mod_booking', $myinfo['freeonlist']);
+        $subbooking = subbookings_info::get_subbooking_by_area_and_id('subbooking', (int)$data['id']);
+        // Every additional person needs a free place: the same number as for the menu of the form.
+        // The places can be gone while the form is open, and a disabled number can still be sent.
+        $persons = (int)($data['subbooking_addpersons'] ?? 0);
+        $freeplaces = $subbooking->get_free_places_for_persons($this->get_userid());
+        if ($persons > 0 && $freeplaces !== null && $persons > $freeplaces) {
+            $errors['subbooking_addpersons'] = self::get_free_places_message($freeplaces);
         }
 
-        while ($data["subbooking_addpersons"] >= $counter) {
+        while ($persons >= $counter) {
             if (empty($data['person_firstname_' . $counter])) {
                 $errors['person_firstname_' . $counter] = get_string('error:entervalue', 'mod_booking');
             }
@@ -243,6 +255,22 @@ class additionalperson_form extends dynamic_form {
         }
 
         return $errors;
+    }
+
+    /**
+     * The text for the free places of the additional persons (the note above the menu and the error).
+     *
+     * @param int $freeplaces
+     * @return string
+     */
+    private static function get_free_places_message(int $freeplaces): string {
+        if ($freeplaces === 0) {
+            return get_string('subbookingaddpersonsnoplaceleft', 'mod_booking');
+        }
+        if ($freeplaces === 1) {
+            return get_string('subbookingaddpersonsoneplaceleft', 'mod_booking');
+        }
+        return get_string('subbookingaddpersonsplacesleft', 'mod_booking', $freeplaces);
     }
 
     /**
