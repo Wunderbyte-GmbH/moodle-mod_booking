@@ -561,6 +561,8 @@ $string['appendnotes'] = 'An bestehende Anmerkungen anhängen';
 $string['appendnotes_help'] = 'Wenn aktiviert, wird der Text in einer neuen Zeile unter der bestehenden Anmerkung jeder ausgewählten Zeile ergänzt. Wenn deaktiviert, werden die bestehenden Anmerkungen aller ausgewählten Zeilen durch den Text ersetzt.';
 $string['apply'] = 'Anwenden';
 $string['applybookingrules'] = 'Buchungsregeln anwenden';
+$string['applytosubbookings'] = 'Preisfaktor auch auf Zusatzbuchungen anwenden';
+$string['applytosubbookings_help'] = 'Wenn aktiviert, ändert der Preisfaktor auch die Preise der Zusatzbuchungen (z.B. zusätzliche Artikel oder weitere Personen) der Buchungsoptionen dieser Kampagne. Wenn nicht aktiviert, wird nur der Preis der Buchungsoption selbst geändert.';
 $string['applyunitfactor'] = 'Einheitenfaktor anwenden';
 $string['applyunitfactor_desc'] = 'Wenn diese Einstellung aktiviert ist, wird die Länge der oben gesetzten Unterrichtseinheiten (z.B. 45 min) zur Berechnung der Anzahl der Einheiten
  herangezogen und als Faktor für die Preisformel verwendet. Beispiel: Eine Buchungsoption hat die Terminserie "Mo, 15:00 - 16:30". Sie dauert also 2 UE von

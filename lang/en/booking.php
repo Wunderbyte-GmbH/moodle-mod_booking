@@ -561,6 +561,8 @@ $string['appendnotes'] = 'Append to existing notes';
 $string['appendnotes_help'] = 'If checked, the text is added on a new line below the existing note of each selected row. If unchecked, the existing notes of all selected rows are replaced with the text.';
 $string['apply'] = 'Apply';
 $string['applybookingrules'] = 'Apply booking rules';
+$string['applytosubbookings'] = 'Apply price factor also to subbookings';
+$string['applytosubbookings_help'] = 'If checked, the price factor also changes the prices of the subbookings (e.g. additional items or additional persons) of the booking options in this campaign. If not checked, only the price of the booking option itself is changed.';
 $string['applyunitfactor'] = 'Apply unit factor';
 $string['applyunitfactor_desc'] = 'If this setting is active, the educational unit length (e.g. 45 min) set above will be used
  to calculate the number of educational units. This number will be used as factor for the price formula.
