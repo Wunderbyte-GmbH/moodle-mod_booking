@@ -2846,6 +2846,18 @@ if ($ADMIN->fulltree) {
                 0
             )
         );
+
+        // Maximum number of persons for every additional person subbooking without its own maximum.
+        $settings->add(
+            new admin_setting_configtext(
+                'booking/subbookingadditionalpersonmaxpersons',
+                get_string('subbookingadditionalpersonmaxpersonssetting', 'mod_booking'),
+                get_string('subbookingadditionalpersonmaxpersonssetting_desc', 'mod_booking'),
+                \mod_booking\subbookings\sb_types\subbooking_additionalperson::DEFAULT_MAXPERSONS,
+                '/^[1-9][0-9]*$/',
+                5
+            )
+        );
     } else {
         $settings->add(
             new admin_setting_heading(
