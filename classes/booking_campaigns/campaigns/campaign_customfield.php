@@ -90,6 +90,9 @@ class campaign_customfield implements booking_campaign {
     /** @var bool $userspecificprice */
     public $userspecificprice = false;
 
+    /** @var int $applytosubbookings 1 if the price factor also applies to the subbookings of a booking option */
+    public $applytosubbookings = 0;
+
     /**
      * Load json data from DB into the object.
      * @param stdClass $record a campaign record from DB
@@ -108,6 +111,7 @@ class campaign_customfield implements booking_campaign {
         $this->bofieldname = $jsonobj->bofieldname ?? '';
         $this->campaignfieldnameoperator = $jsonobj->campaignfieldnameoperator ?? '';
         $this->fieldvalue = $jsonobj->fieldvalue ?? '';
+        $this->applytosubbookings = empty($jsonobj->applytosubbookings) ? 0 : 1;
 
         if (!empty($jsonobj->cpfield)) {
             // Cpfield should be type string.
@@ -164,6 +168,11 @@ class campaign_customfield implements booking_campaign {
         $mform->setDefault('pricefactor', 1);
         $mform->addHelpButton('pricefactor', 'pricefactor', 'mod_booking');
 
+        // Off by default: campaigns created before this setting existed only changed the price of the booking option.
+        $mform->addElement('advcheckbox', 'applytosubbookings', get_string('applytosubbookings', 'mod_booking'));
+        $mform->setDefault('applytosubbookings', 0);
+        $mform->addHelpButton('applytosubbookings', 'applytosubbookings', 'mod_booking');
+
         // Limit factor (multiplier).
         $mform->addElement('float', 'limitfactor', get_string('limitfactor', 'mod_booking'), null);
         $mform->setDefault('limitfactor', 1);
@@ -201,6 +210,7 @@ class campaign_customfield implements booking_campaign {
         $jsonobject->bofieldname = $data->bofieldname;
         $jsonobject->campaignfieldnameoperator = $data->campaignfieldnameoperator;
         $jsonobject->fieldvalue = $data->fieldvalue;
+        $jsonobject->applytosubbookings = empty($data->applytosubbookings) ? 0 : 1;
 
         if (!empty($data->cpfield)) {
             $jsonobject->cpfield = $data->cpfield;
@@ -287,6 +297,7 @@ class campaign_customfield implements booking_campaign {
                     $data->bofieldname = $jsonobject->bofieldname;
                     $data->campaignfieldnameoperator = $jsonobject->campaignfieldnameoperator;
                     $data->fieldvalue = $jsonobject->fieldvalue;
+                    $data->applytosubbookings = empty($jsonobject->applytosubbookings) ? 0 : 1;
 
                     $data->cpfield = $jsonobject->cpfield ?? 0;
                     $data->cpoperator = $jsonobject->cpoperator ?? '';
@@ -434,5 +445,13 @@ class campaign_customfield implements booking_campaign {
      */
     public function user_specific_price(): bool {
         return $this->userspecificprice;
+    }
+
+    /**
+     * Return true if the campaign also changes the prices of the subbookings of a booking option.
+     * @return bool
+     */
+    public function applies_to_subbookings(): bool {
+        return !empty($this->applytosubbookings);
     }
 }
