@@ -1199,6 +1199,7 @@ $string['bookingoptionbookedviaautoenroldesc'] = 'User with ID {$a->userid} was 
 $string['bookingoptioncalendarentry'] = '<a href="{$a}" class="btn btn-primary">Book now...</a>';
 $string['bookingoptioncanbecancelleduntil'] = 'You can cancel until {$a}.';
 $string['bookingoptioncancelled'] = "Booking option cancelled for all";
+$string['bookingoptioncanceluntilchanged'] = 'Cancellation deadline of booking option changed';
 $string['bookingoptioncantbecancelledanymore'] = 'Cancelling was possible until {$a}.';
 $string['bookingoptioncertificate'] = 'Booking option';
 $string['bookingoptioncompleted'] = 'Booking option completed';
@@ -4825,6 +4826,8 @@ $string['taskbulkcheckreminder'] = 'Booking: remind about parked rule mails';
 $string['taskcheckanswers'] = 'Booking: Check answers';
 $string['taskcleanbookingdb'] = 'Booking: Clean database';
 $string['taskcleanupinvalidscheduledmails'] = 'Booking: Cleanup invalid scheduled mails';
+$string['taskcheckcanceluntil'] = 'Booking: Find changed cancellation deadlines of booking options';
+$string['taskcheckcanceluntilinstance'] = 'Booking: Check the cancellation deadlines of a booking instance (adhoc task)';
 $string['taskcleanuppendingprebookingdata'] = 'Booking: Remove expired data kept for cart reservations';
 $string['taskconfirmbookinganswerbymailbyruleadhoc'] = 'Booking: Confirm booking answer from waitinglist by mail (adhoc task)';
 $string['taskcreatecachereportsnapshot'] = 'Booking: Create cache report snapshot';

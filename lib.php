@@ -1607,6 +1607,11 @@ function booking_update_instance($booking) {
         booking::purge_cache_for_booking_instance_by_cmid($cm->id);
         \course_modinfo::purge_course_module_cache($cm->course, $cm->id);
         rebuild_course_cache($cm->course, false, true);
+
+        // Settings may change the cancellation deadline of every option (#2640).
+        $task = new \mod_booking\task\check_canceluntil_instance_adhoc();
+        $task->set_custom_data(['bookingid' => (int)$bookingid]);
+        \core\task\manager::queue_adhoc_task($task, true);
     }
 
     return $updated;

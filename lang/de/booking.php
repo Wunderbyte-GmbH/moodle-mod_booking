@@ -1198,6 +1198,7 @@ $string['bookingoptionbookedviaautoenroldesc'] = 'Nutzer:in mit ID {$a->userid} 
 $string['bookingoptioncalendarentry'] = '<a href="{$a}" class="btn btn-primary">Jetzt buchen...</a>';
 $string['bookingoptioncanbecancelleduntil'] = 'Sie können bis zum {$a} stornieren.';
 $string['bookingoptioncancelled'] = "Buchungsoption für alle storniert";
+$string['bookingoptioncanceluntilchanged'] = 'Stornofrist der Buchungsoption geändert';
 $string['bookingoptioncantbecancelledanymore'] = 'Stornierung war bis zum {$a} möglich.';
 $string['bookingoptioncertificate'] = 'Buchungsoption';
 $string['bookingoptioncompleted'] = 'Buchungsoption abgeschlossen';
@@ -4836,6 +4837,8 @@ $string['taskbulkcheckreminder'] = 'Buchung: an zurückgestellte Regel-Mails eri
 $string['taskcheckanswers'] = 'Booking: Antworten prüfen';
 $string['taskcleanbookingdb'] = 'Booking: Datenbank aufräumen';
 $string['taskcleanupinvalidscheduledmails'] = 'Booking: Ungültige geplante E-Mails bereinigen';
+$string['taskcheckcanceluntil'] = 'Booking: Geänderte Stornofristen von Buchungsoptionen finden';
+$string['taskcheckcanceluntilinstance'] = 'Booking: Stornofristen einer Buchungsinstanz prüfen (Adhoc-Task)';
 $string['taskcleanuppendingprebookingdata'] = 'Booking: Abgelaufene Daten von Warenkorb-Reservierungen löschen';
 $string['taskconfirmbookinganswerbymailbyruleadhoc'] = 'Booking: Freischalten von Warteliste via Regel erteilen (Adhoc-Task)';
 $string['taskcreatecachereportsnapshot'] = 'Booking: Snapshot für den Cache-Bericht erstellen';
