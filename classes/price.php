@@ -1199,7 +1199,11 @@ class price {
                 // At this point, we have the general prices, but we might have a user specific camapaign override.
                 // Save the user specific prices.
                 if ($userid > 0) {
-                    self::apply_campaigns($itemid, $prices, $userid);
+                    // Like below (no cache), campaigns only apply to booking options.
+                    // For other areas, the itemid is not the id of a booking option.
+                    if ($area === 'option') {
+                        self::apply_campaigns($itemid, $prices, $userid);
+                    }
                     $cache->set($usercachekey, $cachedprices);
                 }
             } else {
