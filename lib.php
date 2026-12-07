@@ -174,6 +174,7 @@ define('MOD_BOOKING_BO_COND_ALREADYBOOKED', 150);
 define('MOD_BOOKING_BO_COND_SLOTMOVE', 155); // Self-service slot rebooking; above alreadybooked (150).
 define('MOD_BOOKING_BO_COND_ISCANCELLED', 130);
 define('MOD_BOOKING_BO_COND_ISBOOKABLEINSTANCE', 125);
+define('MOD_BOOKING_BO_COND_OPTIONPURCHASABLE', 124); // Blocked through the hook option_purchasable (seller).
 define('MOD_BOOKING_BO_COND_ISBOOKABLE', 120);
 define('MOD_BOOKING_BO_COND_EXTENSIONRESTRICTION', 121); // A booking extension does not let the user book.
 define('MOD_BOOKING_BO_COND_ONWAITINGLIST', 110);
