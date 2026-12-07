@@ -128,4 +128,13 @@ $tasks = [
         'dayofweek' => '*',
         'month' => '*',
     ],
+    // Find changed cancellation deadlines the save hooks missed (#2640), every night.
+    ['classname' => 'mod_booking\task\check_canceluntil',
+        'blocking' => 0,
+        'minute' => '43',
+        'hour' => '2',
+        'day' => '*',
+        'dayofweek' => '*',
+        'month' => '*',
+    ],
 ];

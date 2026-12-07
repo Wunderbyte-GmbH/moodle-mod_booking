@@ -40,6 +40,7 @@ use mod_booking\event\bookinganswer_presencechanged;
 use mod_booking\event\bookinganswer_notesedited;
 use mod_booking\local\autocreateoption;
 use mod_booking\local\calendar\calendar_helper;
+use mod_booking\local\canceluntil_tracker;
 use mod_booking\local\certificateclass;
 use mod_booking\local\certificate_conditions\certificate_conditions;
 use mod_booking\local\ticket\ticket_manager;
@@ -166,6 +167,8 @@ class mod_booking_observer {
      */
     public static function bookingoption_created(\mod_booking\event\bookingoption_created $event) {
         // We do not create a calendar event here, because this is handled by bookingoption_updated event.
+        // Remember the cancellation deadline, so later changes are detected (#2640).
+        canceluntil_tracker::check((int)$event->objectid);
     }
 
 
@@ -337,6 +340,9 @@ class mod_booking_observer {
 
         // At the very last moment, when everything is done, we invalidate the cache again.
         booking_option::purge_cache_for_option($optionid);
+
+        // Dates or cancellation settings may have changed (#2640).
+        canceluntil_tracker::check((int)$optionid);
     }
 
     /**
