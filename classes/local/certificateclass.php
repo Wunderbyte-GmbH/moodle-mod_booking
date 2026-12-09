@@ -45,6 +45,41 @@ use stdClass;
  */
 class certificateclass {
     /**
+     * SQL expression for the booking option id that is stored in the JSON of a certificate issue.
+     *
+     * {tool_certificate_issues} belongs to tool_certificate and holds the issues of every plugin, so
+     * its data column can contain rows we did not write: JSON without a bookingoptionid, a
+     * bookingoptionid that is not a number, or text that is not valid JSON at all. MySQL aborts the
+     * whole statement with "Invalid JSON text in argument 1 to function json_extract" as soon as
+     * JSON_EXTRACT reads one such row. The expression therefore returns NULL for every row it
+     * cannot read, and a NULL never matches a booking option.
+     *
+     * The check has to be a CASE: conditions joined with AND may be evaluated in any order, only
+     * CASE guarantees that the extraction does not run for a row that failed the check.
+     *
+     * Postgres has no way to test text for valid JSON before version 16, so there only the
+     * non-numeric value is caught.
+     *
+     * @param string $column the data column, with its table alias if the query uses one
+     * @return string SQL expression, an integer or NULL
+     */
+    public static function sql_issue_optionid(string $column = 'data'): string {
+        global $DB;
+
+        switch ($DB->get_dbfamily()) {
+            case 'postgres':
+                return "CASE WHEN ({$column}::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
+                             THEN ({$column}::jsonb ->> 'bookingoptionid')::int END";
+            case 'mysql':
+                return "CASE WHEN JSON_VALID({$column})
+                             THEN CAST(JSON_UNQUOTE(JSON_EXTRACT({$column}, '$.bookingoptionid')) AS UNSIGNED) END";
+            default:
+                // No JSON support we know of: the expression matches no booking option.
+                return "NULL";
+        }
+    }
+
+    /**
      * Returns the certificate issues of a user for a booking option,
      * ordered by timecreated (oldest first).
      *
@@ -71,31 +106,13 @@ class certificateclass {
             'component' => 'tool_certificate',
         ];
 
-        switch ($DB->get_dbfamily()) {
-            case 'postgres':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND component = :component
-                       AND (data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (data::jsonb ->> 'bookingoptionid')::int = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            case 'mysql':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND component = :component
-                       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            default:
-                return [];
-        }
+        $issueoptionid = self::sql_issue_optionid();
+        $sql = "SELECT id, code, expires, timecreated
+                  FROM {tool_certificate_issues}
+                 WHERE userid = :userid
+                   AND component = :component
+                   AND {$issueoptionid} = :optionid
+              ORDER BY timecreated, id";
 
         return array_values($DB->get_records_sql($sql, $params));
     }

@@ -26,6 +26,7 @@
 namespace mod_booking;
 
 use mod_booking\local\bookingstracker\responses_url;
+use mod_booking\local\certificateclass;
 use coding_exception;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\ticket\ticket_manager;
@@ -877,31 +878,12 @@ class all_userbookings extends \table_sql {
             'userid' => (int)$values->userid,
             'optionid' => (int)$values->optionid,
         ];
-        $databasetype = $DB->get_dbfamily();
-
-        switch ($databasetype) {
-            case 'postgres':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND (data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (data::jsonb ->> 'bookingoptionid')::int = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            case 'mysql':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            default:
-                return [];
-        }
+        $issueoptionid = certificateclass::sql_issue_optionid();
+        $sql = "SELECT id, code, expires, timecreated
+                  FROM {tool_certificate_issues}
+                 WHERE userid = :userid
+                   AND {$issueoptionid} = :optionid
+              ORDER BY timecreated, id";
 
         return array_values($DB->get_records_sql($sql, $params));
     }

@@ -27,6 +27,7 @@ use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
+use mod_booking\local\certificateclass;
 use mod_booking\local\report_access;
 use mod_booking\option\fields\sharedplaces;
 use mod_booking\output\booked_users;
@@ -637,26 +638,11 @@ if (!$tableallbookings->is_downloading()) {
     $optionistargetedbycondition = certificate_conditions::option_is_targeted_by_condition((int)$optionid);
     $optionhasissuedcertificates = false;
     if (class_exists('tool_certificate\certificate')) {
-        $databasetype = $DB->get_dbfamily();
-        switch ($databasetype) {
-            case 'postgres':
-                $existssql = "
-                    SELECT 1
-                      FROM {tool_certificate_issues} tci
-                     WHERE (tci.data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (tci.data::jsonb ->> 'bookingoptionid')::int = :optionid
-                ";
-                $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
-                break;
-            case 'mysql':
-                $existssql = "
-                    SELECT 1
-                      FROM {tool_certificate_issues} tci
-                     WHERE CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                ";
-                $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
-                break;
-        }
+        $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
+        $existssql = "SELECT 1
+                        FROM {tool_certificate_issues} tci
+                       WHERE {$issueoptionid} = :optionid";
+        $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
     }
     $showcertificatecolumns = $optionhascertificate || $optionistargetedbycondition || $optionhasissuedcertificates;
 
@@ -876,6 +862,8 @@ if (!$tableallbookings->is_downloading()) {
     }
     if (class_exists('tool_certificate\certificate')) {
         $certificatefields = ", cert.certificate";
+        // NULL for issues of other plugins and for unreadable JSON, so they never join a booking answer.
+        $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
         $databasetype = $DB->get_dbfamily();
         switch ($databasetype) {
             case 'postgres':
@@ -883,7 +871,7 @@ if (!$tableallbookings->is_downloading()) {
                 LEFT JOIN (
                     SELECT
                         tci.userid,
-                        (tci.data::jsonb ->> 'bookingoptionid')::int AS optionid,
+                        {$issueoptionid} AS optionid,
                         json_agg(
                             json_build_object(
                                 'id', tci.id,
@@ -905,7 +893,7 @@ if (!$tableallbookings->is_downloading()) {
                     LEFT JOIN (
                         SELECT
                             tci.userid,
-                            CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) AS optionid,
+                            {$issueoptionid} AS optionid,
                             JSON_ARRAYAGG(
                                 JSON_OBJECT(
                                     'id', tci.id,

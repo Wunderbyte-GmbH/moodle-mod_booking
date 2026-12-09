@@ -29,6 +29,7 @@ use context_module;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
+use mod_booking\local\certificateclass;
 use mod_booking\local\customform\customform_places;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\singleton_service;
@@ -580,25 +581,12 @@ class columns_helper {
                 'likeint' => '%"bookingoptionid":' . $optionid . '%',
                 'likestr' => '%"bookingoptionid":"' . $optionid . '"%',
             ];
-            switch ($DB->get_dbfamily()) {
-                case 'postgres':
-                    $existssql = "
-                        SELECT 1
-                          FROM {tool_certificate_issues} tci
-                         WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
-                           AND (tci.data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                           AND (tci.data::jsonb ->> 'bookingoptionid')::int = :optionid
-                    ";
-                    return $DB->record_exists_sql($existssql, $params);
-                case 'mysql':
-                    $existssql = "
-                        SELECT 1
-                          FROM {tool_certificate_issues} tci
-                         WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
-                           AND CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                    ";
-                    return $DB->record_exists_sql($existssql, $params);
-            }
+            $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
+            $existssql = "SELECT 1
+                            FROM {tool_certificate_issues} tci
+                           WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
+                             AND {$issueoptionid} = :optionid";
+            return $DB->record_exists_sql($existssql, $params);
         }
         return false;
     }

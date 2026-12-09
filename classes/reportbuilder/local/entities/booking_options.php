@@ -26,6 +26,7 @@ use core_reportbuilder\local\helpers\format;
 use core_reportbuilder\local\helpers\database;
 use core_reportbuilder\local\report\column;
 use core_reportbuilder\local\report\filter;
+use mod_booking\local\certificateclass;
 use mod_booking\local\competencies\competencies_handler;
 use mod_booking\reportbuilder\local\helpers\certificate_helper;
 use stdClass;
@@ -463,18 +464,9 @@ class booking_options extends base {
             return null;
         }
 
-        switch ($DB->get_dbfamily()) {
-            case 'postgres':
-                $optionidsql = "(data::jsonb ->> 'bookingoptionid')::int";
-                $where = "(data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'";
-                break;
-            case 'mysql':
-                $optionidsql = "CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.bookingoptionid')) AS UNSIGNED)";
-                $where = "JSON_EXTRACT(data, '$.bookingoptionid') IS NOT NULL";
-                break;
-            default:
-                return null;
-        }
+        // NULL for every issue that does not belong to a booking option (or has unreadable JSON).
+        $optionidsql = certificateclass::sql_issue_optionid();
+        $where = "{$optionidsql} IS NOT NULL";
 
         $alias = database::generate_alias();
         $join = "LEFT JOIN (SELECT {$optionidsql} AS optionid, COUNT(*) AS issuedcount
