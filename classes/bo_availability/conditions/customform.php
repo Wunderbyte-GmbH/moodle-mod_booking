@@ -35,6 +35,7 @@ use mod_booking\booking_option_settings;
 use mod_booking\local\customform\customform_places;
 use mod_booking\local\customform\customformelements;
 use mod_booking\local\customform_prefill;
+use mod_booking\local\interfaces\bookingextension\customformelement_users_interface;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\singleton_service;
 use mod_booking\utils\wb_payment;
@@ -1123,6 +1124,20 @@ class customform implements bo_condition, freezable_condition {
         }
 
         $uservalue = $answerjson->condition_customform->{$answerkey};
+
+        // An element that names users stores their ids: show their names, read through the singleton.
+        $classname = customformelements::get_class((string)($field->formtype ?? ''));
+        if ($classname !== null && is_subclass_of($classname, customformelement_users_interface::class)) {
+            $names = [];
+            foreach ($classname::get_users($uservalue, $field) as $userid) {
+                $user = singleton_service::get_instance_of_user((int)$userid);
+                if (!empty($user->id)) {
+                    $names[] = fullname($user);
+                }
+            }
+            return implode(', ', $names);
+        }
+
         if ($field->formtype !== 'select' || !isset($field->value)) {
             return (string)$uservalue;
         }

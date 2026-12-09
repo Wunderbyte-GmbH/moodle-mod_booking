@@ -25,6 +25,7 @@
 
 namespace mod_booking;
 
+use mod_booking\bo_availability\conditions\customform;
 use mod_booking\fixtures\customformelement_fixture_users;
 use mod_booking\local\customform\customformelements;
 use mod_booking\local\mobile\customformstore;
@@ -108,6 +109,29 @@ final class slot_enrol_users_test extends booking_advanced_testcase {
         $this->assertFalse($this->is_enrolled($buyer), 'The buyer is not one of the users.');
         $this->assertSame(2, $this->occupancy($optionid));
         $this->assertSame(2, $DB->count_records('booking_enrollink_items', ['erlid' => $erlid, 'consumed' => 1]));
+    }
+
+    /**
+     * The column of the element in the booking lists shows the names of the users, not their ids.
+     * The names are read through the singleton: once the users are loaded, no further query runs.
+     *
+     * @covers \mod_booking\bo_availability\conditions\customform::get_customform_field_value
+     * @return void
+     */
+    public function test_column_of_the_element_shows_the_names_of_the_users(): void {
+        global $DB;
+
+        [$optionid, $cmid, [$buyer, $first, $second]] = $this->create_slot_option(2, 3);
+        $this->buy_for($optionid, $cmid, $buyer, [$first, $second]);
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        $buyeranswer = $this->answer($optionid, $buyer);
+
+        $value = customform::get_customform_field_value($settings, $buyeranswer, 1);
+        $this->assertSame(fullname($first) . ', ' . fullname($second), $value);
+
+        $queries = $DB->perf_get_queries();
+        customform::get_customform_field_value($settings, $buyeranswer, 1);
+        $this->assertSame($queries, $DB->perf_get_queries(), 'The names come from the singleton.');
     }
 
     /**
