@@ -3048,7 +3048,7 @@ $string['notfullybooked'] = 'Nicht ausgebucht';
 $string['noticketselected'] = 'Kein Ticket-Design ausgewählt';
 $string['notificationlist'] = 'Benachrichtigungsliste';
 $string['notificationlistdesc'] = 'Wenn es bei einer Buchungsoption keine verfügbaren Plätze mehr gibt,
- können sich Teilnehmer:innnen registrieren lassen, um eine Benachrichtung zu erhalten, sobald wieder
+ können sich Teilnehmer:innen registrieren lassen, um eine Benachrichtigung zu erhalten, sobald wieder
  Plätze verfügbar sind.';
 $string['notificationtext'] = 'Benachrichtigungstext';
 $string['notifyemail'] = 'Teilnehmer:innen-Benachrichtigung vor dem Beginn';
@@ -4085,7 +4085,7 @@ $string['sendmessagetoresponsiblecontacts'] = 'E-Mail an Kontaktperson(en)';
 $string['sendmessagetoteachers'] = 'E-Mail an Trainer:innen';
 $string['sendpollurltoteachers'] = 'Umfrage-URL senden';
 $string['sendreminderemail'] = 'Erinnerungs-E-Mail senden';
-$string['sendreminderemailsuccess'] = 'Benachrichtung wurde per E-Mail versandt';
+$string['sendreminderemailsuccess'] = 'Benachrichtigung wurde per E-Mail versandt';
 $string['sendticket'] = 'Ticket senden';
 $string['sendticket_desc'] = 'Sendet das Eintrittsticket der Buchungsoption an die ausgewählten Personen, mit dem Ticket-PDF im Anhang.';
 $string['separatorbookingoptionsfromconditionlist'] = ' – ';
