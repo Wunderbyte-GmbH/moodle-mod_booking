@@ -205,7 +205,6 @@ class slot_availability {
      * @param int $slotstart slot start timestamp
      * @param int $slotend slot end timestamp
      * @param int $excludeanswerid booking answer id to ignore in overlap checks
-     * @param int[] $excludeanswerids further booking answer ids to ignore
      * @param int $excludemoveid pending move id to ignore (holder re-validating their own target)
      * @param array|null $holds pending holds to include in overlap checks
      * @param int[] $excludeanswerids additional booking answer ids to ignore (e.g. all of a
@@ -1724,6 +1723,7 @@ class slot_availability {
      * @param int $slotstart slot start timestamp
      * @param int $slotend slot end timestamp
      * @param int $excludeanswerid booking answer id to ignore in overlap checks
+     * @param int[] $excludeanswerids further booking answer ids to ignore, e.g. the places of a slot bundle
      * @return int[]
      */
     private static function get_available_teacher_ids(
