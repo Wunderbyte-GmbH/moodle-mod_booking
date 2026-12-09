@@ -25,6 +25,7 @@ This `docs/` directory is the central reference for administrators, teachers, an
 | Offer individually bookable time slots (appointments, exams) | [Slot booking](user/slotbooking/README.md) |
 | Issue entry tickets with a QR code and check people in at the door | [Entry tickets](user/ticketing/README.md) |
 | Issue certificates when one or several booking options are completed (AND / OR rules) | [Certificates and certificate conditions](user/certificates/README.md) |
+| Create a booking option for every course of a course category and keep its bookings in line with the course enrolments | [Course category sync](user/course_category_sync/README.md) |
 | Trigger actions automatically when someone books - NOT used for notification or messages | [Actions after booking](user/actions_after_booking/README.md) |
 | Understand scheduled background tasks | [Scheduled tasks](user/scheduled_tasks/README.md) |
 | Automatically remove bookings when a user loses access | [Check answers](developer-guides/CHECKANSWERS_API.md) |
@@ -38,6 +39,7 @@ Important distinction for AI/explain tasks:
 - Questions about restrictions or limitations (who can book, when bookable, booking window, time limit) belong to [Booking Conditions](user/booking_conditions/README.md) and [Availability](user/booking-option/04-availability.md). These pages take priority over Booking Rules for restriction/limitation queries.
 - Questions about entry tickets, QR codes, scanning people in at the door, or ticket validity belong to [Entry tickets](user/ticketing/README.md). Tickets are **not** certificates: certificates document an achievement afterwards, tickets grant entry beforehand.
 - Questions about certificates, certificate conditions, combinations of conditions (AND / OR), or why a certificate was or was not issued belong to [Certificates and certificate conditions](user/certificates/README.md).
+- Questions about booking options that are created automatically for new courses, about a course category linked to a booking instance, or about bookings that follow the course enrolments belong to [Course category sync](user/course_category_sync/README.md).
 
 ## First Admin Workflow (click-by-click)
 
@@ -91,6 +93,7 @@ Common next steps:
 | [`actions_after_booking/`](user/actions_after_booking/README.md) | Immediate actions triggered on booking/cancellation: auto-cancel, book other options, REST scripts, profile field updates |
 | [`ticketing/`](user/ticketing/README.md) | Entry tickets: personalised PDF tickets with a QR code, delivery by rule, door scanner, identity confirmation and public verification |
 | [`certificates/`](user/certificates/README.md) | Certificates on completion: simple certificate per option, certificate conditions with filters, building blocks and AND/OR combinations, issue rules and certificate data |
+| [`course_category_sync/`](user/course_category_sync/README.md) | Course category sync: a booking option for every new course of a linked category, enrolment sync and completion sync, "Sync now" for existing courses |
 
 ### Administrator guides
 
