@@ -39,6 +39,7 @@ use moodle_exception;
 defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->dirroot . '/mod/booking/lib.php');
+require_once($CFG->dirroot . '/user/profile/lib.php');
 require_once(__DIR__ . '/../../fixtures/customformelement_fixture_users.php');
 
 /**
