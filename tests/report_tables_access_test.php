@@ -83,6 +83,12 @@ final class report_tables_access_test extends advanced_testcase {
         $capabilities = [
             'student' => [],
             'reportviewer' => ['mod/booking:viewreports' => $this->modulecontext],
+            // The sent messages and the booking history of the tracker have capabilities of their own.
+            'trackerviewer' => [
+                'mod/booking:viewreports' => $this->modulecontext,
+                'mod/booking:viewsentmessages' => $this->modulecontext,
+                'mod/booking:viewbookinghistory' => $this->modulecontext,
+            ],
             'mailviewer' => ['mod/booking:viewscheduledmails' => $this->modulecontext],
             'ruleeditor' => ['mod/booking:editbookingrules' => $this->modulecontext],
             'performanceviewer' => ['mod/booking:viewperformance' => context_system::instance()],
@@ -267,7 +273,8 @@ final class report_tables_access_test extends advanced_testcase {
     }
 
     /**
-     * The booking history and the sent messages of an option follow the tracker of the option.
+     * The booking history and the sent messages of an option follow the tracker of the option and
+     * need their own capability on top: who may only view the reports does not see them.
      */
     public function test_history_and_messages_of_the_tracker(): void {
         global $PAGE;
@@ -292,10 +299,10 @@ final class report_tables_access_test extends advanced_testcase {
         $exported = $data->export_for_template($PAGE->get_renderer('mod_booking'));
 
         $hash = $this->hash_from_html($exported['bookinghistory'] ?? null);
-        $this->assert_audience($hash, ['reportviewer'], ['student', 'mailviewer'], 'booking history');
+        $this->assert_audience($hash, ['trackerviewer'], ['student', 'mailviewer', 'reportviewer'], 'booking history');
 
         $hash = $this->hash_from_html($exported['sentmessages'] ?? null);
-        $this->assert_audience($hash, ['reportviewer'], ['student', 'mailviewer'], 'sent messages');
+        $this->assert_audience($hash, ['trackerviewer'], ['student', 'mailviewer', 'reportviewer'], 'sent messages');
     }
 
     /**
