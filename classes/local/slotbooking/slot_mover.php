@@ -29,7 +29,6 @@
 namespace mod_booking\local\slotbooking;
 
 use context_module;
-use core_user;
 use local_shopping_cart\shopping_cart;
 use local_shopping_cart\shopping_cart_history;
 use mod_booking\bo_availability\conditions\cancelmyself;
@@ -39,7 +38,6 @@ use mod_booking\enrollink;
 use mod_booking\event\bookinganswer_slotcancelled;
 use mod_booking\event\bookinganswer_slotmoved;
 use mod_booking\local\credits\user_credits;
-use mod_booking\option\dates_handler;
 use mod_booking\option\fields\multiplebookings;
 use mod_booking\singleton_service;
 use moodle_exception;
@@ -1179,137 +1177,10 @@ class slot_mover {
             $cancelevent->trigger();
         }
 
-        // The move notification only makes sense when a slot actually moved in. It names the slots
-        // that changed, not the whole booking.
-        if ($firemoved) {
-            self::notify($answer, $slotdata, $removedslots, $addedslots, $reason, $initiatedby);
-        }
-
         return [
             'newstart' => $newstart,
             'newend' => $newend,
             'slotcount' => count($newslots),
         ];
-    }
-
-    /**
-     * Notify the participant and the teachers about the moved slots.
-     *
-     * The mail comes from the booking manager of the instance (no-reply if none is set), in the
-     * language of each recipient, and names the slots that were given up and the slots that were
-     * taken instead. Teachers are the examiners of the slots and the teachers of the option.
-     * It can be switched off with the setting booking/slotmovenotification, for example when a
-     * booking rule on "Booking slot moved" sends this mail instead.
-     *
-     * @param stdClass $answer booking answer record
-     * @param array $slotdata updated slot data
-     * @param array $removedslots slots given up, each ['start' => int, 'end' => int]
-     * @param array $addedslots slots taken instead, each ['start' => int, 'end' => int]
-     * @param string $reason move reason
-     * @param string $initiatedby 'manager' or 'self'
-     * @return void
-     */
-    private static function notify(
-        stdClass $answer,
-        array $slotdata,
-        array $removedslots,
-        array $addedslots,
-        string $reason,
-        string $initiatedby
-    ): void {
-        global $DB;
-
-        // Unset (not saved yet) counts as on.
-        if ((string)get_config('booking', 'slotmovenotification') === '0') {
-            return;
-        }
-
-        $participant = $DB->get_record('user', ['id' => $answer->userid], '*', MUST_EXIST);
-        $settings = singleton_service::get_instance_of_booking_option_settings((int)$answer->optionid);
-        $bookingsettings = singleton_service::get_instance_of_booking_settings_by_bookingid((int)$settings->bookingid);
-        $from = !empty($bookingsettings->bookingmanageruser->id)
-            ? $bookingsettings->bookingmanageruser
-            : core_user::get_noreply_user();
-
-        $changes = [$removedslots, $addedslots, $reason, $initiatedby];
-        self::send_move_mail($participant, $from, $participant, $settings, $changes, false);
-
-        // Teachers: the examiners of the slots and the teachers of the option, each only once.
-        $teacherids = [];
-        if (!empty($slotdata['teachers']) && is_array($slotdata['teachers'])) {
-            $teacherids = array_map('intval', $slotdata['teachers']);
-        }
-        foreach ($settings->teachers ?? [] as $teacher) {
-            $teacherids[] = (int)$teacher->userid;
-        }
-        $teacherids = array_diff(array_unique(array_filter($teacherids)), [(int)$participant->id]);
-
-        if (!empty($teacherids)) {
-            foreach ($DB->get_records_list('user', 'id', $teacherids) as $teacher) {
-                self::send_move_mail($teacher, $from, $participant, $settings, $changes, true);
-            }
-        }
-    }
-
-    /**
-     * Send the move mail to one recipient, in the recipient's language.
-     *
-     * @param stdClass $recipient user who gets the mail
-     * @param stdClass $from sender
-     * @param stdClass $participant user whose slots were moved
-     * @param \mod_booking\booking_option_settings $settings option settings
-     * @param array $changes [slots given up, slots taken instead, move reason, 'manager' or 'self']
-     * @param bool $forteacher whether the recipient is a teacher (else the participant)
-     * @return void
-     */
-    private static function send_move_mail(
-        stdClass $recipient,
-        stdClass $from,
-        stdClass $participant,
-        $settings,
-        array $changes,
-        bool $forteacher
-    ): void {
-        [$removedslots, $addedslots, $reason, $initiatedby] = $changes;
-        $previouslanguage = force_current_language($recipient->lang ?? '');
-        try {
-            $a = (object)[
-                'participant' => fullname($participant),
-                'option' => format_string($settings->get_title_with_prefix(), true, ['escape' => false]),
-                'oldtime' => self::format_slot_list($removedslots),
-                'newtime' => self::format_slot_list($addedslots),
-                'reason' => $reason,
-            ];
-
-            if ($initiatedby === 'self') {
-                $key = $forteacher ? 'slot_rebook_notification_teacher' : 'slot_rebook_notification_user';
-            } else {
-                $key = $forteacher ? 'slot_move_notification_teacher' : 'slot_move_notification';
-            }
-            $subject = get_string($key . '_subject', 'mod_booking', $a);
-            $body = get_string($key . '_body', 'mod_booking', $a);
-            if (trim($reason) !== '') {
-                $body .= "\n\n" . get_string('slot_move_notification_reason', 'mod_booking', $reason);
-            }
-
-            email_to_user($recipient, $from, $subject, $body, nl2br(s($body)));
-        } finally {
-            force_current_language($previouslanguage);
-        }
-    }
-
-    /**
-     * One line per slot, e.g. "Wed, 24 June 2026, 10:00 AM - 11:00 AM", in the current language.
-     *
-     * @param array $slots each ['start' => int, 'end' => int]
-     * @return string
-     */
-    private static function format_slot_list(array $slots): string {
-        usort($slots, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
-        $lines = [];
-        foreach ($slots as $slot) {
-            $lines[] = dates_handler::prettify_optiondates_start_end((int)$slot['start'], (int)$slot['end'], current_language());
-        }
-        return implode("\n", $lines);
     }
 }
