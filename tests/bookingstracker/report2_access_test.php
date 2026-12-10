@@ -328,14 +328,14 @@ final class report2_access_test extends advanced_testcase {
     }
 
     /**
-     * A teacher of the booking option sees the sent messages and the booking history of this option (and of
-     * its dates) without any capability, as before the sections got capabilities of their own. The option of
-     * another teacher stays closed.
+     * Being a teacher of the booking option opens the option in the tracker, but not the sent messages and
+     * the booking history: the teacher needs the capability of the section like everyone else. With the
+     * capability in the booking instance, the sections of the options of the instance are open.
      *
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
      */
-    public function test_teacher_sees_sections_of_own_option_without_capability(): void {
+    public function test_teacher_of_option_needs_capability_for_sections(): void {
         global $DB;
 
         $this->resetAfterTest(true);
@@ -358,23 +358,37 @@ final class report2_access_test extends advanced_testcase {
         singleton_service::destroy_instance();
         $this->setUser($teacher);
 
-        $this->assert_sections(true, true, 'option', (int)$optiona->id);
-        $this->assert_sections(true, true, 'optiondate', $optiondateida);
+        // The teacher opens the option, but sees no section in any scope.
+        $this->assertTrue(report2_access::has_option_scope_access((int)$optiona->cmid, (int)$optiona->id));
+        $this->assert_sections(false, false, 'option', (int)$optiona->id);
+        $this->assert_sections(false, false, 'optiondate', $optiondateida);
         $this->assert_sections(false, false, 'option', (int)$optionb->id);
         $this->assert_sections(false, false, 'optiondate', $optiondateidb);
-        // Being a teacher never opens the aggregated scopes.
         $this->assert_sections(false, false, 'instance', (int)$optiona->cmid);
+        $this->assert_sections(false, false, 'system', 0);
+
+        // One capability in the booking instance opens this section only.
+        $this->setAdminUser();
+        $modulecontext = \context_module::instance((int)$optiona->cmid);
+        $roleid = $this->getDataGenerator()->create_role();
+        assign_capability(report2_access::CAP_VIEWSENTMESSAGES, CAP_ALLOW, $roleid, $modulecontext->id, true);
+        role_assign($roleid, $teacher->id, $modulecontext->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->setUser($teacher);
+
+        $this->assert_sections(true, false, 'option', (int)$optiona->id);
+        $this->assert_sections(true, false, 'optiondate', $optiondateida);
         $this->assert_sections(false, false, 'system', 0);
     }
 
     /**
-     * Responsible contacts (with the setting responsiblecontactcanedit) count as teachers of the option
-     * for the sections, too.
+     * Responsible contacts count as teachers of the option with the setting responsiblecontactcanedit.
+     * Like the teachers, they do not see the sections without the capability, whatever the setting.
      *
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
      */
-    public function test_responsiblecontact_sees_sections_depending_on_config(): void {
+    public function test_responsiblecontact_needs_capability_for_sections(): void {
         global $DB;
 
         $this->resetAfterTest(true);
@@ -394,7 +408,8 @@ final class report2_access_test extends advanced_testcase {
         $this->assert_sections(false, false, 'option', (int)$settings->id);
 
         set_config('responsiblecontactcanedit', 1, 'booking');
-        $this->assert_sections(true, true, 'option', (int)$settings->id);
+        $this->assertTrue(report2_access::has_option_scope_access((int)$settings->cmid, (int)$settings->id));
+        $this->assert_sections(false, false, 'option', (int)$settings->id);
     }
 
     /**
@@ -541,7 +556,7 @@ final class report2_access_test extends advanced_testcase {
 
     /**
      * The default roles keep the sections (archetypes), a student never sees them, and a section can be
-     * taken away from a role - but not from a teacher of the booking option.
+     * taken away from a role - also from a teacher of the booking option.
      *
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_sent_messages
      * @covers \mod_booking\local\bookingstracker\report2_access::can_view_booking_history
@@ -584,7 +599,7 @@ final class report2_access_test extends advanced_testcase {
         $this->setUser($editingteacher);
         $this->assert_sections(true, false, 'option', $optionid);
 
-        // As teacher of the option, the same user sees the history again.
+        // As teacher of the option, the same user still does not see the history.
         $this->setAdminUser();
         $DB->insert_record('booking_teachers', (object)[
             'bookingid' => (int)$settings->bookingid,
@@ -594,7 +609,7 @@ final class report2_access_test extends advanced_testcase {
         booking_option::purge_cache_for_option($optionid);
         singleton_service::destroy_instance();
         $this->setUser($editingteacher);
-        $this->assert_sections(true, true, 'option', $optionid);
+        $this->assert_sections(true, false, 'option', $optionid);
     }
 
     /**

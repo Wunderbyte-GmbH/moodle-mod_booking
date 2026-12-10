@@ -274,7 +274,8 @@ final class report_tables_access_test extends advanced_testcase {
 
     /**
      * The booking history and the sent messages of an option follow the tracker of the option and
-     * need their own capability on top: who may only view the reports does not see them.
+     * need their own capability on top: who may only view the reports does not see them, and neither
+     * does the teacher of the option.
      */
     public function test_history_and_messages_of_the_tracker(): void {
         global $PAGE;
@@ -299,10 +300,20 @@ final class report_tables_access_test extends advanced_testcase {
         $exported = $data->export_for_template($PAGE->get_renderer('mod_booking'));
 
         $hash = $this->hash_from_html($exported['bookinghistory'] ?? null);
-        $this->assert_audience($hash, ['trackerviewer'], ['student', 'mailviewer', 'reportviewer'], 'booking history');
+        $this->assert_audience(
+            $hash,
+            ['trackerviewer'],
+            ['student', 'mailviewer', 'reportviewer', 'optionteacher'],
+            'booking history'
+        );
 
         $hash = $this->hash_from_html($exported['sentmessages'] ?? null);
-        $this->assert_audience($hash, ['trackerviewer'], ['student', 'mailviewer', 'reportviewer'], 'sent messages');
+        $this->assert_audience(
+            $hash,
+            ['trackerviewer'],
+            ['student', 'mailviewer', 'reportviewer', 'optionteacher'],
+            'sent messages'
+        );
     }
 
     /**

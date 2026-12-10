@@ -50,8 +50,8 @@ class report2_access {
 
     /**
      * The capabilities that open the tracker for a scope. Everyone who could see the sent messages and
-     * the booking history before they got capabilities of their own holds one of them (or is a teacher
-     * of the booking option).
+     * the booking history before they got capabilities of their own holds one of them, or is a teacher
+     * of the booking option - who needs the capabilities of the sections by a role, too.
      *
      * @var string[]
      */
@@ -223,9 +223,9 @@ class report2_access {
     /**
      * Whether the current user may see a section (sent messages, booking history) of the tracker.
      *
-     * The capability is checked in the context of the scope. In the option and optiondate scopes, the
-     * teachers of the booking option see the section without the capability, as they open these scopes
-     * without any capability, too (see has_option_scope_access()).
+     * The capability is checked in the context of the scope. It is the only switch: the teachers of a
+     * booking option open the option and optiondate scopes without any capability (see
+     * has_option_scope_access()), but they need the capability for the section like everyone else.
      *
      * @param string $capability
      * @param string $scope
@@ -259,9 +259,6 @@ class report2_access {
 
         if (empty($optionid) || $optionid < 0) {
             return false;
-        }
-        if (booking_check_if_teacher($optionid)) {
-            return true;
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         if (empty($settings->cmid)) {
