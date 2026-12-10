@@ -594,9 +594,9 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
-    /* Bookings tracker (report2.php): see the sent messages. Teachers of a booking option see them in
-       their own option without this capability. The upgrade gave it to every role that could open the
-       tracker before, see report2_access::grant_section_capabilities_to_report_roles(). */
+    /* Bookings tracker (report2.php): see the sent messages. Teachers of a booking option need it, too.
+       The upgrade gave it to every role that could open the tracker before, see
+       report2_access::grant_section_capabilities_to_report_roles(). */
     'mod/booking:viewsentmessages' => [
         'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',
