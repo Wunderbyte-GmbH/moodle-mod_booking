@@ -22,6 +22,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use mod_booking\local\bookingstracker\report2_access;
+
 /**
  * Xmldb booking upgrade
  *
@@ -6150,15 +6152,15 @@ function xmldb_booking_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026113000, 'booking');
     }
 
-    if ($oldversion < 2026120400) {
+    if ($oldversion < 2026121000) {
         // The sent messages and the booking history of the bookings tracker (report2.php) got capabilities
         // of their own. Every role that could open the tracker so far gets both, so nobody loses a section.
         // The capabilities have to exist before they can be assigned.
         update_capabilities('mod_booking');
-        \mod_booking\local\bookingstracker\report2_access::grant_section_capabilities_to_report_roles();
+        report2_access::grant_section_capabilities_to_report_roles();
 
         // Booking savepoint reached.
-        upgrade_mod_savepoint(true, 2026120400, 'booking');
+        upgrade_mod_savepoint(true, 2026121000, 'booking');
     }
 
     return true;
