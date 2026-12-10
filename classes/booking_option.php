@@ -2601,7 +2601,8 @@ class booking_option {
 
         return [
             'optionid' => $optionid,
-            'baid' => (int)($answer->id ?? $answer->baid ?? 0),
+            // Answers from the users on the list carry the answer id in baid, their id is the user id (GH-1737).
+            'baid' => (int)($answer->baid ?? $answer->id ?? 0),
             'bookedslots' => $slots,
             'slotcount' => count($slots),
         ];
