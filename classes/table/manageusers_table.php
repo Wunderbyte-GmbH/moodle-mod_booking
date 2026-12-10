@@ -164,9 +164,20 @@ class manageusers_table extends wunderbyte_table {
         if (empty($values->completed)) {
             return '';
         }
-        return '<i class="fa fa-xl fa-check-square text-success" title="' .
-            get_string('completed', 'mod_booking') . '" aria-label="' .
-            get_string('completed', 'mod_booking') . '"></i>';
+        return $this->checked_icon(get_string('completed', 'mod_booking'));
+    }
+
+    /**
+     * The green checked checkbox of the table, for a value that is "yes" on the page.
+     *
+     * An icon has no text, so the title says what it stands for (tooltip and screen readers).
+     *
+     * @param string $title
+     * @return string
+     */
+    private function checked_icon(string $title): string {
+        return '<i class="fa fa-xl fa-check-square text-success" title="' . s($title) .
+            '" aria-label="' . s($title) . '"></i>';
     }
 
     /**
@@ -1748,7 +1759,17 @@ class manageusers_table extends wunderbyte_table {
                 (object)['json' => $json],
                 (int)$counter
             );
-            return $customformvalue === null ? '' : format_string($customformvalue);
+            if ($customformvalue === null) {
+                return '';
+            }
+            // A ticked checkbox is stored as "1". On the page it is shown as an icon, the download keeps the "1".
+            if ($customformvalue === '1' && !$this->is_downloading()) {
+                $formelement = customform::find_element_by_id((array)customform::return_formelements($settings), (int)$counter);
+                if (in_array($formelement->formtype ?? '', ['advcheckbox', 'deleteinfoscheckboxuser'], true)) {
+                    return $this->checked_icon(get_string('yes'));
+                }
+            }
+            return format_string($customformvalue);
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($values->optionid ?? 0);
         if ($settings->customfields[$colname] ?? false) {

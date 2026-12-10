@@ -273,7 +273,7 @@ class customform implements bo_condition, freezable_condition {
      * @return void
      */
     public function add_condition_to_mform(MoodleQuickForm &$mform, int $optionid = 0, ?\moodleform $moodleform = null) {
-        global $DB, $CFG, $PAGE;
+        global $DB, $PAGE;
 
         // Check if PRO version is activated.
         if (wb_payment::pro_version_is_activated()) {
@@ -397,6 +397,7 @@ class customform implements bo_condition, freezable_condition {
                     get_string('bocondcustomformvalue', 'mod_booking'),
                     []
                 );
+                // The value means something different for every form type, the help text lists them all.
                 $mform->addHelpButton('bo_cond_customform_value_1_' . $counter, 'bocondcustomformvalue', 'mod_booking');
                 // We need a few rules. We don't show label...
                 // ... when no element is chosen, when upper button is not checked, when form element is static.
@@ -433,27 +434,25 @@ class customform implements bo_condition, freezable_condition {
                     'enrolusersaction'
                 );
 
-                if ($CFG->version >= 2023100900) {
-                    $mform->addElement(
-                        'static',
-                        'info_about_select_options_' . $counter,
-                        '',
-                        get_string('customformselectoptions', 'mod_booking')
-                    );
+                $mform->addElement(
+                    'static',
+                    'info_about_select_options_' . $counter,
+                    '',
+                    get_string('customformselectoptions', 'mod_booking')
+                );
 
-                    $mform->addElement(
-                        'static',
-                        'info_about_enrolusersaction' . $counter,
-                        '',
-                        get_string('enrolusersaction:alert', 'mod_booking'),
-                    );
-                    $mform->hideIf(
-                        'info_about_enrolusersaction' . $counter,
-                        'bo_cond_customform_select_1_' . $counter,
-                        'neq',
-                        'enrolusersaction'
-                    );
-                }
+                $mform->addElement(
+                    'static',
+                    'info_about_enrolusersaction' . $counter,
+                    '',
+                    get_string('enrolusersaction:alert', 'mod_booking'),
+                );
+                $mform->hideIf(
+                    'info_about_enrolusersaction' . $counter,
+                    'bo_cond_customform_select_1_' . $counter,
+                    'neq',
+                    'enrolusersaction'
+                );
 
                 $mform->hideIf('info_about_select_options_' . $counter, 'bo_cond_customform_restrict', 'notchecked');
                 $mform->hideIf(
@@ -522,33 +521,31 @@ class customform implements bo_condition, freezable_condition {
                 'eq',
                 0
             );
-            if ($CFG->version >= 2023100900) {
-                $rulesmoodleurl = new moodle_url('/mod/booking/edit_rules.php');
-                $rulesurl = $rulesmoodleurl->out(true);
-                $mform->addElement(
-                    'static',
-                    'deleteinfoscheckboxadminwarning',
-                    '',
-                    get_string('deleteinfoscheckboxadminwarning', 'mod_booking', $rulesurl)
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_restrict',
-                    'notchecked'
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_select_1_1',
-                    'eq',
-                    0
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_deleteinfoscheckboxadmin',
-                    'eq',
-                    0
-                );
-            }
+            $rulesmoodleurl = new moodle_url('/mod/booking/edit_rules.php');
+            $rulesurl = $rulesmoodleurl->out(true);
+            $mform->addElement(
+                'static',
+                'deleteinfoscheckboxadminwarning',
+                '',
+                get_string('deleteinfoscheckboxadminwarning', 'mod_booking', $rulesurl)
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_restrict',
+                'notchecked'
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_select_1_1',
+                'eq',
+                0
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_deleteinfoscheckboxadmin',
+                'eq',
+                0
+            );
         } else {
             // No PRO license is active.
             $mform->addElement(
@@ -607,6 +604,29 @@ class customform implements bo_condition, freezable_condition {
             return 'customform_deleteinfoscheckboxuser';
         }
         return 'customform_' . $formtype . '_' . ($formelement->elementid ?? $fallbackkey);
+    }
+
+    /**
+     * The name of one form element for column headers (Bookings tracker, report.php, downloads).
+     *
+     * This is the label of the element. The checkbox to delete answers has no label (the label
+     * field is hidden for it in the option form), so it gets a fixed short name. Any other
+     * element without a label keeps the technical name "label_<elementid>".
+     *
+     * The label is returned as stored, the caller formats it like every other label.
+     *
+     * @param stdClass $formelement
+     * @param int $elementid the stable elementid of the element or its position
+     * @return string
+     */
+    public static function get_element_label(stdClass $formelement, int $elementid): string {
+        if (!empty($formelement->label)) {
+            return (string)$formelement->label;
+        }
+        if (($formelement->formtype ?? '') === 'deleteinfoscheckboxuser') {
+            return get_string('bocondcustomformdeleteinfoscolumn', 'mod_booking');
+        }
+        return 'label_' . $elementid;
     }
 
     /**

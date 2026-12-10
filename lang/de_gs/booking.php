@@ -94,6 +94,13 @@ $string['banusernames'] = 'Nutzer/innennamen ausschließen';
 $string['bocondallowedtobookininstanceanyways'] = 'Benutzer/innen dürfen auch ohne die Berechtigung \'<b>mod/booking:choose</b>\' buchen.<br>
 <div class=\'text-danger\'>Hinweis: Sowohl dieses als auch das darüberliegende Kästchen müssen angehakt sein, um dies zu aktivieren.</div>';
 $string['bocondalreadybookedfullavailable'] = 'Nutzer/in hat noch nicht gebucht';
+$string['bocondcustomformvalue_help'] = 'Was hier einzutragen ist, hängt vom Formulartyp ab:
+
+* **Text anzeigen**: Der Text, der im Buchungsformular angezeigt wird.
+* **Kurztext**, **Url**, **E-Mail**: Optional. Der Wert wird im Feld vorausgefüllt und kann beim Buchen überschrieben werden.
+* **Dropdown-Menü**: Eine Auswahlmöglichkeit pro Zeile, siehe Infobox unter dem Feld.
+* **Mehrere Nutzer/innen einschreiben**: Die voreingestellte Anzahl an Nutzer/innen. Sie kann beim Buchen geändert werden.
+* **Formulartypen von Booking-Erweiterungen**: Siehe Beschreibung der jeweiligen Erweiterung.';
 $string['bocondcustomuserprofilefieldfullnotavailable'] = 'Nur Benutzer/innen, bei denen das benutzerdefinierte Profilfeld
  {$a->profilefield} auf den Wert {$a->value} gesetzt ist, dürfen buchen.<br>Sie haben aber das Recht dennoch zu buchen.';
 $string['bocondenrolledincohorts'] = 'Benutzer/in ist in bestimmte(n) globale(n) Gruppe(n) eingeschrieben';

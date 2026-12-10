@@ -405,8 +405,7 @@ class columns_helper {
                 $columns['enrollink'] = get_string('enrollink', 'booking');
             }
             $elementid = (int)($formelement->elementid ?? $counter);
-            $label = !empty($formelement->label) ? $formelement->label : 'label_' . $elementid;
-            $columns['formfield_' . $elementid] = format_string($label);
+            $columns['formfield_' . $elementid] = format_string(customform::get_element_label($formelement, $elementid));
         }
         return $columns;
     }

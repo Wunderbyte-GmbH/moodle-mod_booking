@@ -739,6 +739,7 @@ $string['bocondcustomform'] = 'Formular ausfüllen';
 $string['bocondcustomformavailable'] = 'Buchen';
 $string['bocondcustomformdeleteinfoscheckboxuser'] = 'Checkbox um Angaben zu löschen';
 $string['bocondcustomformdeleteinfoscheckboxusertext'] = 'Möchten Sie, dass Ihre hier gemachten Angaben nach Abschluss der Veranstaltung gelöscht werden?';
+$string['bocondcustomformdeleteinfoscolumn'] = 'Angaben löschen';
 $string['bocondcustomformfullavailable'] = 'Buchen ist möglich';
 $string['bocondcustomformfullnotavailable'] = 'Buchen ist nicht möglich';
 $string['bocondcustomformfullybooked'] = 'Die Option "{$a}" ist bereits voll gebucht.';
@@ -753,7 +754,13 @@ $string['bocondcustomformstillavailable'] = "noch verfügbar";
 $string['bocondcustomformurl'] = "Url";
 $string['bocondcustomformurlerror'] = "Die URL ist nicht valide oder beginnt nicht mit http oder https.";
 $string['bocondcustomformvalue'] = 'Wert';
-$string['bocondcustomformvalue_help'] = 'Wenn ein DropDown Menü ausgewählt ist bitte einen Wert pro Zeile eingeben. Die Werte und angezeigte Werte können getrennt eingegeben werden, also z.b. "1 => Mein erster Wert => anzahl_der_möglichkeiten" usw.';
+$string['bocondcustomformvalue_help'] = 'Was hier einzutragen ist, hängt vom Formulartyp ab:
+
+* **Text anzeigen**: Der Text, der im Buchungsformular angezeigt wird.
+* **Kurztext**, **Url**, **E-Mail**: Optional. Der Wert wird im Feld vorausgefüllt und kann beim Buchen überschrieben werden.
+* **Dropdown-Menü**: Eine Auswahlmöglichkeit pro Zeile, siehe Infobox unter dem Feld.
+* **Mehrere Nutzer:innen einschreiben**: Die voreingestellte Anzahl an Nutzer:innen. Sie kann beim Buchen geändert werden.
+* **Formulartypen von Booking-Erweiterungen**: Siehe Beschreibung der jeweiligen Erweiterung.';
 $string['bocondcustomuserprofilefieldavailable'] = 'Buchen';
 $string['bocondcustomuserprofilefieldconnectsecondfield'] = 'Mit weiterem Profilfeld verbinden';
 $string['bocondcustomuserprofilefieldfield'] = 'Profilfeld';

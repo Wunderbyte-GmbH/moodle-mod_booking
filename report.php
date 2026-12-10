@@ -786,9 +786,8 @@ if (!$tableallbookings->is_downloading()) {
         }
 
         $formfieldid = (int)($customformfield->elementid ?? $counter);
-        $label = !empty($customformfield->label) ? $customformfield->label : 'label_' . $formfieldid;
         $columns[] = 'formfield_' . $formfieldid;
-        $headers[] = format_string($label);
+        $headers[] = format_string(customform::get_element_label($customformfield, $formfieldid));
         $tableallbookings->no_sorting('formfield_' . $formfieldid);
     }
 
@@ -1539,7 +1538,7 @@ if (!$tableallbookings->is_downloading()) {
         }
         $formfieldid = (int)($customformfield->elementid ?? $counter);
         $columns[] = 'formfield_' . $formfieldid;
-        $headers[] = !empty($customformfield->label) ? $customformfield->label : 'label_' . $formfieldid;
+        $headers[] = customform::get_element_label($customformfield, $formfieldid);
     }
 
     if (booking_option::get_value_of_json_by_key($optionid, 'slot_enabled')) {
