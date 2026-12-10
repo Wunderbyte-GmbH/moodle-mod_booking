@@ -62,7 +62,9 @@ class booking_rulesexecutionfailed extends \core\event\base {
      *
      */
     public function get_description() {
-        return "Execution of rule(s) for bookingoption '{$this->objectid}' failed.";
+        $ruleid = (int)($this->other['ruleid'] ?? 0);
+        $error = s($this->other['error'] ?? '');
+        return "Execution of rule '{$ruleid}' for bookingoption '{$this->objectid}' failed: {$error}";
     }
 
     /**

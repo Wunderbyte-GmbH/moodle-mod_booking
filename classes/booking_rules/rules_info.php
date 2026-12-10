@@ -610,7 +610,40 @@ class rules_info {
             // Make sure we don't execute this multiple times.
             unset($rulestoexecute[$key]);
             unset(self::$rulestoexecute[$key]);
-            $rule->execute($rulearray['optionid'], $rulearray['userid'] ?? 0);
+            // A failing rule must neither stop the other rules nor end up in the response of the request (GH-1736).
+            try {
+                $rule->execute($rulearray['optionid'], $rulearray['userid'] ?? 0);
+            } catch (\Throwable $e) {
+                self::log_failed_rule($rule, (int)$rulearray['optionid'], $e);
+            }
+        }
+    }
+
+    /**
+     * Log a rule whose execution failed.
+     *
+     * @param object $rule the rule that failed
+     * @param int $optionid booking option the rule ran for
+     * @param \Throwable $e the error of the rule
+     * @return void
+     */
+    private static function log_failed_rule(object $rule, int $optionid, \Throwable $e): void {
+        try {
+            $ruleobj = json_decode($rule->rulejson ?? '');
+            $contextid = (int)($ruleobj->datafromevent->contextid ?? 0);
+            $context = $contextid ? context::instance_by_id($contextid, IGNORE_MISSING) : false;
+            $event = \mod_booking\event\booking_rulesexecutionfailed::create([
+                'objectid' => $optionid,
+                'context' => $context ?: context_system::instance(),
+                'other' => [
+                    'ruleid' => (int)($rule->ruleid ?? 0),
+                    'error' => $e->getMessage(),
+                ],
+            ]);
+            $event->trigger();
+        } catch (\Throwable $logerror) {
+            // Logging must never break the remaining rules.
+            debugging('Booking rule ' . ($rule->ruleid ?? 0) . ' failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
         }
     }
 
