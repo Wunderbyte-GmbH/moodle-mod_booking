@@ -24,8 +24,6 @@ var path = require('path');
 var webpack = require('webpack');
 const { VueLoaderPlugin } = require('vue-loader');
 
-process.argv.find(v => v.includes('webpack-dev-server'));
-
 module.exports = (env, options) => {
 
     exports = {
@@ -86,18 +84,6 @@ module.exports = (env, options) => {
                 'vue$': 'vue/dist/vue.esm-bundler.js'
             },
             extensions: ['.*', '.js', '.vue', '.json']
-        },
-        devServer: {
-            historyApiFallback: true,
-            noInfo: true,
-            overlay: true,
-            headers: {
-                'Access-Control-Allow-Origin': '*'
-            },
-            disableHostCheck: true,
-            https: true,
-            public: 'https://127.0.0.1:8080',
-            hot: true,
         },
         performance: {
             hints: false
