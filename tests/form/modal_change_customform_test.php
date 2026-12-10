@@ -249,6 +249,33 @@ final class modal_change_customform_test extends booking_advanced_testcase {
     }
 
     /**
+     * The modal shows only the elements that can be changed: the enrolusersaction
+     * element of the option is left out, not listed read-only.
+     *
+     * @covers \mod_booking\form\option\modal_change_customform::definition
+     */
+    public function test_modal_shows_editable_elements_only(): void {
+        $this->setAdminUser();
+        wb_payment::override_pro_version_for_tests(true);
+        [$settings, $answerids] = $this->create_booked_option_with_customform();
+
+        $modal = new modal_change_customform(null, null, 'post', '', [], true, [
+            'cmid' => (int)$settings->cmid,
+            'optionid' => (int)$settings->id,
+            'scope' => 'option',
+            'checkedids' => (string)$answerids[0],
+        ]);
+        $modal->set_data_for_dynamic_submission();
+        $html = $modal->render();
+
+        $this->assertStringContainsString('name="customform_shorttext_1"', $html);
+        $this->assertStringContainsString('name="customform_select_2"', $html);
+        $this->assertStringContainsString('name="customform_mail_3"', $html);
+        $this->assertStringNotContainsString('customform_enrolusersaction_4', $html);
+        $this->assertStringNotContainsString('Number of users', $html);
+    }
+
+    /**
      * Non-editable formtypes are ignored on the server, even if they are part
      * of the submitted payload: the enrolusersaction value (coupled to the
      * booked places) stays untouched in json and places column.

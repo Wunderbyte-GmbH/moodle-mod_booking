@@ -63,7 +63,7 @@ use stdClass;
 class modal_change_customform extends dynamic_form {
     /**
      * Formtypes that can be edited in this modal.
-     * Excluded on purpose (shown read-only): enrolusersaction (coupled to the
+     * Excluded on purpose (and not shown in the modal): enrolusersaction (coupled to the
      * booked places of the answer via update_places_with_customformdata, so
      * editing it could cause overbooking), deleteinfoscheckboxuser (the privacy
      * consent of the user, not to be changed on their behalf) and static
@@ -121,22 +121,13 @@ class modal_change_customform extends dynamic_form {
         }
 
         $settings = singleton_service::get_instance_of_booking_option_settings((int)$optionid);
-        $formelements = (array)customform::return_formelements($settings);
-        $storedvalues = $this->get_stored_customform_values((int)reset($checkedids));
 
-        foreach ($formelements as $counter => $formelement) {
+        // Only the elements that can be changed here are shown. The others (see EDITABLE_FORMTYPES)
+        // are left out: a value nobody can edit only distracts in a form for editing.
+        foreach (self::editable_formelements($settings) as $counter => $formelement) {
             $formtype = $formelement->formtype ?? '';
             $identifier = self::get_element_identifier($formtype, (int)($formelement->elementid ?? $counter));
             $label = format_string($formelement->label ?? '');
-
-            if (!in_array($formtype, self::EDITABLE_FORMTYPES, true)) {
-                // Read-only: show the configured text (static) or the stored value.
-                $value = $formtype === 'static'
-                    ? format_text($formelement->value ?? '')
-                    : s($storedvalues[$identifier] ?? '');
-                $mform->addElement('static', $identifier . '_static', $label, $value);
-                continue;
-            }
 
             switch ($formtype) {
                 case 'advcheckbox':

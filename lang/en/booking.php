@@ -740,6 +740,7 @@ $string['bocondcustomform'] = 'Fill out form';
 $string['bocondcustomformavailable'] = 'Book it';
 $string['bocondcustomformdeleteinfoscheckboxuser'] = 'Checkbox to delete answers';
 $string['bocondcustomformdeleteinfoscheckboxusertext'] = 'Would you like the information provided here to be deleted after the event is over?';
+$string['bocondcustomformdeleteinfoscolumn'] = 'Delete answers';
 $string['bocondcustomformfullavailable'] = 'Booking is possible';
 $string['bocondcustomformfullnotavailable'] = 'Booking is not possible';
 $string['bocondcustomformfullybooked'] = 'The option "{$a}" is already fully booked.';
@@ -754,7 +755,13 @@ $string['bocondcustomformstillavailable'] = "still available";
 $string['bocondcustomformurl'] = "Url";
 $string['bocondcustomformurlerror'] = "The URL is not valid or does not start with http or https.";
 $string['bocondcustomformvalue'] = 'Value';
-$string['bocondcustomformvalue_help'] = 'When a dropdown menu is selected, please enter one value per line. The values and displayed values can be entered separately, for example, "1 => My first value => number_of_availability" etc.';
+$string['bocondcustomformvalue_help'] = 'What to enter here depends on the form type:
+
+* **Display text**: The text that is shown in the booking form.
+* **Shorttext**, **Url**, **E-Mail**: Optional. The value is prefilled in the field and can be overwritten when booking.
+* **Selection**: One option per line, see the info box below the field.
+* **Enrol multiple users**: The default number of users. It can be changed when booking.
+* **Form types of booking extensions**: See the description of the extension.';
 $string['bocondcustomuserprofilefieldavailable'] = 'Book it';
 $string['bocondcustomuserprofilefieldconnectsecondfield'] = 'Connect with other profile field';
 $string['bocondcustomuserprofilefieldfield'] = 'Profile field';
