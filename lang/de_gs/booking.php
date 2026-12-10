@@ -537,6 +537,7 @@ $string['rulesendmailcpf_desc'] = 'Wählen Sie ein Event aus, auf das reagiert w
 (Sie können auch Platzhalter wie {bookingdetails} verwenden) und legen Sie fest, an welche Nutzer/innen die E-Mail versendet werden soll.
 Beispiel: Alle Nutzer/innen, die im benutzerdefinierten Feld "Studienzentrumsleitung" den Wert "SZL Wien" stehen haben.';
 $string['ruletemplateselectusersuseradded'] = 'Template - Benutzer/in zu "Nur bestimmte Benutzer/in(nen) dürfen buchen" hinzugefügt';
+$string['ruletemplateslotmovedteacher'] = 'Template - Slot verschoben - Mail an Trainer/innen';
 $string['ruletemplatetrainerreminderbody'] = 'Ihre Kurs startet in einigen Tagen:<br>{bookingdetails}<br>Sie haben {numberparticipants} gebuchte Teilnehmer/innen und {numberwaitinglist} Personen auf der Warteliste.<br>Um eine Übersicht über alle Buchungen zu erhalten, klicken Sie auf den folgenden Link:<br>{bookinglink}<br>Hier geht\'s zum Kurs: {courselink}';
 $string['ruleuserprofilefieldchanged_help'] = 'Die Regel reagiert, wenn sich dieses benutzerdefinierte Nutzerprofilfeld einer Person auf einen Wert ändert, der dem Operator und dem unten eingegebenen Wert entspricht (z.B. "ist größer als 3": Die Regel reagiert bei einer Änderung von 2 auf 5, aber nicht von 4 auf 5). Zahlen werden als Zahlen verglichen, alles andere als Text. Sie wird einmal für jede Buchungsoption ausgeführt, in der diese Person bereits gebucht oder auf der Warteliste ist. Änderungen anderer Felder oder auf andere Werte werden ignoriert. Es werden nur Änderungen erkannt, die nach dem Speichern dieser Regel erfolgen: Beim Speichern der Regel wird der aktuelle Wert des Felds für alle Nutzer/innen gemerkt.';
 $string['screstoreitemfromreserved_desc'] = 'Dadurch werden Artikel nach dem Löschen des Caches wieder automatisch in den Warenkorb der Nutzer/innen gelegt';
@@ -594,14 +595,6 @@ $string['slot_move_event_description_multi'] = 'Benutzer/in mit ID {$a->adminid}
 $string['slot_move_event_description_single'] = 'Benutzer/in mit ID {$a->adminid} hat die Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} verschoben. Verschobener Slot von {$a->oldslots} auf {$a->newslots}. Grund: {$a->reason}';
 $string['slot_nosubscribe'] = 'Da für diese Option die Slot-Buchung aktiviert ist, können hier keine Nutzer/innen gebucht werden.';
 $string['slot_nosubscribe_unenrol'] = 'Nutzer/innen können in der Liste auf der Buchungen-Seite von dieser Option abgemeldet werden.';
-$string['slot_rebook_notification_teacher_body'] = 'Teilnehmer/in {$a->participant} hat einen Termin in "{$a->option}" verschoben.
-
-Bisherige Zeit:
-{$a->oldtime}
-
-Neue Zeit:
-{$a->newtime}';
-$string['slot_rebook_notification_teacher_subject'] = 'Eine/r Teilnehmer/in hat einen Termin umgebucht';
 $string['slot_report_teachers'] = 'Zugewiesene Pruefer/innen';
 $string['slot_student_teacher_assignments'] = 'Pruefer/innen-Zuweisung pro Teilnehmer/in';
 $string['slot_student_teacher_assignments_desc'] = 'Weisen Sie jeder eingeschriebenen Person eine oder mehrere Pruefer/innen aus dem Pruefer/innen-Pool dieser Option zu.';
@@ -612,7 +605,6 @@ $string['slot_teacher_pool'] = 'Pruefer/innen-Pool';
 $string['slot_teacher_unavailability'] = 'Pruefer/innen-Abwesenheit';
 $string['slot_teachers_required'] = 'Benoetigte Pruefer/innen pro Slot';
 $string['slot_unavailability_scope_system'] = 'System (alle Buchungen mit dieser/diesem Prüfer/in)';
-$string['slotmovenotification_desc'] = 'Wenn ein Slot verschoben wird, bekommt die teilnehmende Person eine Mail von der Buchungsverwalter/in, ebenso die Trainer/innen der Buchungsoption und die Prüfer/innen des Slots. Schalten Sie das aus, wenn eine Buchungsregel auf das Ereignis "Buchungsslot verschoben" diese Mail stattdessen sendet.';
 $string['studentbooked'] = 'Nutzer/innen, die gebucht haben';
 $string['studentbookedandwaitinglist'] = 'Nutzer/innen, die gebucht haben oder auf der Warteliste sind';
 $string['studentdeleted'] = 'Nutzer/innen, die bereits entfernt wurden';

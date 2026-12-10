@@ -3920,6 +3920,12 @@ $string['ruletemplateselectusersuseraddedsubject'] = 'Sie können "{title}" jetz
 $string['ruletemplatesessionreminders'] = 'Template - E-Mail vor jedem Termin';
 $string['ruletemplatesessionremindersbody'] = 'Guten Tag {firstname} {lastname},<br>der nächste Termin von "{title}" startet bald:<br><br>{bookingdetails}';
 $string['ruletemplatesessionreminderssubject'] = 'Ein neuer Termin von "{Title}" startet bald';
+$string['ruletemplateslotmovedparticipant'] = "Template - Slot verschoben - Mail an die teilnehmende Person";
+$string['ruletemplateslotmovedparticipantbody'] = "<p>Hallo {firstname},</p><p>Ihr Termin in {title} wurde verschoben.</p><p>Bisher: {slotsmovedfrom}<br>Neu: {slotsmovedto}</p><p>{slotmovereason}</p>";
+$string['ruletemplateslotmovedparticipantsubject'] = "Ihr Termin wurde verschoben";
+$string['ruletemplateslotmovedteacher'] = "Template - Slot verschoben - Mail an Trainer:innen";
+$string['ruletemplateslotmovedteacherbody'] = "<p>Hallo {firstname},</p><p>der Termin von {firstnamerelated} {lastnamerelated} in {title} wurde verschoben.</p><p>Bisher: {slotsmovedfrom}<br>Neu: {slotsmovedto}</p><p>{slotmovereason}</p>";
+$string['ruletemplateslotmovedteachersubject'] = "Ein Termin wurde verschoben: {firstnamerelated} {lastnamerelated}";
 $string['ruletemplatetrainercancellation'] = "Template - Absage Buchungsoption - Mail an Trainer/innen";
 $string['ruletemplatetrainercancellationbody'] = "Guten Tag {firstname} {lastname},<br>leider musste folgende Veranstaltung abgesagt werden:<br>Veranstaltung: {Title}<br>Mit freundlichen Grüßen";
 $string['ruletemplatetrainercancellationsubject'] = "Absage von {Title}";
@@ -4363,25 +4369,6 @@ $string['slot_move_event_description_multi'] = 'Benutzer:in mit ID {$a->adminid}
 $string['slot_move_event_description_single'] = 'Benutzer:in mit ID {$a->adminid} hat die Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer:in {$a->userid} verschoben. Verschobener Slot von {$a->oldslots} auf {$a->newslots}. Grund: {$a->reason}';
 $string['slot_move_event_name'] = 'Buchungsslot verschoben';
 $string['slot_move_locked_label'] = 'Gesperrt (Frist abgelaufen)';
-$string['slot_move_notification_body'] = 'Hallo {$a->participant},
-
-Ihr Termin in "{$a->option}" wurde verschoben.
-
-Bisherige Zeit:
-{$a->oldtime}
-
-Neue Zeit:
-{$a->newtime}';
-$string['slot_move_notification_reason'] = 'Grund: {$a}';
-$string['slot_move_notification_subject'] = 'Ihr Buchungsslot wurde verschoben';
-$string['slot_move_notification_teacher_body'] = 'Der Termin von {$a->participant} in "{$a->option}" wurde verschoben.
-
-Bisherige Zeit:
-{$a->oldtime}
-
-Neue Zeit:
-{$a->newtime}';
-$string['slot_move_notification_teacher_subject'] = 'Ein Termin wurde verschoben';
 $string['slot_move_notpending'] = 'Diese Umbuchung ist nicht mehr offen und kann nicht abgeschlossen werden.';
 $string['slot_move_or_cancel_action'] = 'Slot verschieben oder stornieren';
 $string['slot_move_reason'] = 'Grund der Verschiebung';
@@ -4412,24 +4399,6 @@ $string['slot_rebook'] = 'Umbuchen';
 $string['slot_rebook_action'] = 'Slot umbuchen';
 $string['slot_rebook_deadline_passed'] = 'Die Frist zum Umbuchen ist abgelaufen.';
 $string['slot_rebook_not_allowed'] = 'Sie dürfen diesen Slot nicht umbuchen.';
-$string['slot_rebook_notification_teacher_body'] = 'Teilnehmer:in {$a->participant} hat einen Termin in "{$a->option}" verschoben.
-
-Bisherige Zeit:
-{$a->oldtime}
-
-Neue Zeit:
-{$a->newtime}';
-$string['slot_rebook_notification_teacher_subject'] = 'Eine:r Teilnehmer:in hat einen Termin umgebucht';
-$string['slot_rebook_notification_user_body'] = 'Hallo {$a->participant},
-
-Sie haben Ihren Termin in "{$a->option}" verschoben.
-
-Bisherige Zeit:
-{$a->oldtime}
-
-Neue Zeit:
-{$a->newtime}';
-$string['slot_rebook_notification_user_subject'] = 'Ihr Termin wurde verschoben';
 $string['slot_rebook_reason'] = 'Grund (optional)';
 $string['slot_rebook_slot_started'] = 'Ein bereits begonnener Slot kann nicht abgegeben werden.';
 $string['slot_rebook_success'] = 'Slot wurde erfolgreich umgebucht.';
@@ -4561,8 +4530,7 @@ $string['slotbookingdateswarning'] = 'Für diesen Slot-Typ werden keine Termine 
 $string['slotmove_cartitem_description'] = 'Slot-Wechsel von {$a->old} auf {$a->new}';
 $string['slotmove_cartitem_title'] = 'Umbuchung: {$a}';
 $string['slotmove_refunded'] = 'Ihnen wurden {$a} als Guthaben gutgeschrieben.';
-$string['slotmovenotification'] = 'Mail senden, wenn ein Slot verschoben wird';
-$string['slotmovenotification_desc'] = 'Wenn ein Slot verschoben wird, bekommt die teilnehmende Person eine Mail von der Buchungsverwalter:in, ebenso die Trainer:innen der Buchungsoption und die Prüfer:innen des Slots. Schalten Sie das aus, wenn eine Buchungsregel auf das Ereignis "Buchungsslot verschoben" diese Mail stattdessen sendet.';
+$string['slotmovereason'] = 'Grund einer Verschiebung in einem Slot-verschoben-Ereignis. Leer, wenn kein Grund angegeben wurde.';
 $string['slotsbooked'] = 'Gebuchte Slots aus einem Slot-gebucht-Ereignis, sonst die gebuchten Slots der Buchung (z. B. in der Buchungsbestätigung).';
 $string['slotscancelled'] = 'Stornierte Slots aus einem Slot-storniert-Ereignis.';
 $string['slotsmovedfrom'] = 'Aufgegebene Slots eines Slot-verschoben-Ereignisses (verschoben von). Nur die geänderten Slots.';
