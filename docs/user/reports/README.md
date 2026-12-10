@@ -138,6 +138,10 @@ When such a restriction applies to the current user, it is enforced consistently
 
 Unrestricted users (e.g. admins, regular managers) see all bookings as usual.
 
+## Sent messages and booking history
+
+The sections "Sent messages" and "Booking history" of the Bookings tracker have capabilities of their own: `mod/booking:viewsentmessages` and `mod/booking:viewbookinghistory`. A user who may open the tracker sees a section only with its capability, in the context of the view (site, course or booking instance). Teachers of a booking option see both sections of their own option without the capabilities. See [Capabilities](../capabilities/README.md).
+
 ---
 
 ## See also

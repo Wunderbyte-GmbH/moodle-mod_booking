@@ -215,6 +215,30 @@ Put one class per type into the namespace `bookingextension_<name>\local\customf
 
 The submitted value is stored in the booking answer like every other form value. If the extension is disabled or uninstalled, the booking form skips its elements and does not validate them; the elements stay on the option and work again once the extension is back.
 
+A list value (e.g. of a multiple select) is stored comma separated.
+
+### Elements that define the number of places
+
+A type can stand for several places of one booking, like the built-in element "Enrol multiple users". Implement `mod_booking\local\interfaces\bookingextension\customformelement_places_interface` (it extends `customformelement_interface`):
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `get_places($value, $formelement)` | `int` | Static. The number of places the submitted value stands for, 0 when it stands for none. `$formelement` is empty when only the stored answer is known. |
+
+The booking answer holds these places, the price is multiplied by them, they are checked against the free places of the option and of the selected slots, and an enrol link bundle with these places is created. Only one element of a booking form should define places; the first one found counts. The number follows the value and cannot be changed in the cart.
+
+### Elements that name the users of the booking
+
+If the submitted value names the users the places are for (e.g. the children of a parent), implement `mod_booking\local\interfaces\bookingextension\customformelement_users_interface` (it extends `customformelement_places_interface`):
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `get_users($value, $formelement)` | `int[]` | Static. The ids of the users the submitted value names. The buyer may be one of them. |
+
+Right after the booking of the buyer, each of these users gets a booking of their own (on a slot booking option with the slots and teachers of the buyer) and is enrolled in the course, without an enrol link to pass on. All of them are booked or none; if one booking fails, the places stay with the buyer and the enrol link is offered as usual. The buyer takes a place only as one of the users. `validate()` of the element has to make sure that the buyer may book for these users.
+
+On a slot booking option, such a bundle is managed by its buyer: cancelling, releasing a slot and moving the slots apply to all users of the bundle (all or none, a move that costs more is refused), and the users themselves can neither cancel nor change their slots.
+
 ---
 
 ## See also
