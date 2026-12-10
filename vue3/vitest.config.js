@@ -14,15 +14,20 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Jest configuration for the Vue 3 components of mod_booking.
+ * Vitest configuration for the unit tests of the Vue 3 components of mod_booking.
  *
- * @copyright  2024 Wunderbyte GmbH <info@wunderbyte.at>
+ * @copyright  2026 Wunderbyte GmbH <info@wunderbyte.at>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-module.exports = {
-  coverageReporters: [
-    "lcov", "text"
-  ],
-  preset: '@vue/cli-plugin-unit-jest/presets/no-babel'
-}
+import { defineConfig } from 'vitest/config';
+import vue from '@vitejs/plugin-vue';
+
+export default defineConfig({
+    plugins: [vue()],
+    test: {
+        environment: 'jsdom',
+        globals: true,
+        include: ['tests/unit/**/*.spec.js'],
+    },
+});

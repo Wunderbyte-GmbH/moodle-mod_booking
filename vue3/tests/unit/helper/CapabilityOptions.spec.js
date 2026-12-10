@@ -26,7 +26,7 @@ import { render, screen, fireEvent } from '@testing-library/vue';
 import CapabilityOptions from '../../../components/helper/CapabilityOptions.vue';
 import '@testing-library/jest-dom';
 
-describe('CapabilityButtons', () => {
+describe('CapabilityOptions', () => {
   const selectedCapability = {
     id: 1,
     capability: 'YourCapability',
@@ -44,7 +44,7 @@ describe('CapabilityButtons', () => {
     },
   });
 
-  it('renders the capability list when showButtons is true', async () => {
+  it('renders the configuration options of the selected capability', async () => {
     await render(CapabilityOptions, {
       props: {
         selectedcapability: selectedCapability,
@@ -54,8 +54,8 @@ describe('CapabilityButtons', () => {
       },
     });
 
-    // Check if the capability list is rendered when showButtons is true
-    expect(screen.getByText('Capability Configuration:')).toBeInTheDocument();
+    // One list item is rendered for each configuration option.
+    expect(screen.getAllByRole('listitem').length).toBe(3);
     expect(screen.getByText('Option 1')).toBeInTheDocument();
     expect(screen.getByText('Option 2')).toBeInTheDocument();
   });
@@ -84,7 +84,7 @@ describe('CapabilityButtons', () => {
     expect(checkbox2).not.toBeDisabled();
   });
 
-  it('handles checkbox change correctly', async () => {
+  it('reorders the options with drag and drop', async () => {
     await render(CapabilityOptions, {
       props: {
         selectedcapability: selectedCapability,
@@ -103,11 +103,10 @@ describe('CapabilityButtons', () => {
     });
 
     dragStartEvent.dataTransfer = {
-      setData: jest.fn(),
+      setData: vi.fn(),
       effectAllowed: 'move',
     };
   
-    console.log('List before drop:', screen.getAllByRole('listitem').map(item => item.textContent));
     // Trigger the dragstart event on the draggable element
     fireEvent(option1, dragStartEvent);
     fireEvent.dragOver(option2);
@@ -118,7 +117,7 @@ describe('CapabilityButtons', () => {
     });
     // Attach necessary properties to the dataTransfer object
     dropEvent.dataTransfer = {
-      getData: jest.fn().mockReturnValue('0'), // Assuming the index of the dragged item is '0'
+      getData: vi.fn().mockReturnValue('0'), // Assuming the index of the dragged item is '0'
     };
 
     await fireEvent(option2, dropEvent);
