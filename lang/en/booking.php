@@ -98,6 +98,7 @@ $string['addtogroupsofconnectedcourse_help'] = 'Choose the group(s) of the conne
 $string['addtogroupsofconnectedcourseinfo'] = 'The group in the connected course is created automatically for this booking option, because "Automatically enrol users in group of connected course" is active in the settings of the booking instance. Therefore, groups cannot be selected manually here.';
 $string['addtogroupsofconnectedcoursenotfound'] = 'The following group(s) do not exist in the connected course: {$a}. Please remove them from the selection.';
 $string['addusertogroup'] = 'Add user to group: ';
+$string['adminpagename'] = 'Booking: {$a}';
 $string['adminparameter_desc'] = "Use parameter that are set in the admin settings.";
 $string['adminparametervalue'] = "Admin parameter";
 $string['advancedoptions'] = 'Advanced options';

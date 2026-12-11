@@ -204,6 +204,8 @@ public function load_settings(\part_of_admin_tree $adminroot, $parentnodename, $
 }
 ```
 
+**Naming of the pages.** Every page an extension adds to the administration tree starts with "Booking extension: " (German "Booking-Erweiterung: "), every page of mod_booking itself with "Booking: ". The names are listed on the overview of all plugin settings (*Site administration → Plugins*, `admin/search.php`) among the pages of all other plugins, where a name without the prefix cannot be told to belong to Booking. For the settings page the `pluginname` string of the extension already carries the prefix ("Booking extension: My plugin"). An additional page gets a string of its own with the prefix, while the heading on the page keeps its short title. The unit test `mod_booking\settings_loading_test` fails for a visible page without the prefix; hidden pages are not listed and are not checked.
+
 ---
 
 ## 8. Restricting visible booking answers (`answersrestriction`)

@@ -98,6 +98,7 @@ $string['addtogroupsofconnectedcourse_help'] = 'Wählen Sie die Gruppe(n) des ve
 $string['addtogroupsofconnectedcourseinfo'] = 'Die Gruppe im verknüpften Kurs wird für diese Buchungsoption automatisch erstellt, weil "Nutzer:innen automatisch in Gruppe des verknüpften Kurses einschreiben" in den Einstellungen der Buchungsinstanz aktiv ist. Gruppen können daher hier nicht manuell ausgewählt werden.';
 $string['addtogroupsofconnectedcoursenotfound'] = 'Folgende Gruppe(n) existieren im verknüpften Kurs nicht: {$a}. Bitte entfernen Sie sie aus der Auswahl.';
 $string['addusertogroup'] = 'Benutzer:in zu Gruppe hinzufügen: ';
+$string['adminpagename'] = 'Booking: {$a}';
 $string['adminparameter_desc'] = "Benutze die Parameter aus den Admin Einstellungen.";
 $string['adminparametervalue'] = "Admin Parameter";
 $string['advancedoptions'] = 'Erweiterte Einstellungen';
