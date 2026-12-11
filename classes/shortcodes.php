@@ -2892,6 +2892,18 @@ class shortcodes {
         } else {
             $customfields = [];
         }
+        // Booking options can be excluded by the value of a customfield, via shortname-not=value.
+        $customfieldexclude = [];
+        foreach ($args as $key => $value) {
+            if (!is_string($key) || !str_ends_with($key, '-not')) {
+                continue;
+            }
+            $shortname = substr($key, 0, -4);
+            if ($shortname === '' || empty(booking_handler::get_customfields([$shortname]))) {
+                continue;
+            }
+            $customfieldexclude[$shortname] = trim(strip_tags((string)$value));
+        }
         $perpage = self::get_perpage_from_args($args);
         $data = new booked_users(
             $scope,
@@ -2910,7 +2922,8 @@ class shortcodes {
             false, // Sent messages.
             $perpage,
             true, // Lazy load the tables so the page can be sent before the queries run.
-            !empty($args['futureonly']) // Only booking options which have not ended yet.
+            !empty($args['futureonly']), // Only booking options which have not ended yet.
+            $customfieldexclude // Booking options with these customfield values are not shown.
         );
 
         /** @var renderer $renderer */

@@ -17,6 +17,7 @@
 namespace mod_booking\booking_answers\scopes;
 
 use Exception;
+use mod_booking\customfield\booking_handler;
 use mod_booking\table\manageusers_table;
 use local_wunderbyte_table\wunderbyte_table;
 
@@ -41,6 +42,13 @@ class supervisorteam extends optionstoconfirm {
      * @var bool
      */
     public $futureonly = false;
+
+    /**
+     * Hide answers of booking options having one of these customfield values (shortname => value).
+     * Booking options without a value for the customfield are still shown.
+     * @var array
+     */
+    public $customfieldexclude = [];
 
     /**
      * Render users table based on status param
@@ -69,7 +77,7 @@ class supervisorteam extends optionstoconfirm {
     ) {
         [$fields, $from, $where, $params] = $this->return_sql_for_booked_users($scope, $scopeid, $statusparam, $customfields);
 
-        $tablename = "{$tablenameprefix}_{$scope}_{$scopeid}" . ($this->futureonly ? '_future' : '');
+        $tablename = "{$tablenameprefix}_{$scope}_{$scopeid}" . $this->get_tablename_suffix();
         $table = new manageusers_table($tablename);
 
         $table->define_cache('mod_booking', "bookedusertable");
@@ -105,6 +113,19 @@ class supervisorteam extends optionstoconfirm {
     }
 
     /**
+     * Returns the suffix of the table name, so differently filtered tables don't share their cache.
+     *
+     * @return string
+     */
+    protected function get_tablename_suffix(): string {
+        $suffix = $this->futureonly ? '_future' : '';
+        if (!empty($this->customfieldexclude)) {
+            $suffix .= '_cfx' . substr(md5(json_encode($this->customfieldexclude)), 0, 8);
+        }
+        return $suffix;
+    }
+
+    /**
      * Returns the sql to fetch booked users, optionally restricted to booking options which have not ended yet.
      *
      * @param string $scope
@@ -123,6 +144,25 @@ class supervisorteam extends optionstoconfirm {
             // We use the start of the current minute, so the cache of the table is not bypassed on every request.
             $now = time();
             $params['futureonlynow'] = $now - ($now % MINSECS);
+        }
+
+        if (!empty($this->customfieldexclude)) {
+            global $DB;
+            $counter = 0;
+            foreach (booking_handler::get_customfields(array_keys($this->customfieldexclude)) as $customfield) {
+                // A subquery instead of a join, so booking options without a value for the customfield are kept.
+                $comparevalue = $DB->sql_compare_text('cfx.value');
+                $where = " NOT EXISTS (
+                        SELECT 1
+                          FROM {customfield_data} cfx
+                         WHERE cfx.instanceid = s1.optionid
+                           AND cfx.fieldid = :cfxfield$counter
+                           AND $comparevalue = :cfxvalue$counter
+                    ) AND " . $where;
+                $params["cfxfield$counter"] = $customfield->id;
+                $params["cfxvalue$counter"] = $this->customfieldexclude[$customfield->shortname];
+                $counter++;
+            }
         }
 
         return [$fields, $from, $where, $params];
