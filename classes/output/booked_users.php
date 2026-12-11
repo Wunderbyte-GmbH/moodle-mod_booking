@@ -103,6 +103,9 @@ class booked_users implements renderable, templatable {
     /** @var bool $futureonly Only show answers of booking options which have not ended yet (if the scope supports it) */
     private $futureonly;
 
+    /** @var array $customfieldexclude Hide answers of booking options with these customfield values (shortname => value) */
+    private $customfieldexclude;
+
     /**
      * Constructor
      *
@@ -123,6 +126,8 @@ class booked_users implements renderable, templatable {
      * @param int $perpage number of rows per page for the users tables
      * @param bool $lazyload render the users tables lazily via AJAX instead of inline
      * @param bool $futureonly only show answers of booking options which have not ended yet (supervisorteam scopes)
+     * @param array $customfieldexclude hide answers of booking options having these customfield values, as
+     *     shortname => value (supervisorteam scopes)
      */
     public function __construct(
         string $scope = 'system',
@@ -141,11 +146,13 @@ class booked_users implements renderable, templatable {
         bool $showsentmessages = false,
         int $perpage = 100,
         bool $lazyload = false,
-        bool $futureonly = false
+        bool $futureonly = false,
+        array $customfieldexclude = []
     ) {
         $this->perpage = $perpage > 0 ? $perpage : 100;
         $this->lazyload = $lazyload;
         $this->futureonly = $futureonly;
+        $this->customfieldexclude = $customfieldexclude;
 
         $ba = new booking_answers();
         /** @var scope_base $class */
@@ -329,6 +336,9 @@ class booked_users implements renderable, templatable {
         if ($this->futureonly && property_exists($class, 'futureonly')) {
             $class->futureonly = true;
         }
+        if (!empty($this->customfieldexclude) && property_exists($class, 'customfieldexclude')) {
+            $class->customfieldexclude = $this->customfieldexclude;
+        }
         $table = $class->return_users_table(
             $scope,
             $scopeid,
@@ -397,6 +407,9 @@ class booked_users implements renderable, templatable {
         $class = $ba->return_class_for_scope($scope);
         if ($this->futureonly && property_exists($class, 'futureonly')) {
             $class->futureonly = true;
+        }
+        if (!empty($this->customfieldexclude) && property_exists($class, 'customfieldexclude')) {
+            $class->customfieldexclude = $this->customfieldexclude;
         }
         $columns = $class->return_cols_for_tables($statusparam, $scopeid);
         $table = $class->return_users_table(
