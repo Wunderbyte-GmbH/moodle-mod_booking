@@ -135,20 +135,36 @@ class modal_send_custom_message extends dynamic_form {
         $mform->setType('checkedids', PARAM_TEXT);
 
         $possiblerecipients = $this->get_possible_recipients_for_custom_message((int)($submitdata['optionid'] ?? 0));
-        $autocompleteoptions = [
-            'multiple' => true,
-            'tags' => false,
-        ];
-        $mform->addElement(
-            'autocomplete',
-            'selecteduserids',
-            get_string('custommessagerecipients', 'mod_booking'),
-            $possiblerecipients,
-            $autocompleteoptions
-        );
-        $mform->setType('selecteduserids', PARAM_INT);
-        $mform->addRule('selecteduserids', null, 'required', null, 'client');
-        $mform->addHelpButton('selecteduserids', 'custommessagerecipients', 'mod_booking');
+        if ($this->recipients_are_fixed()) {
+            // The message goes to the whole recipient pool: show who that is, but
+            // offer nothing to select. process_dynamic_submission() ignores any
+            // submitted selection, see there.
+            $names = implode(', ', array_map('s', $possiblerecipients));
+            $mform->addElement(
+                'static',
+                'custommessagerecipientsall',
+                get_string('custommessagerecipients', 'mod_booking'),
+                get_string('custommessagerecipientsall', 'mod_booking', count($possiblerecipients)) .
+                    '<details class="small text-muted"><summary>' .
+                    get_string('custommessagerecipientsshow', 'mod_booking') .
+                    '</summary>' . $names . '</details>'
+            );
+        } else {
+            $autocompleteoptions = [
+                'multiple' => true,
+                'tags' => false,
+            ];
+            $mform->addElement(
+                'autocomplete',
+                'selecteduserids',
+                get_string('custommessagerecipients', 'mod_booking'),
+                $possiblerecipients,
+                $autocompleteoptions
+            );
+            $mform->setType('selecteduserids', PARAM_INT);
+            $mform->addRule('selecteduserids', null, 'required', null, 'client');
+            $mform->addHelpButton('selecteduserids', 'custommessagerecipients', 'mod_booking');
+        }
 
         // Show the sender of the message (not editable, resolved from the global setting).
         $sender = $this->get_message_sender((int)($submitdata['cmid'] ?? 0));
@@ -195,7 +211,11 @@ class modal_send_custom_message extends dynamic_form {
     public function validation($data, $files) {
         $errors = [];
 
-        if (empty($data['selecteduserids']) || !is_array($data['selecteduserids'])) {
+        // With fixed recipients there is no selection that could be missing.
+        if (
+            !$this->recipients_are_fixed()
+            && (empty($data['selecteduserids']) || !is_array($data['selecteduserids']))
+        ) {
             $errors['selecteduserids'] = get_string('required');
         }
 
@@ -216,20 +236,52 @@ class modal_send_custom_message extends dynamic_form {
      */
     public function set_data_for_dynamic_submission(): void {
         $data = (object) $this->_ajaxformdata;
-        if (empty($data->selecteduserids) || !is_array($data->selecteduserids)) {
-            $rawids = array_filter(array_map('intval', explode(',', $data->checkedids ?? '')));
-            $data->selecteduserids = [];
-
-            if (!empty($rawids)) {
-                global $DB;
-                [$insql, $inparams] = $DB->get_in_or_equal($rawids, SQL_PARAMS_NAMED);
-                $selected = $DB->get_fieldset_select('booking_answers', 'userid', "id $insql", $inparams);
-                $data->selecteduserids = array_values(array_unique(array_map('intval', $selected)));
-            }
+        if (
+            !$this->recipients_are_fixed()
+            && (empty($data->selecteduserids) || !is_array($data->selecteduserids))
+        ) {
+            $data->selecteduserids = $this->get_preselected_userids($data);
         }
         // Initialise the filepicker with a fresh draft item so the upload widget renders correctly.
         $data->attachment = file_get_unused_draft_itemid();
         $this->set_data($data);
+    }
+
+    /**
+     * User IDs that are preselected as recipients when the form opens.
+     *
+     * Here: the users of the rows checked in the table (checkedids are IDs of
+     * booking answers). Without checked rows nobody is preselected. Child classes
+     * opened by a button outside of the table preselect their whole recipient
+     * pool instead, see get_all_possible_recipient_ids().
+     *
+     * @param stdClass $data The ajax form data (optionid, checkedids, ...).
+     * @return int[]
+     */
+    protected function get_preselected_userids(stdClass $data): array {
+        global $DB;
+
+        $rawids = array_filter(array_map('intval', explode(',', $data->checkedids ?? '')));
+        if (empty($rawids)) {
+            return [];
+        }
+
+        [$insql, $inparams] = $DB->get_in_or_equal($rawids, SQL_PARAMS_NAMED);
+        $selected = $DB->get_fieldset_select('booking_answers', 'userid', "id $insql", $inparams);
+        return array_values(array_unique(array_map('intval', $selected)));
+    }
+
+    /**
+     * User IDs of the whole recipient pool of the booking option. Helper for child
+     * classes that preselect everybody in get_preselected_userids().
+     *
+     * @param stdClass $data The ajax form data (optionid, checkedids, ...).
+     * @return int[]
+     */
+    protected function get_all_possible_recipient_ids(stdClass $data): array {
+        return array_keys(
+            $this->get_possible_recipients_for_custom_message((int)($data->optionid ?? 0))
+        );
     }
 
     /**
@@ -248,8 +300,15 @@ class modal_send_custom_message extends dynamic_form {
 
         $alloweduserids = array_keys($this->get_possible_recipients_for_custom_message($optionid));
 
+        // With fixed recipients the selection stays empty, so the whole pool is
+        // addressed below - whatever a manipulated request may have submitted. The
+        // pool is read now, so users booked since the form was opened are included.
         $selecteduserids = [];
-        if (!empty($data->selecteduserids) && is_array($data->selecteduserids)) {
+        if (
+            !$this->recipients_are_fixed()
+            && !empty($data->selecteduserids)
+            && is_array($data->selecteduserids)
+        ) {
             $selecteduserids = array_values(array_filter(array_map('intval', $data->selecteduserids)));
         }
 
@@ -362,6 +421,18 @@ class modal_send_custom_message extends dynamic_form {
         $data->success = 1;
 
         return $data;
+    }
+
+    /**
+     * Whether the message always goes to the whole recipient pool. The form then
+     * lists the recipients instead of offering a selection, and a submitted
+     * selection is ignored. Child classes that promise a message to "all" turn
+     * this on (see modal_send_message_to_bookedusers).
+     *
+     * @return bool
+     */
+    protected function recipients_are_fixed(): bool {
+        return false;
     }
 
     /**

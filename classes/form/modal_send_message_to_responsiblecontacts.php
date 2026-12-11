@@ -25,6 +25,7 @@
 namespace mod_booking\form;
 
 use mod_booking\singleton_service;
+use stdClass;
 
 /**
  * Modal dynamic form to send a custom message to the responsible contacts of a booking option in report2.php.
@@ -62,21 +63,14 @@ class modal_send_message_to_responsiblecontacts extends modal_send_custom_messag
     }
 
     /**
-     * Set data for dynamic submission: preselect all responsible contacts of the
-     * booking option (instead of the checked users of the table).
+     * Preselect all responsible contacts of the booking option (instead of the checked
+     * users of the table).
      *
-     * @return void
+     * @param stdClass $data The ajax form data (optionid, checkedids, ...).
+     * @return int[]
      */
-    public function set_data_for_dynamic_submission(): void {
-        $data = (object) $this->_ajaxformdata;
-        if (empty($data->selecteduserids) || !is_array($data->selecteduserids)) {
-            $data->selecteduserids = array_keys(
-                $this->get_possible_recipients_for_custom_message((int)($data->optionid ?? 0))
-            );
-        }
-        // Initialise the filepicker with a fresh draft item so the upload widget renders correctly.
-        $data->attachment = file_get_unused_draft_itemid();
-        $this->set_data($data);
+    protected function get_preselected_userids(stdClass $data): array {
+        return $this->get_all_possible_recipient_ids($data);
     }
 
     /**

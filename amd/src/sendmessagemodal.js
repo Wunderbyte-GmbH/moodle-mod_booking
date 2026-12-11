@@ -14,9 +14,14 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Modal form to send a message to the teachers of a booking option (used on report2.php).
+ * Modal form to send a message from the header of a booking option on report2.php.
  *
- * @module     mod_booking/sendmessagetoteachersmodal
+ * One module for all "send message" buttons there (booked users, teachers,
+ * responsible contacts). The button says which dynamic form to open:
+ * data-formclass (PHP class of the form), data-title (title of the modal),
+ * data-cmid and data-optionid.
+ *
+ * @module     mod_booking/sendmessagemodal
  * @copyright  2026 Wunderbyte GmbH <info@wunderbyte.at>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -26,7 +31,7 @@ import Notification from 'core/notification';
 import {get_string as getString} from 'core/str';
 
 const SELECTORS = {
-    TRIGGERMODALBUTTON: '[data-action="booking-report2-sendmessagetoteachers-modal"]'
+    TRIGGERMODALBUTTON: '[data-action="booking-report2-sendmessage-modal"]'
 };
 
 export const init = () => {
@@ -37,8 +42,8 @@ export const init = () => {
     }
 
     // Add one event listener only once.
-    if (!container.dataset.sendmessagetoteachersButtonDelegated) {
-        container.dataset.sendmessagetoteachersButtonDelegated = 'true';
+    if (!container.dataset.sendmessageButtonDelegated) {
+        container.dataset.sendmessageButtonDelegated = 'true';
 
         container.addEventListener('click', (e) => {
             const button = e.target.closest(
@@ -47,29 +52,29 @@ export const init = () => {
             if (!button) {
                 return;
             }
-            sendMessageToTeachersModal(button);
+            sendMessageModal(button);
         });
     }
 };
 
 /**
- * Show modal to send a message to the teachers of a booking option.
+ * Show the modal with the dynamic form named by the button.
  * @param {HTMLElement} button
  */
-export function sendMessageToTeachersModal(button) {
+export function sendMessageModal(button) {
 
     const modalForm = new ModalForm({
-        // The same dynamic form as the "Send message to teacher(s)" action button
-        // of the booked users table: teacher autocomplete (preselected, users can
-        // be removed and re-added), subject, message and attachment.
-        formClass: "mod_booking\\form\\modal_send_message_to_teachers",
+        // All forms extend mod_booking\form\modal_send_custom_message: recipient
+        // autocomplete (preselected, users can be removed and re-added), subject,
+        // message and attachment. Each form checks the access itself.
+        formClass: button.dataset.formclass,
         // Add as many arguments as you need, they will be passed to the form:
         args: {
             cmid: button.dataset.cmid,
             optionid: button.dataset.optionid,
         },
         // Pass any configuration settings to the modal dialogue, for example, the title:
-        modalConfig: {title: getString('sendmessagetoteachers', 'mod_booking')},
+        modalConfig: {title: button.dataset.title},
         saveButtonText: getString('sendmessage', 'mod_booking'),
         returnFocus: button
     });

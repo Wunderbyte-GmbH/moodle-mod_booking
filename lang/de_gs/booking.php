@@ -314,6 +314,8 @@ $string['customformselectoptions'] = '<div class="alert alert-info" role="alert"
     doubleroom => Doppelzimmer => 5 => student:100,expert:200,default:150 => 1,2,3,4,5
     </span>
     </div>';
+$string['custommessagerecipientsall'] = 'Alle gebuchten Nutzer/innen dieser Buchungsoption ({$a})';
+$string['custommessagerecipientsshow'] = 'Empfänger/innen anzeigen';
 $string['customuserprofilefield_help'] = 'Wenn Sie ein Benutzerdefiniertes User Profilfeld auswählen, ist der Preis-Teil der Kampagne nur für Nutzer/innen wirksam, die auch einen bestimmten Wert in einem bestimmten Profilfeld haben.';
 $string['daystonotifyteachers'] = 'Wie viele Tage vor Kursbeginn soll an die Trainer/innen eine Benachrichtigung gesendet werden?';
 $string['deductionnotpossible'] = 'Da alle Trainer/innen bei diesem Termin anwesend waren kann kein Abzug eingetragen werden.';

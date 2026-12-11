@@ -28,6 +28,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
 
 use core\output\notification;
 use mod_booking\booking;
+use mod_booking\form\modal_send_message_to_bookedusers;
+use mod_booking\form\modal_send_message_to_responsiblecontacts;
+use mod_booking\form\modal_send_message_to_teachers;
 use mod_booking\option\dates_handler;
 use mod_booking\output\booked_users;
 use mod_booking\local\bookingstracker\download_guard;
@@ -493,49 +496,44 @@ if (!empty($optionid) && empty($optiondateid)) {
         ]
     );
 
-    // Button to send a message to the teachers of this option. Opens the same
-    // dynamic form as the "Send message to teacher(s)" action button of the
-    // booked users table (teacher autocomplete with preselection, subject,
-    // message, attachment). Only shown if the option has teachers.
-    if (
-        !empty($optionsettings->teachers)
-        && has_capability('mod/booking:communicate', $context)
-    ) {
-        echo html_writer::tag(
-            'button',
-            '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' .
-                get_string('sendmessagetoteachers', 'mod_booking'),
-            [
-                'type' => 'button',
-                'class' => 'btn btn-primary btn-sm me-2',
-                'data-action' => 'booking-report2-sendmessagetoteachers-modal',
-                'data-cmid' => $cmid,
-                'data-optionid' => $optionid,
-            ]
-        );
-        $PAGE->requires->js_call_amd('mod_booking/sendmessagetoteachersmodal', 'init');
-    }
-
-    // Analogous button to send a message to the responsible contact(s) of this
-    // option: same modal, but with the responsible contacts preselected instead
-    // of the teachers. Only shown if the option has responsible contacts.
-    if (
-        !empty(array_filter($optionsettings->responsiblecontactuser))
-        && has_capability('mod/booking:communicate', $context)
-    ) {
-        echo html_writer::tag(
-            'button',
-            '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' .
-                get_string('sendmessagetoresponsiblecontacts', 'mod_booking'),
-            [
-                'type' => 'button',
-                'class' => 'btn btn-primary btn-sm me-2',
-                'data-action' => 'booking-report2-sendmessagetocontacts-modal',
-                'data-cmid' => $cmid,
-                'data-optionid' => $optionid,
-            ]
-        );
-        $PAGE->requires->js_call_amd('mod_booking/sendmessagetocontactsmodal', 'init');
+    // Buttons to send a message to all booked users, to the teachers and to the
+    // responsible contact(s) of this option. All three open the same dynamic form
+    // (recipients, sender, subject, message, attachment) in a modal; the form class
+    // only decides who is offered and preselected as recipient. One generic AMD
+    // module opens the modal and reads form class and title from the button.
+    // The first button replaces the mailto link "Send e-mail to all booked users"
+    // of the old report.php: Moodle sends the message, no addresses are exposed.
+    // Each button is only shown if the option has recipients of its kind.
+    if (has_capability('mod/booking:communicate', $context)) {
+        $messagebuttons = [];
+        if (!empty(singleton_service::get_instance_of_booking_answers($optionsettings)->get_usersonlist())) {
+            $messagebuttons[modal_send_message_to_bookedusers::class] = get_string('sendmailtoallbookedusers', 'mod_booking');
+        }
+        if (!empty($optionsettings->teachers)) {
+            $messagebuttons[modal_send_message_to_teachers::class] = get_string('sendmessagetoteachers', 'mod_booking');
+        }
+        if (!empty(array_filter($optionsettings->responsiblecontactuser))) {
+            $messagebuttons[modal_send_message_to_responsiblecontacts::class] =
+                get_string('sendmessagetoresponsiblecontacts', 'mod_booking');
+        }
+        foreach ($messagebuttons as $formclass => $label) {
+            echo html_writer::tag(
+                'button',
+                '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' . $label,
+                [
+                    'type' => 'button',
+                    'class' => 'btn btn-primary btn-sm me-2',
+                    'data-action' => 'booking-report2-sendmessage-modal',
+                    'data-formclass' => $formclass,
+                    'data-title' => $label,
+                    'data-cmid' => $cmid,
+                    'data-optionid' => $optionid,
+                ]
+            );
+        }
+        if (!empty($messagebuttons)) {
+            $PAGE->requires->js_call_amd('mod_booking/sendmessagemodal', 'init');
+        }
     }
 
     // Slot management pages (teacher unavailability, teacher assignments,
