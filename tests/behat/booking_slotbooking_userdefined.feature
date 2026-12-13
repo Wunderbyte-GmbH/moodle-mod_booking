@@ -37,6 +37,27 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
 
   @javascript
+  Scenario: Userdefined slotbooking: no start is preselected and Continue without a start asks for one
+    Given the following "activities" exist:
+      | activity | course | name                 | intro                     | bookingmanager | eventtype | Default view for booking options |
+      | booking  | C1     | BookingUserdefNoPick | Userdefined no preselect  | teacher1       | Webinar   | All bookings                     |
+    And the following "mod_booking > options" exist:
+      | booking              | text                       | course | description    | optiontype | slot_enabled | slot_type   | slot_opening_time | slot_closing_time | slot_valid_from | slot_valid_until | slot_day_1 | slot_day_2 | slot_day_3 | slot_day_4 | slot_day_5 | slot_day_6 | slot_day_7 | slot_custom_min_duration | slot_custom_max_duration | slot_custom_start_interval_minutes | slot_max_participants_per_slot | slot_max_slots_per_user |
+      | BookingUserdefNoPick | Userdefined no preselect   | C1     | No preselect   | 2          | 1            | userdefined | 09:00              | 17:00              | ## tomorrow ##   | ## tomorrow ##    | 1          | 1          | 1          | 1          | 1          | 1          | 1          | 3600                     | 3600                      | 30                                  | 1                               | 1                        |
+    And I am on the "BookingUserdefNoPick" Activity page logged in as student1
+    When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
+    And I wait until the page is ready
+    Then ".booking-slot-selection" "css_element" should not be visible
+    And I should see "Click or tap the timeline, or choose a start time." in the "[data-region='slot-custom-editor']" "css_element"
+    And I follow "Continue"
+    And I should see "Please choose a start time."
+    When I set the slot start time field to "11:00"
+    Then ".booking-slot-selection" "css_element" should be visible
+    And I should not see "Click or tap the timeline, or choose a start time." in the "[data-region='slot-custom-editor']" "css_element"
+    And I follow "Continue"
+    And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
+
+  @javascript
   Scenario: Userdefined slotbooking: a start time overlapping the student's own booking is rejected, and the view stays in place
     Given the following "activities" exist:
       | activity | course | name                  | intro                     | bookingmanager | eventtype | Default view for booking options |
