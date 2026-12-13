@@ -35,7 +35,8 @@ import {
     renderSlotList,
 } from 'mod_booking/slotbooking/slot_day_renderers';
 import {openOwnSlotDialog} from 'mod_booking/slotbooking/own_slot_dialog';
-import {setupBookBar} from 'mod_booking/slotbooking/book_bar';
+import {setupBookBar, showBarMessage} from 'mod_booking/slotbooking/book_bar';
+import {openExtendDialog} from 'mod_booking/slotbooking/extend_dialog';
 import Templates from 'core/templates';
 import Notification from 'core/notification';
 import Config from 'core/config';
@@ -464,7 +465,7 @@ const renderCustomDayEditor = (
         header.appendChild(timeLabel);
 
         // An editable block opens the edit dialog as a whole - no separate link into it.
-        if (manageUrl && !range.canedit && !range.candelete) {
+        if (manageUrl && !range.canedit && !range.candelete && !range.canextend) {
             const link = document.createElement('a');
             link.href = manageUrl;
             link.target = '_blank';
@@ -487,12 +488,13 @@ const renderCustomDayEditor = (
         // Editable/deletable own booking (flags from slotbooking_form::get_own_slot_actions()):
         // the whole block opens the edit dialog instead of the timeline's own click handler, which
         // would otherwise move the new-selection band here.
-        if (range.canedit || range.candelete) {
+        // A running booking can still be extended: tapping it must open it, never start a second one.
+        if (range.canedit || range.candelete || range.canextend) {
             block.classList.add('booking-slot--editable');
             block.style.cursor = 'pointer';
             block.setAttribute('role', 'button');
             block.tabIndex = 0;
-            block.title = legendLabels.ownedit || '';
+            block.title = (range.canedit || range.candelete ? legendLabels.ownedit : legendLabels.ownextend) || '';
             const open = (event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -947,9 +949,17 @@ export async function init(callsiteoptionid) {
     const slotbookingDurationLabel = await getString('slot_booking_duration', 'mod_booking');
     const slotbookingStartLabel = await getString('slot_booking_start', 'mod_booking');
     const slotbookingOwnEditHint = await getString('slot_own_edit_hint', 'mod_booking');
+    const slotbookingOwnExtendHint = await getString('slot_own_extend_hint', 'mod_booking');
     const slotDayBookableLabel = await getString('slot_calendar_day_bookable', 'mod_booking');
     const slotDayNotBookableLabel = await getString('notbookable', 'mod_booking');
     const slotbookingBookBarChoose = await getString('slot_bookbar_choose', 'mod_booking');
+    const [slotbookingBookBarExtends, slotbookingBookBarOverlapsOwn, slotbookingBookBarTaken, slotbookingExtendButton] =
+        await Promise.all([
+            getString('slot_bookbar_extends', 'mod_booking'),
+            getString('slot_bookbar_overlaps_own', 'mod_booking'),
+            getString('slot_error_selected_unavailable', 'mod_booking'),
+            getString('slot_extend_button', 'mod_booking'),
+        ]);
 
     // The calendar day (as a "YYYY-MM-DD" key) the user was last looking at - declared here (outer
     // scope, not inside setupInteractiveUi) and kept up to date on every day change so it survives a
@@ -1180,6 +1190,7 @@ export async function init(callsiteoptionid) {
             duration: slotbookingDurationLabel,
             start: slotbookingStartLabel,
             ownedit: slotbookingOwnEditHint,
+            ownextend: slotbookingOwnExtendHint,
         };
 
         if (!selectionInput) {
@@ -1322,6 +1333,8 @@ export async function init(callsiteoptionid) {
                     () => reloadForm()
                 );
                 customEditorRoot.style.display = '';
+                // Another day has other bookings: check the choice against them.
+                customStartInput.bookBarUpdate?.();
             };
 
             const renderResolvedCustomDay = (dayKey = '', daySlots = []) => {
@@ -1539,9 +1552,39 @@ export async function init(callsiteoptionid) {
             }
 
             // The button that books sticks to the bottom with the chosen range (see book_bar.js).
+            // A choice that overlaps a booking is reported right there; one that starts within or
+            // right at the end of the user's own booking extends that booking instead.
+            const checkCustomChoice = (start, end) => {
+                const ranges = Array.isArray(lastCustomDaySlot?.bookedranges) ? lastCustomDaySlot.bookedranges : [];
+                const own = ranges.find(range => range.mine && range.canextend
+                    && start >= Number(range.start) && start <= Number(range.end) && end > Number(range.end));
+                if (own) {
+                    return {extend: own, message: slotbookingBookBarExtends};
+                }
+                const overlaps = (range) => Number(range.start) < end && Number(range.end) > start
+                    && !(Number(range.start) === start && Number(range.end) === end);
+                if (ranges.some(range => range.mine && overlaps(range))) {
+                    return {conflict: slotbookingBookBarOverlapsOwn};
+                }
+                if (ranges.some(range => !range.mine && overlaps(range))) {
+                    return {conflict: slotbookingBookBarTaken};
+                }
+                return null;
+            };
             setupBookBar(getValidationTriggerButton(container), customStartInput, customDurationSelect, {
                 timezone,
                 chooseLabel: slotbookingBookBarChoose,
+                check: checkCustomChoice,
+                extendLabel: slotbookingExtendButton,
+                onExtend: (range, end) => openExtendDialog({
+                    optionid: Number(lastCustomDaySlot?.optionid || optionid),
+                    baid: Number(range.baid),
+                    slotkey: String(range.slotkey),
+                    newend: end,
+                }, () => {
+                    customStartInput.value = '0';
+                    reloadForm();
+                }),
             });
 
             return;
@@ -2336,6 +2379,10 @@ function showValidationFeedback(container) {
         .filter(Boolean);
 
     if (validationMessages.length > 0) {
+        // Next to the button that was pressed when there is a booking bar, not out of sight at the top.
+        if (showBarMessage(container, validationMessages[0], 'error')) {
+            return;
+        }
         Notification.addNotification({
             message: validationMessages[0],
             type: 'warning',

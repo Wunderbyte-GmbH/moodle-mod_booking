@@ -129,7 +129,10 @@ class slot_notice_policy {
         if ($earliest <= 0 || $slotstart >= $earliest) {
             return false;
         }
-        return !slot_availability::user_holds_slot($optionid, $userid, $slotstart, $slotend);
+        // A slot the user already holds, or one with the same start (an extension of it), is not a
+        // new booking: the notice is about how soon the resource has to be ready.
+        return !slot_availability::user_holds_slot($optionid, $userid, $slotstart, $slotend)
+            && !slot_availability::user_holds_slot_starting_at($optionid, $userid, $slotstart);
     }
 
     /**
