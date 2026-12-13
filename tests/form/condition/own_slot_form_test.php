@@ -187,6 +187,8 @@ final class own_slot_form_test extends booking_advanced_testcase {
         $this->assertSame('', slotbooking_form::validate_userdefined_range($optionid, $start, 4 * HOURSECS));
         $this->assertSame('', slotbooking_form::validate_userdefined_range($optionid, $this->ts('2050-06-08 22:00'), DAYSECS));
         $this->assertSame('slot_error_selection_required', slotbooking_form::validate_userdefined_range($optionid, $start, 123));
+        // No start chosen (the day timeline preselects none).
+        $this->assertSame('slot_error_start_required', slotbooking_form::validate_userdefined_range($optionid, 0, 4 * HOURSECS));
         $this->assertSame(
             'slot_error_selected_unavailable',
             slotbooking_form::validate_userdefined_range($optionid, $start + 10 * MINSECS, 4 * HOURSECS)
