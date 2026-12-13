@@ -720,6 +720,49 @@ class slot_availability {
     }
 
     /**
+     * Whether the user holds a slot that starts at this time in one of their active answers.
+     *
+     * @param int $optionid booking option id
+     * @param int $userid user id
+     * @param int $slotstart slot start timestamp
+     * @return bool
+     */
+    public static function user_holds_slot_starting_at(int $optionid, int $userid, int $slotstart): bool {
+        foreach (self::get_booked_slot_ranges_for_user($optionid, $userid) as $range) {
+            if ((int)$range['start'] === $slotstart) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The start of the next booking of the option that begins at or after a time.
+     *
+     * Bookings of the given answer are skipped (the user's own booking that is being extended).
+     *
+     * @param int $optionid booking option id
+     * @param int $after timestamp
+     * @param int $excludeanswerid booking answer id to skip
+     * @return int start timestamp, 0 when there is none
+     */
+    public static function next_booked_start(int $optionid, int $after, int $excludeanswerid = 0): int {
+        $next = 0;
+        foreach (self::get_booked_slot_ranges_by_answer($optionid) as $answerid => $ranges) {
+            if ((int)$answerid === $excludeanswerid) {
+                continue;
+            }
+            foreach ($ranges as $range) {
+                $start = (int)($range['start'] ?? 0);
+                if ($start >= $after && ($next === 0 || $start < $next)) {
+                    $next = $start;
+                }
+            }
+        }
+        return $next;
+    }
+
+    /**
      * Slot keys the user holds in bookings that still count against max_slots_per_user.
      *
      * Unlike get_booked_slot_key_set_for_user(), which answers "which slots does this user hold"
