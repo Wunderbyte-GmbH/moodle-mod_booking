@@ -33,6 +33,7 @@ use mod_booking\booking_bookit;
 use mod_booking\booking_context_helper;
 use mod_booking\booking_option_settings;
 use mod_booking\bo_availability\conditions\bookitbutton;
+use mod_booking\local\slotbooking\slot_review;
 use mod_booking\output\button_notifyme;
 use mod_booking\output\col_price;
 use mod_booking\price;
@@ -941,7 +942,7 @@ class bo_info {
             throw new moodle_exception('error:wrongpagenumberforprebookingpage', 'mod_booking');
         }
 
-        $data = self::return_data_for_steps($conditions, $pagenumber);
+        $data = self::return_data_for_steps($conditions, $pagenumber, $optionid);
 
         $template = 'mod_booking/bookingpage/header';
 
@@ -969,7 +970,7 @@ class bo_info {
 
         // Depending on the circumstances, keys are added to the array.
         self::add_continue_button($footerdata, $conditions, $results, $pagenumber, count($conditions), $optionid, $userid);
-        self::add_back_button($footerdata, $conditions, $results, $pagenumber, count($conditions));
+        self::add_back_button($footerdata, $conditions, $results, $pagenumber, count($conditions), $optionid, $skipcondition);
 
         $object['template'] = $object['template'] . ',' .  $template;
         $dataarray = array_merge($dataarray, [$footerdata]);
@@ -1480,9 +1481,10 @@ class bo_info {
      *
      * @param array $conditionsarray
      * @param int $pagenumber
+     * @param int $optionid booking option (slot options name the policy step "Review booking")
      * @return array
      */
-    private static function return_data_for_steps(array $conditionsarray, int $pagenumber): array {
+    private static function return_data_for_steps(array $conditionsarray, int $pagenumber, int $optionid = 0): array {
 
         $data['tabs'] = [];
         $data['hidetabs'] = false;
@@ -1506,6 +1508,10 @@ class bo_info {
                 // In all other cases, we want to get the string of 'page:conditionname', e.g. 'page:confirmation'.
                 $array = explode('\\', $value['classname']);
                 $name = array_pop($array);
+                // Slot options review the booking in the policy step ("Review booking").
+                if ($name === 'bookingpolicy' && slot_review::is_slot_option($optionid)) {
+                    $name = 'bookingreview';
+                }
             }
             $data['tabs'][] = [
                 'name' => get_string('page:' . $name, 'mod_booking'),
@@ -1653,6 +1659,15 @@ class bo_info {
             }
         }
 
+        // Slot options: the calendar page books ("Book"), the review page commits ("Confirm booking").
+        if (slot_review::is_slot_option($optionid)) {
+            if ($conditions[$pagenumber]['id'] === MOD_BOOKING_BO_COND_SLOTBOOKING) {
+                $continuelabel = get_string('slot_book_button', 'mod_booking');
+            } else if ($conditions[$pagenumber]['id'] === MOD_BOOKING_BO_COND_BOOKINGPOLICY) {
+                $continuelabel = get_string('slot_review_confirm', 'mod_booking');
+            }
+        }
+
         if ($conditions[$pagenumber]['id'] === MOD_BOOKING_BO_COND_SLOTMOVE) {
             // Self-service slot rebooking has no "continue": the move is committed by the
             // submit button inside the move prepage (move_slot webservice), which then closes
@@ -1674,6 +1689,8 @@ class bo_info {
      * @param array $results
      * @param int $pagenumber
      * @param int $totalpages
+     * @param int $optionid
+     * @param string $skipcondition condition shown inline before these pages (e.g. 'slotbooking')
      * @return void
      */
     private static function add_back_button(
@@ -1681,7 +1698,9 @@ class bo_info {
         array $conditions,
         array $results,
         int $pagenumber,
-        int $totalpages
+        int $totalpages,
+        int $optionid = 0,
+        string $skipcondition = ''
     ) {
 
         // Standardvalues.
@@ -1694,6 +1713,20 @@ class bo_info {
             || $conditions[$pagenumber]['id'] === MOD_BOOKING_BO_COND_CONFIRMATION // If we are on the confirmation page.
         ) {
             $backbutton = false;
+        }
+
+        // The slot calendar is shown inline and these pages open after "Book": the first of them
+        // ("Review booking") gets "Cancel", which closes them and leaves the choice in the calendar.
+        if (
+            $pagenumber == 0
+            && $skipcondition !== ''
+            && $conditions[$pagenumber]['id'] !== MOD_BOOKING_BO_COND_CONFIRMATION
+            && slot_review::is_slot_option($optionid)
+        ) {
+            $backbutton = true;
+            $backaction = 'closemodal';
+            $backlabel = get_string('cancel');
+            $footerdata['data']['backsecondary'] = true;
         }
 
         $footerdata['data']['backbutton'] = $backbutton; // Show button at all.

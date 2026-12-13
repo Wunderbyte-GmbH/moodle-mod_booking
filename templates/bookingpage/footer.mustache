@@ -25,6 +25,7 @@
         "optionid": 12,
         "userid": 1212,
         "backbutton": true,
+        "backlabel": "Back",
         "continuebutton": true,
         "continuelabel": "my label",
         "continueaction": "continu eaction",
@@ -36,9 +37,9 @@
 <div class="prepage-booking-footer d-flex w-100 justify-content-between">
     <span class="back-container mt-2 ms-3">
         {{#backbutton}}
-            <a class="btn btn-primary back-button"
+            <a class="btn {{#backsecondary}}btn-outline-secondary{{/backsecondary}}{{^backsecondary}}btn-primary{{/backsecondary}} back-button"
                 data-action="{{backaction}}">
-                {{#str}} back {{/str}}
+                {{backlabel}}
             </a>
         {{/backbutton}}
     </span>

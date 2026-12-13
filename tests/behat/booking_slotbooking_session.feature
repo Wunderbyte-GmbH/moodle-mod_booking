@@ -39,7 +39,7 @@ Feature: Slot booking option of type "session" offers the option's own sessions 
     Then I should see "09:00 - 09:45" in the ".booking-slot-fixed-editor" "css_element"
     And I should see "14:00 - 14:45" in the ".booking-slot-fixed-editor" "css_element"
     When I click on "09:00 - 09:45" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Continue"
+    And I follow "Book"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     And I log out
@@ -63,7 +63,7 @@ Feature: Slot booking option of type "session" offers the option's own sessions 
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I click on "09:00 - 09:45" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Continue"
+    And I follow "Book"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## With 1 of max 2 sessions booked, the row must offer booking again instead of locking to the
@@ -73,7 +73,7 @@ Feature: Slot booking option of type "session" offers the option's own sessions 
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I click on "11:00 - 11:45" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Continue"
+    And I follow "Book"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## Capacity exhausted (2 of 2 sessions): the row locks to the booked state, even though the
