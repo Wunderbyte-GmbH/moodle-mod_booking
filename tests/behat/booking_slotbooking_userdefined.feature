@@ -49,8 +49,8 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     And I wait until the page is ready
     Then ".booking-slot-selection" "css_element" should not be visible
     And I should see "Click or tap the timeline, or choose a start time." in the "[data-region='slot-custom-editor']" "css_element"
-    And I follow "Book"
-    And I should see "Please choose a start time."
+    # The booking bar (#1747) only books once a start is chosen.
+    And I should see "Choose day, start and duration" in the ".booking-slot-bookbar" "css_element"
     When I set the slot start time field to "11:00"
     Then ".booking-slot-selection" "css_element" should be visible
     And I should not see "Click or tap the timeline, or choose a start time." in the "[data-region='slot-custom-editor']" "css_element"
