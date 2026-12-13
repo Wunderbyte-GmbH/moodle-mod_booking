@@ -296,6 +296,12 @@ class slotbooking_form extends dynamic_form {
             // validation error is actually visible instead of silently swallowed.
             $mform->setDefault('slot_validation_error_target', 'slot_calendar_ui');
 
+            // How the time is chosen (site setting): duration + start selects, or start and end with
+            // the device's own date and time inputs (see renderCustomDayEditor in condition/slotBooking.js).
+            $timeinput = get_config('booking', 'slot_custom_time_input') === 'startend' ? 'startend' : 'durationstart';
+            $mform->addElement('hidden', 'slot_custom_time_input', $timeinput);
+            $mform->setType('slot_custom_time_input', PARAM_ALPHA);
+
             $durationoptions = self::get_custom_duration_options($config);
             $mform->addElement(
                 'select',
