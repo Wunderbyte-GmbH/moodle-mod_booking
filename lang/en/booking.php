@@ -4501,6 +4501,7 @@ $string['slot_update_confirm_title'] = 'Confirm booking update';
 $string['slot_update_delta_label'] = 'Price change';
 $string['slot_update_locked_kept'] = 'A locked slot (past its deadline) cannot be cancelled or moved.';
 $string['slot_update_no_add'] = 'You cannot add slots here – use "Book another slot" for that. This tab only edits your current slots.';
+$string['slot_update_nochange'] = 'Nothing was changed.';
 $string['slot_update_success_cancelled'] = 'Your booking has been cancelled.';
 $string['slot_update_success_moved'] = 'Your slot has been moved to {$a}.';
 $string['slot_update_success_updated'] = 'Your booking has been updated.';

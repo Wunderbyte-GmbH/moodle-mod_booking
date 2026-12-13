@@ -380,7 +380,12 @@ class slotbooking implements bo_condition {
         // Fall 2: in a book-again (multiplebookings) state, a booked user who may also self-rebook
         // is offered the move as a tab inside this same prepage. Deliver the hidden move-tab mount
         // data (gated by self_rebooking_allowed + book_again_active); the JS wires the tabs.
-        $answer = slot_mover::get_self_rebookable_answer($optionid, $userid);
+        // Not for user-defined slots in the standard calendar: there the own booking is changed or
+        // cancelled in the day timeline of this same form (own slot dialog). The update form only
+        // knows fixed slots - it shows the booked range as one slot that can be deselected, not moved.
+        $primarysettings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        $owndialog = !$compact && (string)($primarysettings->slotconfig->slot_type ?? 'fixed') === 'userdefined';
+        $answer = $owndialog ? null : slot_mover::get_self_rebookable_answer($optionid, $userid);
         if ($answer !== null && slot_mover::book_again_active($optionid, $answer)) {
             $data['showmovetab'] = true;
             $data['baid'] = (int)$answer->id;

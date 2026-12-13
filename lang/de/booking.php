@@ -4513,6 +4513,7 @@ $string['slot_update_confirm_title'] = 'Buchungsaktualisierung bestätigen';
 $string['slot_update_delta_label'] = 'Preisänderung';
 $string['slot_update_locked_kept'] = 'Ein gesperrter Slot (Deadline überschritten) kann nicht storniert oder verschoben werden.';
 $string['slot_update_no_add'] = 'Hier können keine Slots hinzugefügt werden – dafür ist „Book another slot". Dieser Tab bearbeitet nur deine aktuellen Slots.';
+$string['slot_update_nochange'] = 'Es wurde nichts geändert.';
 $string['slot_update_success_cancelled'] = 'Ihre Buchung wurde storniert.';
 $string['slot_update_success_moved'] = 'Ihr Termin wurde auf {$a} verschoben.';
 $string['slot_update_success_updated'] = 'Ihre Buchung wurde aktualisiert.';
