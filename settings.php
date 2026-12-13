@@ -839,6 +839,18 @@ if ($ADMIN->fulltree) {
                 $slotbookingsdisplaymodes
             )
         );
+        $settings->add(
+            new admin_setting_configselect(
+                'booking/slot_custom_time_input',
+                get_string('slot_custom_time_input', 'mod_booking'),
+                get_string('slot_custom_time_input_desc', 'mod_booking'),
+                'durationstart',
+                [
+                    'durationstart' => get_string('slot_custom_time_input_durationstart', 'mod_booking'),
+                    'startend' => get_string('slot_custom_time_input_startend', 'mod_booking'),
+                ]
+            )
+        );
     } else {
         $settings->add(
             new admin_setting_heading(
