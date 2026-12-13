@@ -389,6 +389,10 @@ export const init = async(containerId) => {
         }
 
         if (response.status === 'nochange') {
+            // Say so: closing alone shows nothing where the prepage is embedded in a page.
+            getString('slot_update_nochange', 'mod_booking')
+                .then(message => Notification.addNotification({message, type: 'info'}))
+                .catch(Notification.exception);
             finish();
             return;
         }
