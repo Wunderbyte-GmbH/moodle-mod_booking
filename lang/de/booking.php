@@ -4273,6 +4273,8 @@ $string['slot_booking_notice_minutes'] = 'Mindestvorlauf für Buchungen (relativ
 $string['slot_booking_notice_minutes_desc'] = 'Websiteweiter Standard in Minuten: wie lange vor seinem Start ein Slot spätestens gebucht werden muss. Slots, die früher beginnen, werden nicht angeboten und können nicht gebucht werden. 0 = kein Mindestvorlauf. Buchungsinstanzen und Optionen können dies überschreiben.';
 $string['slot_booking_notice_minutes_help'] = 'Wie lange vor seinem Start ein Slot spätestens gebucht werden muss. Slots, die früher beginnen, werden nicht angeboten und können nicht gebucht werden. Jeder Slot wird einzeln geprüft. Das gilt auch für den neuen Slot beim Umbuchen. Es gilt nicht, wenn jemand für eine andere Person bucht, z. B. an der Kassa. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.';
 $string['slot_booking_start'] = 'Start';
+$string['slot_booking_start_choose'] = 'Bitte wählen...';
+$string['slot_booking_start_hint'] = 'Klicken oder tippen Sie in die Zeitleiste oder wählen Sie eine Startzeit.';
 $string['slot_booking_view_calendar'] = 'Kalenderansicht';
 $string['slot_booking_view_list'] = 'Listenansicht';
 $string['slot_booking_view_mode'] = 'Slot-Buchungsansicht';
@@ -4362,6 +4364,7 @@ $string['slot_error_selected_unavailable'] = 'Der gewählte Slot ist nicht mehr 
 $string['slot_error_selection_overlap'] = 'Die gewählten Slots überschneiden sich zeitlich. Bitte wählen Sie nicht überlappende Slots.';
 $string['slot_error_selection_required'] = 'Bitte wählen Sie einen gültigen Slot aus.';
 $string['slot_error_selection_toomany'] = 'Bitte wählen Sie höchstens {$a} Slot(s) aus.';
+$string['slot_error_start_required'] = 'Bitte wählen Sie eine Startzeit.';
 $string['slot_error_teacher_required'] = 'Bitte wählen Sie eine Prüfer:in aus.';
 $string['slot_error_timeformat'] = 'Bitte verwenden Sie das Format HH:MM (24:00 ist als Tagesende erlaubt).';
 $string['slot_error_validrange'] = 'Gültig bis muss nach Gültig von liegen.';

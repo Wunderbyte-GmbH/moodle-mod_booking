@@ -4261,6 +4261,8 @@ $string['slot_booking_notice_minutes'] = 'Minimum notice for booking (relative t
 $string['slot_booking_notice_minutes_desc'] = 'Site-wide default in minutes: how long before its start a slot must be booked at the latest. Slots that start sooner are not offered and cannot be booked. 0 = no minimum notice. Booking instances and options can override this.';
 $string['slot_booking_notice_minutes_help'] = 'How long before its start a slot must be booked at the latest. Slots that start sooner are not offered and cannot be booked. Each slot is evaluated individually. This also applies to the new slot when a booking is moved. It does not apply when someone books for another user, e.g. at the cashier. "Use default" inherits the booking instance or site default.';
 $string['slot_booking_start'] = 'Start';
+$string['slot_booking_start_choose'] = 'Choose...';
+$string['slot_booking_start_hint'] = 'Click or tap the timeline, or choose a start time.';
 $string['slot_booking_view_calendar'] = 'Calendar view';
 $string['slot_booking_view_list'] = 'List view';
 $string['slot_booking_view_mode'] = 'Slot booking interface';
@@ -4350,6 +4352,7 @@ $string['slot_error_selected_unavailable'] = 'The selected slot is no longer ava
 $string['slot_error_selection_overlap'] = 'The selected slots overlap each other. Please choose non-overlapping slots.';
 $string['slot_error_selection_required'] = 'Please select a valid slot.';
 $string['slot_error_selection_toomany'] = 'Please select no more than {$a} slot(s).';
+$string['slot_error_start_required'] = 'Please choose a start time.';
 $string['slot_error_teacher_required'] = 'Please select an examiner.';
 $string['slot_error_timeformat'] = 'Please use HH:MM format (24:00 is allowed as end of day).';
 $string['slot_error_validrange'] = 'Valid until must be after valid from.';

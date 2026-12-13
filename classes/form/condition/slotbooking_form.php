@@ -770,7 +770,11 @@ class slotbooking_form extends dynamic_form {
         $durationoptions = self::get_custom_duration_options($config);
         $startintervalseconds = max(1, (int)($config->slot_start_interval_minutes ?? 30)) * MINSECS;
 
-        if ($start <= 0 || $duration <= 0 || !array_key_exists($duration, $durationoptions)) {
+        // Nothing is preselected in the day timeline: a Continue without a start lands here.
+        if ($start <= 0) {
+            return 'slot_error_start_required';
+        }
+        if ($duration <= 0 || !array_key_exists($duration, $durationoptions)) {
             return 'slot_error_selection_required';
         }
 

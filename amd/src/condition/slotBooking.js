@@ -305,9 +305,12 @@ const renderCustomDayEditor = (
 
     container.innerHTML = '';
 
+    // Nothing is preselected: the user picks the start in the timeline or the start select. Only a
+    // start already chosen on this day comes back (e.g. after a validation error re-renders the form).
     const existingStart = Number(hiddenStartInput.value || 0);
     const selectedDuration = Number(durationSelect.value || 0);
-    const defaultStart = Math.max(openFrom, Math.min(existingStart || openFrom, latestStart(selectedDuration)));
+    const hasExistingStart = existingStart >= openFrom && existingStart < openUntil;
+    const defaultStart = Math.max(openFrom, Math.min(existingStart, latestStart(selectedDuration)));
 
     const info = document.createElement('div');
     info.className = 'small text-muted mb-2';
@@ -336,10 +339,17 @@ const renderCustomDayEditor = (
     // chosen duration (open around the clock: every start of the day, see latestStart()), on the
     // configured start interval. A <select> also ends at its last
     // entry, unlike the native time input whose hour/minute wheels wrap around endlessly.
-    const rebuildStartOptions = (duration) => {
+    // Without a chosen start the select shows a placeholder first ("Choose...").
+    const rebuildStartOptions = (duration, withPlaceholder = false) => {
         const maxStart = latestStart(duration);
         const previous = timeInput.value;
         timeInput.innerHTML = '';
+        if (withPlaceholder) {
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = legendLabels.startchoose || '...';
+            timeInput.appendChild(placeholder);
+        }
         for (let ts = openFrom; ts <= maxStart; ts += startIntervalSeconds) {
             const option = document.createElement('option');
             option.value = String(ts);
@@ -353,6 +363,11 @@ const renderCustomDayEditor = (
 
     controls.appendChild(timeInput);
     container.appendChild(controls);
+
+    const startHint = document.createElement('div');
+    startHint.className = 'small text-muted mb-2 booking-slot-start-hint';
+    startHint.textContent = legendLabels.starthint || '';
+    container.appendChild(startHint);
 
     const legend = document.createElement('div');
     legend.className = 'd-flex align-items-center gap-3 mb-1';
@@ -543,6 +558,8 @@ const renderCustomDayEditor = (
         rebuildStartOptions(duration);
         hiddenStartInput.value = String(clamped);
         timeInput.value = String(clamped);
+        selectionBlock.style.display = '';
+        startHint.style.display = 'none';
 
         const span = openUntil - openFrom;
         const top = span > 0 ? ((clamped - openFrom) / span) * 100 : 0;
@@ -563,8 +580,23 @@ const renderCustomDayEditor = (
     // was ever synced - the previous/default start (the day's opening time) got submitted instead
     // of what is visibly in the field. 'input' fires on every keystroke/programmatic set, so the
     // hidden field is always current by the time anything reads it.
+    // No start chosen (yet): no band in the timeline, the placeholder in the select, the hint shown.
+    // The hidden start stays 0, which the server rejects on Continue ("Please choose a start time.").
+    const clearStart = () => {
+        rebuildStartOptions(Math.max(1, Number(durationSelect.value || 0)), true);
+        hiddenStartInput.value = '0';
+        timeInput.value = '';
+        selectionBlock.style.display = 'none';
+        startHint.style.display = '';
+        hiddenStartInput.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+
     const synctimefield = () => {
-        syncStart(Number(timeInput.value || openFrom));
+        if (!timeInput.value) {
+            clearStart();
+            return;
+        }
+        syncStart(Number(timeInput.value));
     };
     timeInput.addEventListener('change', synctimefield);
 
@@ -578,7 +610,12 @@ const renderCustomDayEditor = (
     // the way back to openFrom - i.e. the start time visibly resets to the day's opening time.
     // Assigning .onchange instead of addEventListener replaces the previous handler outright.
     durationSelect.onchange = () => {
-        syncStart(Number(hiddenStartInput.value || openFrom));
+        const start = Number(hiddenStartInput.value || 0);
+        if (start > 0) {
+            syncStart(start);
+        } else {
+            clearStart();
+        }
     };
 
     const timestampAt = (clientY) => {
@@ -655,7 +692,11 @@ const renderCustomDayEditor = (
         syncStart(timestampAt(event.clientY));
     });
 
-    syncStart(defaultStart);
+    if (hasExistingStart) {
+        syncStart(defaultStart);
+    } else {
+        clearStart();
+    }
 };
 
 
@@ -945,6 +986,8 @@ export async function init(callsiteoptionid) {
     const slotbookingNoCustomDayAvailableMessage = await getString('slotbooking_no_custom_day_available', 'mod_booking');
     const slotbookingDurationLabel = await getString('slot_booking_duration', 'mod_booking');
     const slotbookingStartLabel = await getString('slot_booking_start', 'mod_booking');
+    const slotbookingStartChoose = await getString('slot_booking_start_choose', 'mod_booking');
+    const slotbookingStartHint = await getString('slot_booking_start_hint', 'mod_booking');
     const slotbookingOwnEditHint = await getString('slot_own_edit_hint', 'mod_booking');
     const slotDayBookableLabel = await getString('slot_calendar_day_bookable', 'mod_booking');
     const slotDayNotBookableLabel = await getString('notbookable', 'mod_booking');
@@ -1177,6 +1220,8 @@ export async function init(callsiteoptionid) {
             blocked: (legendBlockedInput?.value || 'Not bookable').trim(),
             duration: slotbookingDurationLabel,
             start: slotbookingStartLabel,
+            startchoose: slotbookingStartChoose,
+            starthint: slotbookingStartHint,
             ownedit: slotbookingOwnEditHint,
         };
 
@@ -1267,7 +1312,9 @@ export async function init(callsiteoptionid) {
             // option's own duration options, so submitting whatever it already shows after
             // switching to a different option can silently pick a duration that option's own
             // config validation() rejects. Rebuild it for whichever option was actually chosen.
-            const applyCustomDurationOptions = (daySlot) => {
+            // keepCurrent: the same option on another day (or the same day re-rendered after a
+            // validation error) keeps the duration the user already chose instead of the default.
+            const applyCustomDurationOptions = (daySlot, keepCurrent = false) => {
                 const durationOptions = daySlot && daySlot.durationoptions && typeof daySlot.durationoptions === 'object'
                     ? daySlot.durationoptions
                     : null;
@@ -1285,9 +1332,12 @@ export async function init(callsiteoptionid) {
                 });
 
                 const defaultDuration = String(daySlot.defaultduration || '');
-                if (defaultDuration && Object.prototype.hasOwnProperty.call(durationOptions, defaultDuration)) {
+                const hasPrevious = Object.prototype.hasOwnProperty.call(durationOptions, previousValue);
+                if (keepCurrent && hasPrevious) {
+                    customDurationSelect.value = previousValue;
+                } else if (defaultDuration && Object.prototype.hasOwnProperty.call(durationOptions, defaultDuration)) {
                     customDurationSelect.value = defaultDuration;
-                } else if (Object.prototype.hasOwnProperty.call(durationOptions, previousValue)) {
+                } else if (hasPrevious) {
                     // Same duration is valid for the newly chosen option too - keep it instead of
                     // silently resetting what the user already picked.
                     customDurationSelect.value = previousValue;
@@ -1300,11 +1350,11 @@ export async function init(callsiteoptionid) {
                 lastCustomDaySlot = daySlot;
                 lastChosenCustomOptionId = Number(daySlot.optionid || optionid);
                 setActiveOptionId(lastChosenCustomOptionId);
-                applyCustomDurationOptions(daySlot);
+                applyCustomDurationOptions(daySlot, !optionChanged);
                 if (optionChanged) {
                     // A start time chosen under a different option's opening hours/duration is not
-                    // meaningful here - let renderCustomDayEditor derive a fresh default from this
-                    // option's own openfrom instead of reusing a stale timestamp.
+                    // meaningful here - start without a chosen start (renderCustomDayEditor) instead
+                    // of reusing a stale timestamp.
                     customStartInput.value = '0';
                 }
                 renderCustomDayEditor(
