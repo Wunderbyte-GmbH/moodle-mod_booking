@@ -2438,3 +2438,47 @@ table[id*="bulkoperationstable"] th {
 .booking-extension-add[hidden] {
     display: none;
 }
+
+/* User-defined slots, start/end mode: date and time fields for start and end (native pickers). */
+.booking-slot-startend {
+    display: grid;
+    gap: .75rem;
+    max-width: 30rem;
+}
+.booking-slot-startend-row {
+    display: grid;
+    gap: .35rem;
+}
+.booking-slot-startend-label {
+    font-size: .8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-startend-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: .5rem;
+}
+.booking-slot-startend-pair .form-control {
+    min-height: 2.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+.booking-slot-startend-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem;
+}
+.booking-slot-startend-chip {
+    border-radius: 999px;
+}
+.booking-slot-startend-note {
+    color: var(--bs-primary, #0f6cbf);
+    min-height: 1.25em;
+}
+.booking-slot-startend-note:empty {
+    display: none;
+}
+

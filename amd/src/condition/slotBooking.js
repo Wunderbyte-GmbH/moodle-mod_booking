@@ -270,6 +270,62 @@ const snapStartTimestamp = (timestamp, openFrom, openUntil, duration, intervalSe
 };
 
 
+/**
+ * Date ("YYYY-MM-DD") and time ("HH:MM") of a timestamp in the form's time zone, for the native
+ * date and time inputs of the start/end mode.
+ *
+ * @param {number} timestamp seconds
+ * @param {string} timezone
+ * @returns {{date: string, time: string}}
+ */
+const toZonedInputValues = (timestamp, timezone) => {
+    let parts = [];
+    try {
+        parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: timezone || undefined,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+        }).formatToParts(new Date(Number(timestamp) * 1000));
+    } catch {
+        return {date: '', time: ''};
+    }
+    const get = (type) => parts.find(part => part.type === type)?.value || '';
+    return {date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}`};
+};
+
+/**
+ * Timestamp of a date and time typed into the native inputs, read in the form's time zone.
+ *
+ * @param {string} date "YYYY-MM-DD"
+ * @param {string} time "HH:MM"
+ * @param {string} timezone
+ * @returns {number} seconds, 0 when incomplete
+ */
+const fromZonedInputValues = (date, time, timezone) => {
+    const [year, month, day] = String(date || '').split('-').map(Number);
+    const [hour, minute] = String(time || '').split(':').map(Number);
+    if ([year, month, day, hour, minute].some(value => !Number.isFinite(value))) {
+        return 0;
+    }
+    const wanted = Date.UTC(year, month - 1, day, hour, minute) / 1000;
+    let timestamp = wanted;
+    // Two rounds settle the zone offset, also on the days the clock changes.
+    for (let round = 0; round < 2; round++) {
+        const shown = toZonedInputValues(timestamp, timezone);
+        const [sy, smo, sd] = shown.date.split('-').map(Number);
+        const [sh, smi] = shown.time.split(':').map(Number);
+        timestamp += wanted - Date.UTC(sy, smo - 1, sd, sh, smi) / 1000;
+    }
+    return timestamp;
+};
+
+// Quick choices for the end in the start/end mode, used when the option offers these durations.
+const END_QUICK_DURATIONS = [3600, 7200, 10800, 18000, 86400, 172800];
+
 // Minimum vertical space given to each hour of the opening window, so the timeline stays
 // readable even when opening/closing time span most of the day. Taller-than-viewport
 // timelines scroll inside their wrapper (see .booking-slot-timeline-wrapper--scroll) instead
@@ -285,7 +341,8 @@ const renderCustomDayEditor = (
     durationSelect,
     timeFormatter,
     legendLabels = {},
-    onOwnSlotChanged = () => null
+    onOwnSlotChanged = () => null,
+    options = {}
 ) => {
     if (!daySlot || !hiddenStartInput || !durationSelect) {
         return;
@@ -364,7 +421,181 @@ const renderCustomDayEditor = (
     };
 
     controls.appendChild(timeInput);
+    // Always in the form: the duration select is submitted, also when the start/end inputs replace it.
     container.appendChild(controls);
+
+    // Start/end mode (setting slot_custom_time_input): start and end each with a date and a time
+    // field, so phones open their own date and time pickers. The hidden start and the duration select
+    // stay the values that are submitted; the end only chooses a duration the option offers.
+    const startEnd = options.timeInputMode === 'startend' ? {} : null;
+    if (startEnd) {
+        const timezone = options.timezone || '';
+        const field = (type, aria, extraClass) => {
+            const input = document.createElement('input');
+            input.type = type;
+            input.className = `form-control booking-slot-startend-${extraClass}`;
+            input.setAttribute('aria-label', aria);
+            return input;
+        };
+        const row = (title, dateInput, timeField) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'booking-slot-startend-row';
+            const caption = document.createElement('div');
+            caption.className = 'booking-slot-startend-label';
+            caption.textContent = title;
+            const pair = document.createElement('div');
+            pair.className = 'booking-slot-startend-pair';
+            pair.append(dateInput, timeField);
+            wrap.append(caption, pair);
+            return wrap;
+        };
+        startEnd.startDate = field('date', legendLabels.startdate || 'Start date', 'date');
+        startEnd.startTime = field('time', legendLabels.starttime || 'Start time', 'time');
+        startEnd.endDate = field('date', legendLabels.enddate || 'End date', 'date');
+        startEnd.endTime = field('time', legendLabels.endtime || 'End time', 'time');
+        startEnd.startTime.step = String(startIntervalSeconds);
+        startEnd.endTime.step = String(startIntervalSeconds);
+        startEnd.chips = document.createElement('div');
+        startEnd.chips.className = 'booking-slot-startend-chips';
+        startEnd.note = document.createElement('div');
+        startEnd.note.className = 'small booking-slot-startend-note';
+        startEnd.note.setAttribute('aria-live', 'polite');
+
+        const box = document.createElement('div');
+        box.className = 'booking-slot-startend mb-2';
+        const endRow = row(legendLabels.end || 'End', startEnd.endDate, startEnd.endTime);
+        endRow.appendChild(startEnd.chips);
+        box.append(row(legendLabels.start || 'Start', startEnd.startDate, startEnd.startTime), endRow, startEnd.note);
+        // Hidden, not removed: d-flex would win over a plain display style.
+        controls.classList.remove('d-flex');
+        controls.style.display = 'none';
+        container.appendChild(box);
+
+        const durations = () => Array.from(durationSelect.options)
+            .map(option => Number(option.value || 0))
+            .filter(value => value > 0);
+        let noteTimer = null;
+        startEnd.say = (text) => {
+            startEnd.note.textContent = text;
+            window.clearTimeout(noteTimer);
+            noteTimer = window.setTimeout(() => {
+                startEnd.note.textContent = '';
+            }, 5000);
+        };
+        const format = (template, value) => String(template || '').replace('{$a}', value);
+
+        // Chips: the common durations the option offers, else its first ones.
+        const chipValues = (() => {
+            const offered = durations();
+            const common = END_QUICK_DURATIONS.filter(value => offered.includes(value));
+            return common.length >= 2 ? common : offered.slice(0, 4);
+        })();
+        startEnd.chipButtons = chipValues.map(value => {
+            const option = Array.from(durationSelect.options).find(o => Number(o.value) === value);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-outline-secondary booking-slot-startend-chip';
+            button.textContent = option ? option.textContent : String(value);
+            button.dataset.duration = String(value);
+            button.addEventListener('click', () => {
+                const start = Number(hiddenStartInput.value || 0);
+                if (start > 0) {
+                    durationSelect.value = String(value);
+                    syncStart(start);
+                }
+            });
+            startEnd.chips.appendChild(button);
+            return button;
+        });
+
+        // The inputs show the chosen range; without a start only the day is filled in.
+        startEnd.update = () => {
+            const start = Number(hiddenStartInput.value || 0);
+            const duration = Math.max(0, Number(durationSelect.value || 0));
+            const day = toZonedInputValues(openFrom, timezone);
+            if (start > 0) {
+                const from = toZonedInputValues(start, timezone);
+                const until = toZonedInputValues(start + duration, timezone);
+                startEnd.startDate.value = from.date;
+                startEnd.startTime.value = from.time;
+                startEnd.endDate.value = until.date;
+                startEnd.endTime.value = until.time;
+            } else {
+                startEnd.startDate.value = day.date;
+                startEnd.startTime.value = '';
+                startEnd.endDate.value = '';
+                startEnd.endTime.value = '';
+            }
+            startEnd.endDate.disabled = start <= 0;
+            startEnd.endTime.disabled = start <= 0;
+            startEnd.chipButtons.forEach(button => {
+                button.disabled = start <= 0;
+                const active = start > 0 && Number(button.dataset.duration) === duration;
+                button.classList.toggle('btn-primary', active);
+                button.classList.toggle('btn-outline-secondary', !active);
+                button.setAttribute('aria-pressed', String(active));
+            });
+        };
+
+        // A new start: the end is always the start plus the default duration (the shortest one).
+        const applyStart = () => {
+            const wanted = fromZonedInputValues(startEnd.startDate.value, startEnd.startTime.value, timezone);
+            if (!wanted) {
+                return;
+            }
+            const defaultDuration = Number(daySlot.defaultduration || 0);
+            if (defaultDuration > 0 && durations().includes(defaultDuration)) {
+                durationSelect.value = String(defaultDuration);
+            }
+            const dayKey = toDayKey(wanted, timezone);
+            if (dayKey && dayKey !== toDayKey(openFrom, timezone)) {
+                // Another day: the calendar opens it, its timeline takes over this start.
+                const previous = hiddenStartInput.value;
+                hiddenStartInput.value = String(wanted);
+                if (typeof options.onDayRequested === 'function' && options.onDayRequested(dayKey)) {
+                    return;
+                }
+                hiddenStartInput.value = previous;
+                startEnd.update();
+                startEnd.say(legendLabels.daynotbookable || '');
+                return;
+            }
+            syncStart(wanted);
+            const chosen = Number(hiddenStartInput.value || 0);
+            if (chosen !== wanted) {
+                startEnd.say(format(legendLabels.startadjusted, toTimeValue(chosen, timeFormatter)));
+            }
+        };
+        startEnd.startDate.addEventListener('change', applyStart);
+        startEnd.startTime.addEventListener('change', applyStart);
+
+        // A new end: the shortest offered duration that reaches it (bookings round up), at most the longest.
+        const applyEnd = () => {
+            const start = Number(hiddenStartInput.value || 0);
+            const end = fromZonedInputValues(startEnd.endDate.value, startEnd.endTime.value, timezone);
+            const offered = durations();
+            if (start <= 0 || !end || offered.length === 0) {
+                startEnd.update();
+                return;
+            }
+            const limit = pastClosing ? Infinity : openUntil - start;
+            const fitting = offered.filter(value => value <= limit);
+            const candidates = fitting.length > 0 ? fitting : [Math.min(...offered)];
+            const wanted = end - start;
+            const duration = candidates.find(value => value >= wanted) || Math.max(...candidates);
+            durationSelect.value = String(duration);
+            syncStart(start);
+            if (duration !== wanted) {
+                // The day only when the end is not on the start day ("16.12.2026 10:30").
+                const untilDate = toZonedInputValues(start + duration, timezone).date;
+                const day = untilDate === toZonedInputValues(start, timezone).date
+                    ? '' : untilDate.split('-').reverse().join('.') + ' ';
+                startEnd.say(format(legendLabels.endadjusted, day + toTimeValue(start + duration, timeFormatter)));
+            }
+        };
+        startEnd.endDate.addEventListener('change', applyEnd);
+        startEnd.endTime.addEventListener('change', applyEnd);
+    }
 
     const startHint = document.createElement('div');
     startHint.className = 'small text-muted mb-2 booking-slot-start-hint';
@@ -571,6 +802,8 @@ const renderCustomDayEditor = (
         selectionBlock.style.height = `${Math.max(2, Math.min(100, height))}%`;
         selectionLabel.textContent = `${toTimeValue(clamped, timeFormatter)} - ${toTimeValue(clamped + duration, timeFormatter)}`;
 
+        startEnd?.update();
+
         // Programmatic value assignment above does not fire a native 'change' event; dispatch one
         // so live-validation wiring (see setupInteractiveUi) reacts to every start/duration pick,
         // whether it came from the time input, the duration select, or a timeline click.
@@ -591,6 +824,7 @@ const renderCustomDayEditor = (
         timeInput.value = '';
         selectionBlock.style.display = 'none';
         startHint.style.display = '';
+        startEnd?.update();
         hiddenStartInput.dispatchEvent(new Event('change', {bubbles: true}));
     };
 
@@ -996,6 +1230,19 @@ export async function init(callsiteoptionid) {
     const slotDayBookableLabel = await getString('slot_calendar_day_bookable', 'mod_booking');
     const slotDayNotBookableLabel = await getString('notbookable', 'mod_booking');
     const slotbookingBookBarChoose = await getString('slot_bookbar_choose', 'mod_booking');
+    const startEndLabels = await Promise.all([
+        getString('slot_booking_end', 'mod_booking'),
+        getString('slot_booking_start_date', 'mod_booking'),
+        getString('slot_booking_start_time', 'mod_booking'),
+        getString('slot_booking_end_date', 'mod_booking'),
+        getString('slot_booking_end_time', 'mod_booking'),
+        getString('slot_booking_start_adjusted', 'mod_booking', '{$a}'),
+        getString('slot_booking_end_adjusted', 'mod_booking', '{$a}'),
+        getString('slot_booking_day_not_bookable', 'mod_booking'),
+        getString('slot_bookbar_choose_startend', 'mod_booking'),
+    ]).then(([end, startdate, starttime, enddate, endtime, startadjusted, endadjusted, daynotbookable, barchoose]) => ({
+        end, startdate, starttime, enddate, endtime, startadjusted, endadjusted, daynotbookable, barchoose,
+    }));
     const [slotbookingBookBarExtends, slotbookingBookBarOverlapsOwn, slotbookingBookBarTaken, slotbookingExtendButton] =
         await Promise.all([
             getString('slot_bookbar_extends', 'mod_booking'),
@@ -1223,6 +1470,7 @@ export async function init(callsiteoptionid) {
         const teachersRequiredInput = container.querySelector('input[name="slot_teachers_required_count"]');
         const legendMineInput = container.querySelector('input[name="slot_legend_mine_label"]');
         const legendBlockedInput = container.querySelector('input[name="slot_legend_blocked_label"]');
+        const timeInputMode = container.querySelector('input[name="slot_custom_time_input"]')?.value || 'durationstart';
         const timezone = getFormTimeZone(container);
         const timeFormatter = createTimeFormatter(timezone);
         const examinersLabel = (examinersLabelInput?.value || 'Examiners per slot').trim();
@@ -1236,6 +1484,7 @@ export async function init(callsiteoptionid) {
             starthint: slotbookingStartHint,
             ownedit: slotbookingOwnEditHint,
             ownextend: slotbookingOwnExtendHint,
+            ...startEndLabels,
         };
 
         if (!selectionInput) {
@@ -1380,7 +1629,19 @@ export async function init(callsiteoptionid) {
                     // Edited/deleted own booking: reload the booking form via AJAX, so the calendar
                     // and this timeline show the new state (the day stays open, see
                     // persistedActiveDayKey) - no page reload.
-                    () => reloadForm()
+                    () => reloadForm(),
+                    {
+                        timeInputMode,
+                        timezone,
+                        // A start date on another day opens that day in the calendar.
+                        onDayRequested: (dayKey) => {
+                            if (typeof customCalendarPicker?.goToDay !== 'function') {
+                                return false;
+                            }
+                            persistedActiveDayKey = dayKey;
+                            return customCalendarPicker.goToDay(dayKey);
+                        },
+                    }
                 );
                 customEditorRoot.style.display = '';
                 // Another day has other bookings: check the choice against them.
@@ -1623,7 +1884,7 @@ export async function init(callsiteoptionid) {
             };
             setupBookBar(getValidationTriggerButton(container), customStartInput, customDurationSelect, {
                 timezone,
-                chooseLabel: slotbookingBookBarChoose,
+                chooseLabel: timeInputMode === 'startend' ? startEndLabels.barchoose : slotbookingBookBarChoose,
                 check: checkCustomChoice,
                 extendLabel: slotbookingExtendButton,
                 onExtend: (range, end) => openExtendDialog({
