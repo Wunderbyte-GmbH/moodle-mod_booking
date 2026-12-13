@@ -33,6 +33,7 @@ use cache;
 use context;
 use context_system;
 use core_form\dynamic_form;
+use mod_booking\local\slotbooking\slot_review;
 use mod_booking\singleton_service;
 use mod_booking\subbookings\subbookings_info;
 use moodle_url;
@@ -131,6 +132,16 @@ class bookingpolicy_form extends dynamic_form {
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_cmid($settings->cmid);
 
         $mform->addElement('hidden', 'id', $id);
+
+        // Slot options: "Review booking" - what is about to be booked, above the policy.
+        if (slot_review::is_slot_option((int)$id)) {
+            global $OUTPUT, $USER;
+            $review = slot_review::export_for_template((int)$id, (int)($formdata['userid'] ?? $USER->id));
+            if (!empty($review)) {
+                $mform->addElement('html', $OUTPUT->render_from_template('mod_booking/slotbooking/booking_review', $review));
+            }
+        }
+
         $mform->addElement('html', $bookingsettings->bookingpolicy);
 
         $mform->addElement('advcheckbox', 'bookingpolicy_checkbox', '', get_string('bookingpolicyagree', 'mod_booking'));

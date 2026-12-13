@@ -110,6 +110,9 @@ class prepageinlinestart implements renderable, templatable {
             'remainingpages'   => $this->remainingpages,
             'hasremainingpages' => $this->remainingpages > 0,
             'useinline'        => $this->useinline,
+            // The inline slot calendar books with this button (a review step may follow).
+            'continuelabel'    => strcasecmp($this->skipcondition, 'slotbooking') === 0
+                ? get_string('slot_book_button', 'mod_booking') : get_string('continue'),
         ];
     }
 }

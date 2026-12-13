@@ -35,6 +35,7 @@ import {
     renderSlotList,
 } from 'mod_booking/slotbooking/slot_day_renderers';
 import {openOwnSlotDialog} from 'mod_booking/slotbooking/own_slot_dialog';
+import {setupBookBar} from 'mod_booking/slotbooking/book_bar';
 import Templates from 'core/templates';
 import Notification from 'core/notification';
 import Config from 'core/config';
@@ -991,6 +992,7 @@ export async function init(callsiteoptionid) {
     const slotbookingOwnEditHint = await getString('slot_own_edit_hint', 'mod_booking');
     const slotDayBookableLabel = await getString('slot_calendar_day_bookable', 'mod_booking');
     const slotDayNotBookableLabel = await getString('notbookable', 'mod_booking');
+    const slotbookingBookBarChoose = await getString('slot_bookbar_choose', 'mod_booking');
 
     // The calendar day (as a "YYYY-MM-DD" key) the user was last looking at - declared here (outer
     // scope, not inside setupInteractiveUi) and kept up to date on every day change so it survives a
@@ -1585,6 +1587,12 @@ export async function init(callsiteoptionid) {
                     }
                 });
             }
+
+            // The button that books sticks to the bottom with the chosen range (see book_bar.js).
+            setupBookBar(getValidationTriggerButton(container), customStartInput, customDurationSelect, {
+                timezone,
+                chooseLabel: slotbookingBookBarChoose,
+            });
 
             return;
         }

@@ -37,7 +37,8 @@
         "skipcondition": "slotbooking",
         "remainingpages": 2,
         "hasremainingpages": true,
-        "useinline": false
+        "useinline": false,
+        "continuelabel": "Book"
     }
 }}
 
@@ -60,7 +61,7 @@
                 data-remainingpages="{{remainingpages}}"
                 data-remaininguniqid="{{remaininguniqid}}"
                 data-useinline="{{#useinline}}1{{/useinline}}{{^useinline}}0{{/useinline}}">
-            {{#str}} continue {{/str}}
+            {{continuelabel}}
         </button>
     </div>
     {{/hasremainingpages}}

@@ -2227,3 +2227,117 @@ table[id*="bulkoperationstable"] th {
 .path-mod-booking .bookingnote {
     white-space: pre-wrap;
 }
+
+/* Booking bar of the user-defined slot calendar (amd/src/slotbooking/book_bar.js): the button that
+   books stays at the bottom of the screen with the chosen range. A label or page section that
+   clips its overflow (Moodle's .no-overflow) would turn sticky into static, so it lets it through. */
+.no-overflow:has(.booking-slot-bookbar) {
+    overflow: visible;
+}
+.booking-slot-bookbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .625rem .75rem;
+    background: var(--bs-body-bg, #fff);
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+    box-shadow: 0 -.375rem 1.125rem rgba(0, 0, 0, .08);
+}
+.booking-slot-bookbar-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: auto;
+    font-size: .875rem;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+}
+.booking-slot-bookbar-summary b {
+    display: block;
+    font-size: .95rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.booking-slot-bookbar-summary.is-empty {
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-bookbar .btn {
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+    padding-inline: 1.25rem;
+    font-weight: 700;
+}
+.booking-slot-bookbar .back-container,
+.booking-slot-bookbar .continue-container {
+    margin: 0 !important;
+}
+
+/* "Review booking" of a slot booking (templates/slotbooking/booking_review.mustache). */
+.booking-review {
+    margin: 0 auto 1rem;
+    max-width: 32rem;
+}
+.booking-review-when {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: .5rem;
+    padding: .75rem;
+    border-radius: .875rem;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+.booking-review-when small {
+    display: block;
+    font-size: .72rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-review-when b {
+    display: block;
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+}
+.booking-review-when span {
+    font-size: .85rem;
+}
+.booking-review-arrow {
+    font-size: 1.2rem;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-review-ranges {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-weight: 600;
+}
+.booking-review-rows {
+    margin: .5rem 0 0;
+}
+.booking-review-row {
+    display: flex;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+.booking-review-row dt {
+    flex: 0 0 auto;
+    font-weight: 400;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-review-row dd {
+    min-width: 0;
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.booking-review-total dd {
+    font-size: 1.1rem;
+}
+.booking-review-warning dd {
+    color: var(--bs-danger, #dc3545);
+}
