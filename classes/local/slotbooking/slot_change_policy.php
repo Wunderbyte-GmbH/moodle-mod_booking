@@ -118,6 +118,80 @@ class slot_change_policy {
     }
 
     /**
+     * Whether a booked slot can still be extended: it has not ended yet.
+     *
+     * An extension keeps the start and only moves the end later, so unlike a move or a cancellation
+     * it is possible while the slot is running - nothing that already happened is given up.
+     *
+     * @param int $slotend slot end timestamp
+     * @param int|null $now reference time (defaults to time())
+     * @return bool
+     */
+    public static function slot_extendable(int $slotend, ?int $now = null): bool {
+        return ($now ?? time()) < $slotend;
+    }
+
+    /**
+     * Whether at least one booked slot of the answer can still be extended.
+     *
+     * @param stdClass $answer booking answer record
+     * @param int|null $now reference time (defaults to time())
+     * @return bool
+     */
+    public static function answer_has_extendable_slot(stdClass $answer, ?int $now = null): bool {
+        $slots = slot_answer::get_slot_data($answer)['slots'] ?? [];
+        foreach (is_array($slots) ? $slots : [] as $slot) {
+            if (is_array($slot) && self::slot_extendable((int)($slot['end'] ?? 0), $now)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The current slots a new selection extends: same start, a later end, not ended yet.
+     *
+     * Each current slot that is given up (not in the new selection) is paired with at most one
+     * added slot that starts at the same time and ends later.
+     *
+     * @param array $currentkeys current slot keys ("start:end")
+     * @param array $newkeys new slot keys ("start:end")
+     * @param int|null $now reference time (defaults to time())
+     * @return array<string, string> current key => new key
+     */
+    public static function extensions(array $currentkeys, array $newkeys, ?int $now = null): array {
+        $removed = array_values(array_diff($currentkeys, $newkeys));
+        $added = array_values(array_diff($newkeys, $currentkeys));
+        $pairs = [];
+        foreach ($removed as $old) {
+            [$oldstart, $oldend] = array_map('intval', explode(':', $old . ':0'));
+            foreach ($added as $index => $new) {
+                [$newstart, $newend] = array_map('intval', explode(':', $new . ':0'));
+                if ($newstart === $oldstart && $newend > $oldend && self::slot_extendable($oldend, $now)) {
+                    $pairs[$old] = $new;
+                    unset($added[$index]);
+                    break;
+                }
+            }
+        }
+        return $pairs;
+    }
+
+    /**
+     * Whether a new selection only extends current slots: every given-up slot is extended.
+     *
+     * @param array $currentkeys current slot keys ("start:end")
+     * @param array $newkeys new slot keys ("start:end")
+     * @param int|null $now reference time (defaults to time())
+     * @return bool
+     */
+    public static function is_pure_extension(array $currentkeys, array $newkeys, ?int $now = null): bool {
+        $removed = array_diff($currentkeys, $newkeys);
+        return !empty($removed) && count($newkeys) === count($currentkeys)
+            && count(self::extensions($currentkeys, $newkeys, $now)) === count($removed);
+    }
+
+    /**
      * Whether every booked slot is still actionable (gates a full-answer cancellation).
      *
      * Returns false for an answer with no slots.

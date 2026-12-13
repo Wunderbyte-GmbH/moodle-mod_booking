@@ -1,0 +1,89 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_booking/slotbooking/booking_extension
+
+    "Extend booking": the booked slot, how long it can be extended, and for each possible new end
+    what changes. The quick-choice buttons are added by mod_booking/slotbooking/extend_dialog from
+    the "newend" select; the block of the selected end is shown, the others are hidden.
+
+    Example context (json):
+    {
+        "current": "Sun, 13 Dec, 09:30 – 13:30",
+        "start": {"date": "Sun, 13 Dec", "time": "09:30"},
+        "oldend": {"date": "Sun, 13 Dec", "time": "13:30"},
+        "hasoptions": true,
+        "ownpercent": 45,
+        "taken": true,
+        "takenpercent": 72,
+        "freeuntil": "16:00",
+        "choices": [
+            {"value": 1797163200, "first": true, "fullday": false, "step": "+1 h", "endtime": "14:30", "addedpercent": 10,
+             "end": {"date": "Sun, 13 Dec", "time": "14:30"},
+             "rows": [{"label": "New duration", "value": "5 hours", "total": false, "warning": false}]}
+        ]
+    }
+}}
+<div class="booking-extension text-start" data-region="booking-extension">
+    <p class="booking-extension-current">{{#str}}slot_extend_current, mod_booking, {{current}}{{/str}}</p>
+    {{#hasoptions}}
+    <div>
+        <div class="booking-extension-bar" aria-hidden="true">
+            <i class="booking-extension-own" style="width: {{ownpercent}}%"></i>
+            {{#choices}}
+            <i class="booking-extension-add" data-value="{{value}}" style="left: {{ownpercent}}%; width: {{addedpercent}}%"{{^first}} hidden{{/first}}></i>
+            {{/choices}}
+            {{#taken}}<i class="booking-extension-taken" style="left: {{takenpercent}}%"></i>{{/taken}}
+        </div>
+        <div class="booking-extension-scale">
+            <span>{{start.time}}</span>
+            {{#taken}}<span>{{#str}}slot_extend_taken_from, mod_booking, {{freeuntil}}{{/str}}</span>{{/taken}}
+        </div>
+    </div>
+    {{#taken}}<p class="booking-extension-free">{{#str}}slot_extend_free_until, mod_booking, {{freeuntil}}{{/str}}</p>{{/taken}}
+    <div class="booking-extension-chips" data-region="booking-extension-chips" role="group"
+        aria-label="{{#str}}slot_extend_quick, mod_booking{{/str}}"></div>
+    {{#choices}}
+    <div class="booking-extension-choice" data-value="{{value}}" data-step="{{step}}" data-endtime="{{endtime}}" data-fullday="{{#fullday}}1{{/fullday}}{{^fullday}}0{{/fullday}}"{{^first}} hidden{{/first}}>
+        <div class="booking-review-when">
+            <div class="booking-extension-old">
+                <small>{{#str}}slot_extend_oldend, mod_booking{{/str}}</small>
+                <b>{{oldend.time}}</b>
+                <span>{{oldend.date}}</span>
+            </div>
+            <div class="booking-review-arrow" aria-hidden="true">→</div>
+            <div class="booking-extension-new">
+                <small>{{#str}}slot_extend_newend, mod_booking{{/str}}</small>
+                <b>{{end.time}}</b>
+                <span>{{end.date}}</span>
+            </div>
+        </div>
+        <dl class="booking-review-rows">
+            {{#rows}}
+            <div class="booking-review-row{{#total}} booking-review-total{{/total}}{{#warning}} booking-review-warning{{/warning}}">
+                <dt>{{label}}</dt>
+                <dd>{{value}}</dd>
+            </div>
+            {{/rows}}
+        </dl>
+    </div>
+    {{/choices}}
+    {{/hasoptions}}
+    {{^hasoptions}}
+    <div class="alert alert-info mb-0">{{#str}}slot_extend_none, mod_booking{{/str}}</div>
+    {{/hasoptions}}
+</div>

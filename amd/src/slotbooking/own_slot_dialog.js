@@ -36,6 +36,7 @@ import ModalForm from 'core_form/modalform';
 import Notification from 'core/notification';
 import {get_string as getString} from 'core/str';
 import {releaseSlots} from 'mod_booking/slotbooking/repository';
+import {openExtendDialog} from 'mod_booking/slotbooking/extend_dialog';
 
 /**
  * Delete (release) the booked slot after confirmation.
@@ -111,15 +112,51 @@ const addDeleteButton = async(modalForm, range, optionid, onChanged) => {
 };
 
 /**
+ * Add "Extend" to the modal footer: it swaps this dialog for "Extend booking".
+ *
+ * @param {ModalForm} modalForm
+ * @param {object} range own booked range
+ * @param {number} optionid
+ * @param {function} onChanged
+ * @return {Promise<void>}
+ */
+const addExtendButton = async(modalForm, range, optionid, onChanged) => {
+    const footer = modalForm.modal.getFooter()[0];
+    if (!footer || footer.querySelector('[data-action="own-slot-extend"]')) {
+        return;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-outline-primary text-nowrap';
+    button.dataset.action = 'own-slot-extend';
+    button.textContent = await getString('slot_extend_button', 'mod_booking');
+    button.addEventListener('click', () => {
+        const slotkey = modalForm.getFormNode()?.querySelector('input[name="slotkey"]')?.value || String(range.slotkey);
+        modalForm.modal.hide();
+        openExtendDialog({optionid, baid: Number(range.baid), slotkey}, onChanged);
+    });
+    const save = footer.querySelector('[data-action="save"]');
+    if (save) {
+        save.before(button);
+    } else {
+        footer.append(button);
+    }
+};
+
+/**
  * Open the edit dialog for one own booked range.
  *
- * @param {object} range own booked range from bookedranges (baid, slotkey, canedit, candelete)
+ * @param {object} range own booked range from bookedranges (baid, slotkey, canedit, candelete, canextend)
  * @param {object} daySlot day entry the range was clicked on (optionid)
  * @param {function} onChanged called after the booking was changed or deleted
- * @return {ModalForm}
+ * @return {ModalForm} the edit dialog, or "Extend booking" when the booking can only be extended
  */
 export const openOwnSlotDialog = (range, daySlot, onChanged = () => null) => {
     const optionid = Number(daySlot.optionid || 0);
+    // A running booking (or one past its change deadline) can only be extended.
+    if (!range.canedit && !range.candelete && range.canextend) {
+        return openExtendDialog({optionid, baid: Number(range.baid), slotkey: String(range.slotkey)}, onChanged);
+    }
     const modalForm = new ModalForm({
         formClass: 'mod_booking\\form\\condition\\own_slot_form',
         args: {id: optionid, baid: Number(range.baid), slotkey: String(range.slotkey)},
@@ -134,6 +171,9 @@ export const openOwnSlotDialog = (range, daySlot, onChanged = () => null) => {
         }
         if (range.candelete) {
             addDeleteButton(modalForm, range, optionid, onChanged).catch(Notification.exception);
+        }
+        if (range.canextend) {
+            addExtendButton(modalForm, range, optionid, onChanged).catch(Notification.exception);
         }
     });
 

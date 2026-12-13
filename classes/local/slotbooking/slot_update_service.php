@@ -90,7 +90,7 @@ class slot_update_service {
             // Access guard: own, active booking, opt-in + at least one actionable slot.
             (int)$answer->userid !== $userid
             || (int)$answer->waitinglist !== MOD_BOOKING_STATUSPARAM_BOOKED
-            || !slot_mover::self_rebooking_allowed($optionid, $answer)
+            || !slot_mover::self_change_allowed($optionid, $answer, $newkeys)
         ) {
             throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');
         }
@@ -108,6 +108,9 @@ class slot_update_service {
 
         $newkeys = array_values(array_unique(array_filter(array_map('trim', $newkeys))));
         $newset = array_fill_keys($newkeys, true);
+        // Slots that keep their start and only end later: nothing is given up, so they may be
+        // extended while running, past the change deadline.
+        $extended = slot_change_policy::extensions($currentkeys, $newkeys);
 
         $kept = $removed = $added = [];
         foreach ($currentkeys as $key) {
@@ -131,7 +134,7 @@ class slot_update_service {
         // Locked slots cannot be given up (self-service only; a manager may override).
         if ($isself) {
             foreach ($removed as $key) {
-                if (!empty($lockedset[$key])) {
+                if (!empty($lockedset[$key]) && !isset($extended[$key])) {
                     $errors[] = 'slot_update_locked_kept';
                     break;
                 }
@@ -141,6 +144,9 @@ class slot_update_service {
             $now = time();
             foreach ($removed as $key) {
                 [$start] = self::parse_key($key);
+                if (isset($extended[$key])) {
+                    continue;
+                }
                 if ($start > 0 && !slot_change_policy::slot_actionable($start, $offset, $now)) {
                     $errors[] = 'slot_rebook_slot_started';
                     break;

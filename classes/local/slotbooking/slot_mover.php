@@ -246,8 +246,9 @@ class slot_mover {
             throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');
         }
 
-        // Setting opt-in plus deadline (single source of truth, also used for UI visibility).
-        if (!self::self_rebooking_allowed($optionid, $answer)) {
+        // Setting opt-in plus deadline (single source of truth, also used for UI visibility); an
+        // extension is also possible while the slot is running.
+        if (!self::self_change_allowed($optionid, $answer, $selectedslotkeys)) {
             throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');
         }
 
@@ -283,7 +284,7 @@ class slot_mover {
         if ((int)$answer->waitinglist !== MOD_BOOKING_STATUSPARAM_BOOKED) {
             throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');
         }
-        if (!self::self_rebooking_allowed($optionid, $answer)) {
+        if (!self::self_change_allowed($optionid, $answer, $selectedslotkeys)) {
             throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');
         }
         self::guard_given_up_slots_actionable($answer, $selectedslotkeys);
@@ -764,6 +765,51 @@ class slot_mover {
     }
 
     /**
+     * Whether the user may extend one of the answer's slots themselves.
+     *
+     * Same opt-in as rebooking, but instead of a slot before its change deadline it needs a slot
+     * that has not ended yet: extending keeps the start and only adds time at the end.
+     *
+     * @param int $optionid booking option id
+     * @param stdClass $answer booking answer record
+     * @return bool
+     */
+    public static function self_extension_allowed(int $optionid, stdClass $answer): bool {
+        $config = self::get_slot_config($optionid);
+        if (empty($config) || empty($config->allow_self_rebooking)) {
+            return false;
+        }
+        if ((int)($answer->waitinglist ?? -1) !== MOD_BOOKING_STATUSPARAM_BOOKED) {
+            return false;
+        }
+        if (enrollink::get_managing_bundle_of_member_answer($answer) !== null) {
+            return false;
+        }
+        return slot_change_policy::answer_has_extendable_slot($answer);
+    }
+
+    /**
+     * Whether the user may change the answer's slots to the selection: a rebooking, or an extension.
+     *
+     * @param int $optionid booking option id
+     * @param stdClass $answer booking answer record
+     * @param array $selectedslotkeys new slot keys ("start:end")
+     * @return bool
+     */
+    public static function self_change_allowed(int $optionid, stdClass $answer, array $selectedslotkeys): bool {
+        if (self::self_rebooking_allowed($optionid, $answer)) {
+            return true;
+        }
+        $currentkeys = array_map(
+            static fn(array $slot): string => $slot['start'] . ':' . $slot['end'],
+            self::extract_current_slots($answer)
+        );
+        $newkeys = array_values(array_unique(array_filter(array_map('trim', $selectedslotkeys))));
+        return slot_change_policy::is_pure_extension($currentkeys, $newkeys)
+            && self::self_extension_allowed($optionid, $answer);
+    }
+
+    /**
      * Return the user's own BOOKED answer iff self-service rebooking is allowed for it.
      *
      * Single source of truth for UI gating (alreadybooked step-back + slotmove condition):
@@ -869,10 +915,21 @@ class slot_mover {
             true
         );
 
-        foreach (self::extract_current_slots($answer) as $slot) {
+        $currentslots = self::extract_current_slots($answer);
+        $extended = slot_change_policy::extensions(
+            array_map(static fn(array $slot): string => $slot['start'] . ':' . $slot['end'], $currentslots),
+            array_keys($selectedset),
+            $now
+        );
+
+        foreach ($currentslots as $slot) {
             $key = $slot['start'] . ':' . $slot['end'];
             if (!empty($selectedset[$key])) {
                 // Reselected (kept) slot — not given up; a locked slot may always be kept.
+                continue;
+            }
+            if (isset($extended[$key])) {
+                // Extended (same start, later end) - nothing is given up, even while it runs.
                 continue;
             }
             // A slot may only be given up while it is still actionable (before its relative deadline).
