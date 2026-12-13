@@ -21,6 +21,11 @@
  * ("Sat, 19.12. · 10:00–16:00", "6 hours"). Without a chosen start it is disabled and says what
  * is still missing, so "Book" never sends an incomplete choice.
  *
+ * Above the button the bar shows what is wrong with the choice (it overlaps another booking, the
+ * server refused it) instead of a notification at the top of the page, out of sight on a phone.
+ * A choice that continues one of the user's own bookings turns the button into "Extend": that
+ * booking gets a later end instead of a second booking being made next to it.
+ *
  * @module     mod_booking/slotbooking/book_bar
  * @copyright  2026 Wunderbyte GmbH <info@wunderbyte.at>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -28,6 +33,7 @@
 
 const BAR_CLASS = 'booking-slot-bookbar';
 const SUMMARY_CLASS = 'booking-slot-bookbar-summary';
+const MESSAGE_CLASS = 'booking-slot-bookbar-message';
 
 /**
  * Element that becomes the sticky bar: the footer of the prepage, or the row of the inline button.
@@ -92,6 +98,47 @@ export const periodLabel = (start, end, timezone) => {
 };
 
 /**
+ * The message line of a bar, created on first use.
+ *
+ * @param {HTMLElement} bar
+ * @return {HTMLElement}
+ */
+const messageFor = (bar) => {
+    let message = bar.querySelector('.' + MESSAGE_CLASS);
+    if (!message) {
+        message = document.createElement('div');
+        message.className = MESSAGE_CLASS;
+        message.setAttribute('role', 'status');
+        message.hidden = true;
+        bar.insertBefore(message, bar.firstChild);
+    }
+    return message;
+};
+
+/**
+ * Show a message right above the button of the booking bar in the container.
+ *
+ * @param {HTMLElement} container element that holds the bar (the prepage or its form)
+ * @param {string} text the message; empty hides it
+ * @param {string} type 'error' or 'info'
+ * @return {boolean} whether there is a bar to show it in
+ */
+export const showBarMessage = (container, text, type = 'error') => {
+    const bar = container?.querySelector('.' + BAR_CLASS)
+        || container?.closest('.modal-content, .booking-slotbooking-prepage, body')?.querySelector('.' + BAR_CLASS);
+    if (!bar) {
+        return false;
+    }
+    const message = messageFor(bar);
+    message.textContent = text || '';
+    message.hidden = !text;
+    message.classList.toggle('is-error', type === 'error');
+    message.classList.toggle('is-info', type !== 'error');
+    message.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    return true;
+};
+
+/**
  * Wire (or refresh) the booking bar.
  *
  * @param {HTMLElement|null} button the button that books
@@ -100,9 +147,18 @@ export const periodLabel = (start, end, timezone) => {
  * @param {object} options
  * @param {string} options.timezone time zone of the form
  * @param {string} options.chooseLabel text while nothing is chosen
+ * @param {function} [options.check] (start, end) => null, {conflict: string} or {extend: range, message: string}
+ * @param {function} [options.onExtend] (range, end) => void, instead of booking when the choice extends
+ * @param {string} [options.extendLabel] button text when the choice extends an own booking
  * @return {void}
  */
-export const setupBookBar = (button, startInput, durationSelect, {timezone, chooseLabel}) => {
+export const setupBookBar = (button, startInput, durationSelect, {
+    timezone,
+    chooseLabel,
+    check = () => null,
+    onExtend = null,
+    extendLabel = '',
+}) => {
     if (!button || !startInput || !durationSelect) {
         return;
     }
@@ -119,10 +175,35 @@ export const setupBookBar = (button, startInput, durationSelect, {timezone, choo
         bar.insertBefore(summary, bar.firstChild);
     }
 
+    if (button.dataset.bookLabel === undefined) {
+        button.dataset.bookLabel = button.textContent.trim();
+    }
+
+    // What the bar does on a click, read by the click handler below (bound once per bar).
+    bar.bookBarState = {mode: 'book', range: null, end: 0, onExtend};
+    if (bar.dataset.bookBarClickBound !== '1') {
+        bar.dataset.bookBarClickBound = '1';
+        // Capture: runs before the button's own handlers, which would book.
+        bar.addEventListener('click', (event) => {
+            const state = bar.bookBarState;
+            if (state?.mode !== 'extend' || !event.target.closest('.btn') || typeof state.onExtend !== 'function') {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            state.onExtend(state.range, state.end);
+        }, true);
+    }
+
     const update = () => {
         const start = Number(startInput.value || 0);
         const duration = Number(durationSelect.value || 0);
-        const ready = start > 0 && duration > 0;
+        const chosen = start > 0 && duration > 0;
+        const result = chosen ? check(start, start + duration) : null;
+        const extend = Boolean(result?.extend && onExtend && extendLabel);
+        const conflict = !extend && Boolean(result?.conflict);
+        const ready = chosen && !conflict;
+
         summary.textContent = '';
         summary.classList.toggle('is-empty', !ready);
         if (ready) {
@@ -132,17 +213,26 @@ export const setupBookBar = (button, startInput, durationSelect, {timezone, choo
             length.textContent = durationSelect.selectedOptions[0]?.textContent || '';
             summary.append(period, length);
         } else {
-            summary.textContent = chooseLabel;
+            summary.textContent = chosen ? '' : chooseLabel;
         }
+        showBarMessage(bar.parentElement || bar, conflict ? result.conflict : (extend ? result.message || '' : ''),
+            conflict ? 'error' : 'info');
+
+        bar.bookBarState = {mode: extend ? 'extend' : 'book', range: extend ? result.extend : null,
+            end: start + duration, onExtend};
+        button.textContent = extend ? extendLabel : button.dataset.bookLabel;
         button.classList.toggle('disabled', !ready);
         button.setAttribute('aria-disabled', ready ? 'false' : 'true');
     };
 
     // The start input is part of the form and replaced on every reload; bind each new one once.
+    // The handler is kept on the input, so a later setup (new day, new options) replaces it.
+    startInput.bookBarUpdate = update;
     if (startInput.dataset.bookBarBound !== '1') {
         startInput.dataset.bookBarBound = '1';
-        startInput.addEventListener('change', update);
-        durationSelect.addEventListener('change', update);
+        const run = () => startInput.bookBarUpdate?.();
+        startInput.addEventListener('change', run);
+        durationSelect.addEventListener('change', run);
     }
     update();
 };

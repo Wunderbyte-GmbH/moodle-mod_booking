@@ -36,6 +36,7 @@ use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_availability;
 use mod_booking\local\slotbooking\slot_change_policy;
 use mod_booking\local\slotbooking\slot_dto;
+use mod_booking\local\slotbooking\slot_extension;
 use mod_booking\local\slotbooking\slot_mover;
 use mod_booking\local\slotbooking\slot_notice_policy;
 use mod_booking\local\slotbooking\slot_validity;
@@ -797,11 +798,11 @@ class slotbooking_form extends dynamic_form {
      * Mirrors the gates of the services that commit the change, so the timeline only offers what
      * would actually go through: editing is the self-service update (slot_update_service), deleting
      * is the per-slot release (release_slots webservice). Both need the slot to be still before its
-     * change deadline.
+     * change deadline. Extending (slot_extension) only needs the slot not to have ended yet.
      *
      * @param int $optionid booking option id
      * @param int $userid the viewing user
-     * @return array<string, array{baid: int, canedit: bool, candelete: bool}>
+     * @return array<string, array{baid: int, canedit: bool, candelete: bool, canextend: bool}>
      */
     private static function get_own_slot_actions(int $optionid, int $userid): array {
         global $DB, $USER;
@@ -821,9 +822,12 @@ class slotbooking_form extends dynamic_form {
         $offset = slot_change_policy::resolve_deadline_minutes($optionid);
         $now = time();
 
+        $extendable = $mayself && slot_extension::supported($optionid);
+
         $actions = [];
         foreach ($DB->get_records_list('booking_answers', 'id', $answerids) as $answer) {
             $editable = $mayself && slot_mover::self_rebooking_allowed($optionid, $answer);
+            $mayextend = $extendable && slot_mover::self_extension_allowed($optionid, $answer);
             foreach ((slot_answer::get_slot_data($answer)['slots'] ?? []) as $slot) {
                 if (!is_array($slot) || empty($slot['start']) || empty($slot['end'])) {
                     continue;
@@ -833,6 +837,8 @@ class slotbooking_form extends dynamic_form {
                     'baid' => (int)$answer->id,
                     'canedit' => $actionable,
                     'candelete' => $actionable && $mayrelease,
+                    // Extending keeps the start: possible until the slot has ended, also while it runs.
+                    'canextend' => $mayextend && slot_change_policy::slot_extendable((int)$slot['end'], $now),
                 ];
             }
         }
@@ -1040,7 +1046,8 @@ class slotbooking_form extends dynamic_form {
                     // Edit/delete in the timeline (see condition/slotBooking.js): the slot key and
                     // answer the services need, plus what the user is allowed to do with it.
                     $key = $range['start'] . ':' . $range['end'];
-                    $actions = $ownslotactions[$key] ?? ['baid' => 0, 'canedit' => false, 'candelete' => false];
+                    $actions = $ownslotactions[$key]
+                        ?? ['baid' => 0, 'canedit' => false, 'candelete' => false, 'canextend' => false];
                     $range['slotkey'] = $key;
                     $range += $actions;
                 }
