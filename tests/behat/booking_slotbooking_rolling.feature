@@ -35,7 +35,7 @@ Feature: Slot booking option of type "rolling" covers buffer conflicts, calendar
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I click on "09:00 - 09:30" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Continue"
+    And I follow "Book"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     And I log out
@@ -71,7 +71,7 @@ Feature: Slot booking option of type "rolling" covers buffer conflicts, calendar
     When I click on "Add to cart" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I click on "09:00 - 09:30" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Continue"
+    And I follow "Book"
     Then I should see "Thank you! You have successfully put Rolling priced option into the shopping cart." in the ".modal-dialog.modal-xl .modalMainContent" "css_element"
     When I click on "Proceed to checkout" "text" in the ".modal-dialog.modal-xl .modalFooter" "css_element"
     And I wait to be redirected

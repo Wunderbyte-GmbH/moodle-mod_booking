@@ -1,0 +1,64 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_booking/slotbooking/booking_review
+
+    "Review booking" of a slot booking: what is about to be booked, above the booking policy.
+
+    Example context (json):
+    {
+        "single": true,
+        "start": {"date": "Saturday, 19 December 2026", "time": "10:00"},
+        "end": {"date": "Saturday, 19 December 2026", "time": "16:00"},
+        "ranges": [],
+        "rows": [
+            {"label": "Booking option", "value": "Electric car", "total": false, "warning": false},
+            {"label": "Duration", "value": "6 hours", "total": false, "warning": false},
+            {"label": "Price", "value": "30.00 EUR", "total": true, "warning": false}
+        ]
+    }
+}}
+<div class="booking-review text-start">
+    {{#single}}
+    <div class="booking-review-when">
+        <div>
+            <small>{{#str}}slot_review_start, mod_booking{{/str}}</small>
+            <b>{{start.time}}</b>
+            <span>{{start.date}}</span>
+        </div>
+        <div class="booking-review-arrow" aria-hidden="true">→</div>
+        <div>
+            <small>{{#str}}slot_review_end, mod_booking{{/str}}</small>
+            <b>{{end.time}}</b>
+            <span>{{end.date}}</span>
+        </div>
+    </div>
+    {{/single}}
+    {{^single}}
+    <ul class="booking-review-ranges">
+        {{#ranges}}<li>{{label}}</li>{{/ranges}}
+    </ul>
+    {{/single}}
+    <dl class="booking-review-rows">
+        {{#rows}}
+        <div class="booking-review-row{{#total}} booking-review-total{{/total}}{{#warning}} booking-review-warning{{/warning}}">
+            <dt>{{label}}</dt>
+            <dd>{{value}}</dd>
+        </div>
+        {{/rows}}
+    </dl>
+</div>
