@@ -3212,6 +3212,7 @@ $string['overrideoperator:and'] = 'AND';
 $string['overrideoperator:or'] = 'OR';
 $string['overwriteblockingwarnings'] = 'Overwrite blocking warnings with text below';
 $string['page:bookingpolicy'] = 'Booking policy';
+$string['page:bookingreview'] = 'Review booking';
 $string['page:bookitbutton'] = 'Book';
 $string['page:checkout'] = 'Checkout';
 $string['page:confirmation'] = 'Booking complete';
@@ -4246,6 +4247,8 @@ Without this setting, participants can only cancel their whole booking.
 
 Only slots before the "Move/cancel deadline" can be changed. If a participant moves to a more expensive slot, the difference goes to the shopping cart. For a cheaper slot, the difference is refunded as credit.';
 $string['slot_allow_self_rebooking_hint'] = 'Participants can cancel their whole booking, but they cannot cancel single slots or move slots. Tick "Allow rebooking" for that.';
+$string['slot_book_button'] = 'Book';
+$string['slot_bookbar_choose'] = 'Choose day, start and duration';
 $string['slot_booked_event_description'] = 'User with id {$a->adminid} created slot booking answer {$a->baid} (option {$a->optionid}) for user {$a->userid} with {$a->slotcount} slot(s).';
 $string['slot_booked_event_name'] = 'Booking slot booked';
 $string['slot_booked_examiners'] = 'Examiners';
@@ -4411,6 +4414,13 @@ $string['slot_release_policy_blocked'] = 'Cancelling slots is not possible for t
 $string['slot_report_numslots'] = 'Booked slots';
 $string['slot_report_price'] = 'Slot price paid';
 $string['slot_report_teachers'] = 'Assigned examiners';
+$string['slot_review_confirm'] = 'Confirm booking';
+$string['slot_review_duration'] = 'Duration';
+$string['slot_review_end'] = 'End';
+$string['slot_review_location'] = 'Location';
+$string['slot_review_option'] = 'Booking option';
+$string['slot_review_price'] = 'Price';
+$string['slot_review_start'] = 'Start';
 $string['slot_rule_active_range'] = 'Active range';
 $string['slot_rule_activefrom'] = 'Active from';
 $string['slot_rule_activeuntil'] = 'Active until';

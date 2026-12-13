@@ -3228,6 +3228,7 @@ $string['overrideoperator:and'] = 'UND';
 $string['overrideoperator:or'] = 'ODER';
 $string['overwriteblockingwarnings'] = 'Warnungen mit unten stehendem Text überschreiben';
 $string['page:bookingpolicy'] = 'Buchungsbedingungen';
+$string['page:bookingreview'] = 'Buchung prüfen';
 $string['page:bookitbutton'] = 'Buchen';
 $string['page:checkout'] = 'Zur Bezahlung';
 $string['page:confirmation'] = 'Buchung abgeschlossen';
@@ -4258,6 +4259,8 @@ Ohne diese Einstellung können Teilnehmer:innen nur ihre ganze Buchung storniere
 
 Nur Slots vor der „Frist zum Umbuchen/Stornieren“ können geändert werden. Wird auf einen teureren Slot verschoben, kommt die Differenz in den Warenkorb. Bei einem günstigeren Slot wird die Differenz als Guthaben erstattet.';
 $string['slot_allow_self_rebooking_hint'] = 'Teilnehmer:innen können ihre ganze Buchung stornieren, aber keine einzelnen Slots stornieren oder verschieben. Aktivieren Sie dafür „Umbuchen erlauben“.';
+$string['slot_book_button'] = 'Buchen';
+$string['slot_bookbar_choose'] = 'Tag, Beginn und Dauer wählen';
 $string['slot_booked_event_description'] = 'Benutzer:in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer:in {$a->userid} mit {$a->slotcount} Slot(s) erstellt.';
 $string['slot_booked_event_name'] = 'Buchungsslot gebucht';
 $string['slot_booked_examiners'] = 'Prüfer:innen';
@@ -4423,6 +4426,13 @@ $string['slot_release_policy_blocked'] = 'Das Stornieren von Slots ist bei diese
 $string['slot_report_numslots'] = 'Gebuchte Slots';
 $string['slot_report_price'] = 'Bezahlter Slot-Preis';
 $string['slot_report_teachers'] = 'Zugewiesene Pruefer:innen';
+$string['slot_review_confirm'] = 'Verbindlich buchen';
+$string['slot_review_duration'] = 'Dauer';
+$string['slot_review_end'] = 'Ende';
+$string['slot_review_location'] = 'Ort';
+$string['slot_review_option'] = 'Buchungsoption';
+$string['slot_review_price'] = 'Preis';
+$string['slot_review_start'] = 'Beginn';
 $string['slot_rule_active_range'] = 'Aktiver Zeitraum';
 $string['slot_rule_activefrom'] = 'Aktiv ab';
 $string['slot_rule_activeuntil'] = 'Aktiv bis';
