@@ -2439,7 +2439,8 @@ table[id*="bulkoperationstable"] th {
     display: none;
 }
 
-/* User-defined slots, start/end mode: date and time fields for start and end (native pickers). */
+/* User-defined slots, start/end mode: day and time buttons for start and end (own picker, see
+   amd/src/slotbooking/time_sheet.js). */
 .booking-slot-startend {
     display: grid;
     gap: .75rem;
@@ -2461,10 +2462,294 @@ table[id*="bulkoperationstable"] th {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: .5rem;
 }
-.booking-slot-startend-pair .form-control {
-    min-height: 2.75rem;
-    font-size: 1rem;
+.booking-slot-startend-pick {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 3.25rem;
+    padding: 0 .75rem;
+    border: 1.5px solid var(--bs-border-color, #dee2e6);
+    border-radius: .75rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-emphasis-color, #1d2125);
+    font-size: 1.05rem;
     font-weight: 600;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+.booking-slot-startend-pick:hover:not(:disabled) {
+    border-color: var(--bs-primary, #0f6cbf);
+}
+.booking-slot-startend-pick:disabled {
+    opacity: .5;
+}
+.booking-slot-startend-weekday {
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-startend-chev {
+    margin-left: auto;
+    font-size: .9rem;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-startend-duration {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .8rem;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-startend-duration::before,
+.booking-slot-startend-duration::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--bs-border-color, #dee2e6);
+}
+.booking-slot-startend-duration:empty {
+    display: none;
+}
+
+/* The own picker: a sheet from the bottom on phones, a dialog in the middle on wider screens. */
+.booking-slot-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(16, 24, 40, .45);
+}
+.booking-slot-sheet {
+    display: grid;
+    gap: .75rem;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1rem calc(.875rem + env(safe-area-inset-bottom, 0px));
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #1d2125);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .18);
+}
+@media (min-width: 576px) {
+    .booking-slot-sheet-wrap {
+        align-items: center;
+        padding: 1rem;
+    }
+    .booking-slot-sheet {
+        max-width: 30rem;
+        padding: 1.375rem;
+        border-radius: 1.25rem;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .booking-slot-sheet {
+        animation: booking-slot-sheet-rise .18s ease-out;
+    }
+}
+@keyframes booking-slot-sheet-rise {
+    from {
+        transform: translateY(24px);
+        opacity: .6;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+.booking-slot-sheet-head {
+    display: flex;
+    align-items: baseline;
+    gap: .625rem;
+}
+.booking-slot-sheet-head b {
+    font-size: 1.15rem;
+}
+.booking-slot-sheet-sub {
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-x {
+    margin-left: auto;
+    padding: 0 .25rem;
+    border: 0;
+    background: none;
+    font-size: 1.6rem;
+    line-height: 1;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-lab {
+    font-size: .75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-days {
+    display: flex;
+    gap: .375rem;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+.booking-slot-sheet-days button {
+    flex: 0 0 auto;
+    min-width: 4rem;
+    padding: .375rem .5rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: .75rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-emphasis-color, #1d2125);
+    font-weight: 700;
+    line-height: 1.2;
+}
+.booking-slot-sheet-days button small {
+    display: block;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-hours,
+.booking-slot-sheet-minutes {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .375rem;
+}
+.booking-slot-sheet-minutes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.booking-slot-sheet-hours button,
+.booking-slot-sheet-minutes button {
+    min-height: 3rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: .75rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-emphasis-color, #1d2125);
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.booking-slot-sheet-days button[aria-pressed="true"],
+.booking-slot-sheet-hours button[aria-pressed="true"],
+.booking-slot-sheet-minutes button[aria-pressed="true"],
+.booking-slot-sheet-day[aria-pressed="true"] {
+    border-color: var(--bs-primary, #0f6cbf);
+    background: var(--bs-primary, #0f6cbf);
+    color: #fff;
+}
+.booking-slot-sheet-days button[aria-pressed="true"] small {
+    color: rgba(255, 255, 255, .8);
+}
+.booking-slot-sheet-days button:disabled {
+    opacity: .35;
+}
+.booking-slot-sheet-hours button:disabled,
+.booking-slot-sheet-minutes button:disabled,
+.booking-slot-sheet-day:disabled {
+    background: var(--bs-tertiary-bg, #f2f0ec);
+    color: #a9a6a0;
+}
+.booking-slot-sheet-hours button.busy:disabled {
+    background: repeating-linear-gradient(135deg, #e4e1db 0 5px, #f1efea 5px 10px);
+}
+.booking-slot-sheet-preview {
+    padding: .625rem .75rem;
+    border-radius: .75rem;
+    background: var(--bs-tertiary-bg, #f5f1eb);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.booking-slot-sheet-preview small {
+    display: block;
+    font-weight: 500;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: .5rem;
+}
+.booking-slot-sheet-foot .btn {
+    min-height: 3.125rem;
+    border-radius: .75rem;
+    font-weight: 700;
+}
+.booking-slot-sheet-cancel--wide {
+    grid-column: 1 / -1;
+}
+.booking-slot-sheet-month {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.booking-slot-sheet-month .btn {
+    width: 3rem;
+    height: 3rem;
+    border-radius: .75rem;
+    font-size: 1.6rem;
+    line-height: 1;
+}
+.booking-slot-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: .3rem;
+}
+.booking-slot-sheet-dow {
+    padding: 2px 0;
+    text-align: center;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.booking-slot-sheet-day {
+    height: 2.875rem;
+    padding: .25rem .375rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: .625rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-emphasis-color, #1d2125);
+    font-weight: 700;
+    text-align: left;
+}
+
+/* Start/end mode: the month marks the days from start to end (see dayMark in slotCalendarPicker.js). */
+.booking-slot-calendar-day-btn.booking-slot-day-range-end {
+    --bs-btn-bg: var(--booking-slot-range, #2e8b57);
+    --bs-btn-border-color: var(--booking-slot-range, #2e8b57);
+    --bs-btn-color: #fff;
+    --bs-btn-hover-bg: var(--booking-slot-range, #2e8b57);
+    --bs-btn-hover-border-color: var(--booking-slot-range, #2e8b57);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-active-bg: var(--booking-slot-range, #2e8b57);
+    --bs-btn-active-color: #fff;
+    background-color: var(--booking-slot-range, #2e8b57);
+    border-color: var(--booking-slot-range, #2e8b57);
+    color: #fff;
+}
+.booking-slot-calendar-day-btn.booking-slot-day-range-span {
+    --bs-btn-bg: var(--booking-slot-range-band, #d5efdf);
+    --bs-btn-border-color: #a6d6b9;
+    --bs-btn-color: var(--bs-body-color, #1d2125);
+    --bs-btn-hover-bg: var(--booking-slot-range-band, #d5efdf);
+    --bs-btn-hover-color: var(--bs-body-color, #1d2125);
+    background-color: var(--booking-slot-range-band, #d5efdf);
+    border-color: #a6d6b9;
+    color: var(--bs-body-color, #1d2125);
+}
+.booking-slot-calendar-day-btn.booking-slot-day-range-far {
+    opacity: .45;
+}
+.booking-slot-range-hint {
+    min-height: 1.2em;
+}
+.booking-slot-range-hint-range {
+    color: var(--booking-slot-range, #2e8b57);
 }
 .booking-slot-startend-chips {
     display: flex;

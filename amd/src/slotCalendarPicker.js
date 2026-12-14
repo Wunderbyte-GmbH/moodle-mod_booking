@@ -185,6 +185,12 @@ export class SlotCalendarPicker {
         // instead, so it must not appear twice.
         this.showSelectionInfo = options.showSelectionInfo !== false;
         this.timezone = String(options.timezone || '').trim();
+        // Picking a range of days (user-defined slots, start/end mode): dayClick() may take over a
+        // day click (returns true when it did), dayMark() marks a day as range end ('end'), inside
+        // the range ('span') or out of reach ('far'), onDayHover() follows the pointer over the days.
+        this.dayClick = typeof options.dayClick === 'function' ? options.dayClick : null;
+        this.dayMark = typeof options.dayMark === 'function' ? options.dayMark : null;
+        this.onDayHover = typeof options.onDayHover === 'function' ? options.onDayHover : null;
 
 
         // Per-day slot representation: 'list' (flat buttons, built-in) or 'timeline' (the shared
@@ -226,6 +232,9 @@ export class SlotCalendarPicker {
 
         this.prepareData();
         this.buildLayout();
+        if (this.onDayHover) {
+            this.calendarGrid.addEventListener('mouseleave', () => this.onDayHover(''));
+        }
         this.render();
         this.emitChange();
 
@@ -703,7 +712,31 @@ export class SlotCalendarPicker {
             btn.classList.add('booking-slot-day-full', 'bg-danger-subtle', 'border-danger-subtle',
                 'text-danger-emphasis');
         }
+        this.applyDayMark(btn, dayKey);
         return dayHasCurrent;
+    }
+
+    /**
+     * Mark a day button as part of a range of days (see dayMark in the constructor).
+     *
+     * @param {HTMLElement} btn the day button
+     * @param {string} dayKey the day key ("YYYY-MM-DD")
+     */
+    applyDayMark(btn, dayKey) {
+        btn.classList.remove('booking-slot-day-range-end', 'booking-slot-day-range-span', 'booking-slot-day-range-far');
+        const mark = this.dayMark ? String(this.dayMark(dayKey) || '') : '';
+        if (mark) {
+            btn.classList.add(`booking-slot-day-range-${mark}`);
+        }
+    }
+
+    /**
+     * Re-apply the range marks to the days shown, without rebuilding the grid (cheap enough for
+     * every pointer move over the days).
+     */
+    refreshMarks() {
+        this.calendarGrid.querySelectorAll('.booking-slot-calendar-day-btn[data-daykey]')
+            .forEach(btn => this.applyDayMark(btn, btn.dataset.daykey));
     }
 
     setSlotFilter(fn) {
@@ -840,6 +873,7 @@ export class SlotCalendarPicker {
             btn.type = 'button';
             btn.className = 'btn btn-sm w-100 text-start booking-slot-calendar-day-btn';
             btn.style.minHeight = '3.75rem';
+            btn.dataset.daykey = dayKey;
 
             const dayHasCurrent = this.styleDayButton(btn, date, month, dayKey, daySlots);
 
@@ -925,7 +959,16 @@ export class SlotCalendarPicker {
                 }
             }
 
-            btn.addEventListener('click', () => this.selectDay(dayKey));
+            btn.addEventListener('click', () => {
+                if (this.dayClick && this.dayClick(dayKey)) {
+                    return;
+                }
+                this.selectDay(dayKey);
+            });
+            if (this.onDayHover) {
+                btn.addEventListener('mouseenter', () => this.onDayHover(dayKey));
+                btn.addEventListener('focus', () => this.onDayHover(dayKey));
+            }
 
             cell.appendChild(btn);
             this.calendarGrid.appendChild(cell);
