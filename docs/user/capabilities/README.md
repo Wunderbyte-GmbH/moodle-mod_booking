@@ -199,7 +199,7 @@ Moodle capabilities define what each role is allowed to do inside **mod_booking*
 | `mod/booking:viewscheduledmails` | View the queue of scheduled/pending rule emails | *(see note)* |
 | `mod/booking:editscheduledmails` | Edit or cancel scheduled rule emails | manager |
 
-> **`viewsentmessages`** and **`viewbookinghistory`** are checked in addition to the access to the Bookings tracker itself. Teachers of a booking option see both sections of their own option without them. The upgrade to version 10.2.1 gave both to every role that was allowed `viewreports`, `readresponses`, `updatebooking` or `managebookedusers`, in the same contexts. To hide a section from a role, take the capability away from it.
+> **`viewsentmessages`** and **`viewbookinghistory`** are checked in addition to the access to the Bookings tracker itself. Teachers of a booking option need them too (since version 10.2.2; in 10.2.1 they saw both sections of their own option without them). The upgrade to version 10.2.1 gave both to every role that was allowed `viewreports`, `readresponses`, `updatebooking` or `managebookedusers`, in the same contexts. To hide a section from a role, take the capability away from it.
 
 > **`viewscheduledmails`** — The access.php entry uses the key `viewscheduledmails` but the capability may appear as `viewperformance` or `editperformance` in some installations depending on the version. Check `db/access.php` for the exact capability name in your version.
 

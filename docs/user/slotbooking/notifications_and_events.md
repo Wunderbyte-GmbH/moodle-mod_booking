@@ -4,12 +4,20 @@
 
 ---
 
-## Built-in notifications
+## Notifications come from booking rules
 
-Two situations send mail on their own, without any configuration:
+Slot booking sends no mail on its own. Every mail (booking confirmations, reminders, cancellation notices and the mails about a moved slot) is configured with [booking rules](../booking_rules/README.md).
 
-| Situation | Who is informed | Subject / body |
-|-----------|-----------------|----------------|
+Until version 10.2.1 a moved slot sent a fixed mail to the participant, the examiners and the teachers, which could be turned off with the site setting "Send a mail when a slot is moved". Since version 10.2.2 this mail and the setting no longer exist. **Without a rule on the event "Booking slot moved", moving a slot sends no mail.** Two rule templates bring the mails back, with a text you can change:
+
+| Rule template | Recipient |
+|---------------|-----------|
+| **Template - Slot moved - Mail to the participant** | the participant whose slot was moved |
+| **Template - Slot moved - Mail to teachers** | the teachers of the booking option |
+
+Create a booking rule, choose the template, adapt subject and text and save it. The mails then follow the message preferences of the recipients like every other rule mail.
+
+-----------|-----------------|----------------|
 | A participant moves their own slot | the participant | *"Your appointment has been moved"* — *"You have moved your appointment. New time: …"* |
 | | the examiners of that slot | *"A participant has rebooked an appointment"* — *"Participant … has rebooked from … to …"* |
 | Staff move a participant's slot | the participant and the examiners | *"Your booking slot has been moved"* — *"Your booking slot has been moved. New time: … Reason: …"* |
@@ -42,6 +50,7 @@ Inside a rule mail, these placeholders insert the slots carried by the triggerin
 | `{slotscancelled}` | The cancelled slots of a *Booking slot cancelled* event |
 | `{slotsmovedfrom}` | The original slots of a *Booking slot moved* event |
 | `{slotsmovedto}` | The new slots of a *Booking slot moved* event |
+| `{slotmovereason}` | The reason given for the move in a *Booking slot moved* event. Empty if no reason was given. |
 | `{bookedslotsfromevent}` | The slots of whichever of the three events triggered the rule |
 
 Several slots are listed one after another, separated by semicolons, and formatted like option dates (e.g. *"Wed, 24 June 2026, 10:00 AM - 11:00 AM"*). If the event carries no slots, the placeholder resolves to nothing — except `{slotsbooked}`, which then falls back to the booked slots of the booking (see table).
@@ -67,9 +76,9 @@ The regular booking confirmation (rule on *Booking option booked* or the confirm
 **Inform about a move**
 
 - Event: **Booking slot moved**
-- Body: `Your appointment was moved from {slotsmovedfrom} to {slotsmovedto}.`
+- Body: `Your appointment was moved from {slotsmovedfrom} to {slotsmovedto}. {slotmovereason}`
 
-> Remember that participants and examiners already receive a built-in mail for moves. Add a rule only when you want different wording or additional recipients.
+> No mail is sent for a move without such a rule. The two rule templates "Slot moved" (see above) are a ready-made start.
 
 **Confirm a cancellation**
 
