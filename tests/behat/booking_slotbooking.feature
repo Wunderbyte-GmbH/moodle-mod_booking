@@ -57,7 +57,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     And I should see "17:20 - 17:40" in the "[data-name=\"slot_calendar_ui\"]" "css_element"
     ## Book slot
     And I click on "16:20 - 16:40" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I should see "Slot booking option" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
@@ -72,7 +72,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     And I click on "9" "button" in the ".booking-slot-calendar-grid" "css_element"
     And I should see "Booked" in the ".booking-slot-fixed-editor .booking-slot--booked" "css_element"
     And I click on "16:00 - 16:20" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## Capacity exhausted (2 of 2 slots): the row locks to the booked state with the course
@@ -135,7 +135,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     And I should see "5:20 PM - 6:00 PM" in the ".booking-slot-day-group[data-day-key='2046-05-9'] .booking-slot-day-items" "css_element"
     ## Book slot: the same times repeat on every day, so the click must be scoped to the day group.
     And I click on "5:20 PM - 6:00 PM" "text" in the ".booking-slot-day-group[data-day-key='2046-05-7'] .booking-slot-day-items" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I should see "Slot booking option" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
@@ -155,7 +155,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     ## Monday reopens on its own (first day with a bookable slot); Wednesday has to be expanded again.
     And I click on ".booking-slot-day-group[data-day-key='2046-05-9'] .booking-slot-day-toggle" "css_element"
     And I click on "4:00 PM - 4:40 PM" "text" in the ".booking-slot-day-group[data-day-key='2046-05-9'] .booking-slot-day-items" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## Capacity exhausted (2 of 2 slots): the row locks to the booked state with the course
@@ -195,7 +195,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I click on "7" "button" in the ".booking-slot-calendar-grid" "css_element"
     And I click on "16:20 - 16:40" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
 
   @javascript
@@ -214,7 +214,7 @@ Feature: Slot booking option renders fixed calendar slots in student timezone
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I click on "7" "button" in the ".booking-slot-calendar-grid" "css_element"
     And I click on "16:20 - 16:40" "text" in the ".booking-slot-fixed-editor" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     And I log out
