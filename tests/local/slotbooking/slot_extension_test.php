@@ -113,6 +113,25 @@ final class slot_extension_test extends booking_advanced_testcase {
     }
 
     /**
+     * Fine steps (here 30 minutes) only for the first two added hours, then full hours up to the maximum.
+     *
+     * @return void
+     */
+    public function test_fine_steps_then_full_hours(): void {
+        [$optionid, $bookingid, $student] = $this->create_option();
+        $end = $this->start + 4 * HOURSECS;
+        $baid = $this->book($optionid, $bookingid, $student, $this->start, $end);
+        $this->setUser($student);
+
+        $added = array_column(slot_extension::get_options($optionid, $this->answer($baid), $this->start, $end), 'added');
+        $this->assertSame([30, 60, 90, 120, 180, 240], array_map(static fn($a) => $a / MINSECS, array_slice($added, 0, 6)));
+        foreach ($added as $seconds) {
+            $this->assertTrue($seconds <= 2 * HOURSECS || $seconds % HOURSECS === 0);
+        }
+        $this->assertSame(44 * HOURSECS, end($added), 'Up to the longest duration (2 days).');
+    }
+
+    /**
      * An end that runs into another booking is refused; the booking stays.
      *
      * @return void
