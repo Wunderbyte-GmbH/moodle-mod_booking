@@ -35,7 +35,10 @@ use stdClass;
  */
 class slot_extension {
     /** @var int At most this many new ends are offered. */
-    private const MAX_OPTIONS = 48;
+    private const MAX_OPTIONS = 60;
+
+    /** @var int up to this many seconds added, every offered duration is listed; beyond only full hours */
+    private const FINE_ADDED = 2 * HOURSECS;
 
     /**
      * Whether the option's slots can be extended at all (user-defined slots only).
@@ -93,7 +96,13 @@ class slot_extension {
             ) {
                 break;
             }
-            $options[] = ['end' => $newend, 'duration' => (int)$duration, 'added' => $newend - $end];
+            // Fine steps (e.g. quarter hours) only for the first hours, then full hours, so the list
+            // still reaches about two days instead of ending after a few hours.
+            $added = $newend - $end;
+            if ($added > self::FINE_ADDED && $added % HOURSECS !== 0) {
+                continue;
+            }
+            $options[] = ['end' => $newend, 'duration' => (int)$duration, 'added' => $added];
             if (count($options) >= self::MAX_OPTIONS) {
                 break;
             }
