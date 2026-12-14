@@ -53,6 +53,12 @@ class search_booking_options extends external_api {
                 VALUE_DEFAULT,
                 false
             ),
+            'onlytransfertargets' => new external_value(
+                PARAM_BOOL,
+                'If true, cancelled and completely invisible booking options are left out',
+                VALUE_DEFAULT,
+                false
+            ),
         ]);
     }
 
@@ -63,15 +69,23 @@ class search_booking_options extends external_api {
      * @param int $bookingid Optional booking instance id filter.
      * @param int $cmid Optional course module id filter.
      * @param bool $onlyfuture If true, booking options that have already ended are left out.
+     * @param bool $onlytransfertargets If true, cancelled and completely invisible booking options are left out.
      * @return array
      */
-    public static function execute(string $query, int $bookingid = 0, int $cmid = 0, bool $onlyfuture = false): array {
+    public static function execute(
+        string $query,
+        int $bookingid = 0,
+        int $cmid = 0,
+        bool $onlyfuture = false,
+        bool $onlytransfertargets = false
+    ): array {
 
         $params = self::validate_parameters(self::execute_parameters(), [
             'query' => $query,
             'bookingid' => $bookingid,
             'cmid' => $cmid,
             'onlyfuture' => $onlyfuture,
+            'onlytransfertargets' => $onlytransfertargets,
         ]);
 
         // This autocomplete backend searches across all booking options,
@@ -83,7 +97,8 @@ class search_booking_options extends external_api {
             $params['query'],
             (int)$params['bookingid'],
             (int)$params['cmid'],
-            (bool)$params['onlyfuture']
+            (bool)$params['onlyfuture'],
+            (bool)$params['onlytransfertargets']
         );
     }
 

@@ -177,9 +177,12 @@ class modal_transfer_users extends dynamic_form {
         $mform->setDefault('onlyfuture', empty(get_config('booking', 'transferonlyfuture')) ? 0 : 1);
         // Both filters are read live by the autocomplete JS on every search request: the name of the
         // instance select (data-bookingidselect) and of the checkbox (data-onlyfuturecheckbox).
+        // The fixed attribute data-onlytransfertargets leaves cancelled and completely invisible
+        // options out of the suggestions; the user cannot switch this off.
         $mform->getElement('targetoptionid')->updateAttributes([
             'data-bookingidselect' => 'bookinginstancefilter',
             'data-onlyfuturecheckbox' => 'onlyfuture',
+            'data-onlytransfertargets' => 1,
         ]);
 
         // If a target has been chosen, compute warnings and show them together with an override checkbox.
@@ -229,6 +232,14 @@ class modal_transfer_users extends dynamic_form {
 
         if ($targetoptionid === $optionid) {
             $errors['targetoptionid'] = get_string('transfersameoption', 'mod_booking');
+            return $errors;
+        }
+
+        // The search does not suggest cancelled and invisible options, but the id comes from the
+        // browser (a changed request, or an option that was cancelled while the dialog was open),
+        // so the server checks it again.
+        if (!booking_option::is_possible_transfer_target($targetoptionid)) {
+            $errors['targetoptionid'] = get_string('transfertargetnotallowed', 'mod_booking');
             return $errors;
         }
 

@@ -108,6 +108,76 @@ final class search_booking_options_test extends \advanced_testcase {
     }
 
     /**
+     * The transfer target filter leaves out cancelled and completely invisible options, nothing else.
+     */
+    public function test_onlytransfertargets_leaves_out_cancelled_and_invisible_options(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        [$past, $future, $dateless, $booking] = $this->create_options();
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $record = new stdClass();
+        $record->importing = 1;
+        $record->bookingid = $booking->id;
+        $record->useprice = 0;
+        $record->maxanswers = 5;
+
+        $record->text = 'Searchfilter cancelled option';
+        $cancelled = $plugingenerator->create_option($record);
+        booking_option::cancelbookingoption((int)$cancelled->id, 'Test');
+
+        $record->text = 'Searchfilter invisible option';
+        $record->invisible = MOD_BOOKING_OPTION_INVISIBLE;
+        $invisible = $plugingenerator->create_option($record);
+
+        $record->text = 'Searchfilter directlink option';
+        $record->invisible = MOD_BOOKING_OPTION_VISIBLEWITHLINK;
+        $withlink = $plugingenerator->create_option($record);
+
+        // Preconditions: the options really are in the state the filter looks at.
+        $this->assertEquals(1, $DB->get_field('booking_options', 'status', ['id' => $cancelled->id]));
+        $this->assertEquals(
+            MOD_BOOKING_OPTION_INVISIBLE,
+            $DB->get_field('booking_options', 'invisible', ['id' => $invisible->id])
+        );
+        $this->assertEquals(
+            MOD_BOOKING_OPTION_VISIBLEWITHLINK,
+            $DB->get_field('booking_options', 'invisible', ['id' => $withlink->id])
+        );
+
+        // Default (flag off): the other forms using this search still find every option.
+        $result = search_booking_options::execute('Searchfilter');
+        $this->assertEqualsCanonicalizing(
+            [$past->id, $future->id, $dateless->id, $cancelled->id, $invisible->id, $withlink->id],
+            array_keys($result['list']),
+            'Without onlytransfertargets all matching options must be suggested.'
+        );
+
+        // Flag on: cancelled and invisible disappear, the option visible with a direct link stays.
+        $result = search_booking_options::execute('Searchfilter', 0, 0, false, true);
+        $this->assertSame('', $result['warnings']);
+        $this->assertEqualsCanonicalizing(
+            [$past->id, $future->id, $dateless->id, $withlink->id],
+            array_keys($result['list']),
+            'With onlytransfertargets cancelled and invisible options must be left out.'
+        );
+
+        // Both flags combine.
+        $result = search_booking_options::execute('Searchfilter', (int)$booking->id, 0, true, true);
+        $this->assertEqualsCanonicalizing(
+            [$future->id, $dateless->id, $withlink->id],
+            array_keys($result['list'])
+        );
+
+        // An option whose cancellation is undone is a target again.
+        booking_option::cancelbookingoption((int)$cancelled->id, '', true);
+        $result = search_booking_options::execute('cancelled', 0, 0, false, true);
+        $this->assertSame([(int)$cancelled->id], array_map('intval', array_keys($result['list'])));
+    }
+
+    /**
      * Every suggestion carries the date range of its option (first start - last end); options without dates none.
      */
     public function test_suggestions_contain_dates(): void {

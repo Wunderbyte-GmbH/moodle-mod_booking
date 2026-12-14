@@ -90,6 +90,85 @@ final class modal_transfer_users_test extends booking_advanced_testcase {
     }
 
     /**
+     * A cancelled or completely invisible target option is refused, even if its id is submitted directly.
+     *
+     * @covers \mod_booking\form\modal_transfer_users::validation
+     * @covers \mod_booking\booking_option::is_possible_transfer_target
+     */
+    public function test_validation_refuses_cancelled_and_invisible_targets(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        [$source, $target, $answerids] = $this->create_two_booked_options();
+        $targetid = (int)$target->id;
+
+        $validate = function () use ($source, $targetid, $answerids): array {
+            $submitdata = modal_transfer_users::mock_ajax_submit([
+                'cmid' => (int)$source->cmid,
+                'optionid' => (int)$source->id,
+                'checkedids' => implode(',', $answerids),
+                'targetoptionid' => $targetid,
+            ]);
+            $form = new modal_transfer_users(null, null, 'post', '', [], true, $submitdata, true);
+            return $form->validation($submitdata, []);
+        };
+
+        // Cancelled target.
+        booking_option::cancelbookingoption($targetid, 'Test');
+        $this->assertFalse(booking_option::is_possible_transfer_target($targetid));
+        $this->assertSame(
+            ['targetoptionid' => get_string('transfertargetnotallowed', 'mod_booking')],
+            $validate()
+        );
+
+        // Cancellation undone: allowed again.
+        booking_option::cancelbookingoption($targetid, '', true);
+        $this->assertTrue(booking_option::is_possible_transfer_target($targetid));
+        $this->assertSame([], $validate());
+
+        // Completely invisible target.
+        $DB->set_field('booking_options', 'invisible', MOD_BOOKING_OPTION_INVISIBLE, ['id' => $targetid]);
+        booking_option::purge_cache_for_option($targetid);
+        $this->assertFalse(booking_option::is_possible_transfer_target($targetid));
+        $this->assertSame(
+            ['targetoptionid' => get_string('transfertargetnotallowed', 'mod_booking')],
+            $validate()
+        );
+        $this->assertSame(
+            2,
+            $DB->count_records('booking_answers', ['optionid' => $source->id, 'waitinglist' => 0]),
+            'Nobody may have been moved away from the source option.'
+        );
+
+        // Visible with a direct link only: allowed.
+        $DB->set_field('booking_options', 'invisible', MOD_BOOKING_OPTION_VISIBLEWITHLINK, ['id' => $targetid]);
+        booking_option::purge_cache_for_option($targetid);
+        $this->assertTrue(booking_option::is_possible_transfer_target($targetid));
+        $this->assertSame([], $validate());
+
+        // An option that does not exist is no target either.
+        $this->assertFalse(booking_option::is_possible_transfer_target($targetid + 100000));
+    }
+
+    /**
+     * The target autocomplete asks the search to leave out cancelled and invisible options.
+     *
+     * @covers \mod_booking\form\modal_transfer_users::definition
+     */
+    public function test_target_autocomplete_requests_transfer_targets_only(): void {
+        $this->setAdminUser();
+        [$source, , $answerids] = $this->create_two_booked_options();
+
+        $form = new modal_transfer_users(null, null, 'post', '', [], true, [
+            'cmid' => (int)$source->cmid,
+            'optionid' => (int)$source->id,
+            'checkedids' => implode(',', $answerids),
+        ], true);
+
+        $this->assertStringContainsString('data-onlytransfertargets="1"', $form->render());
+    }
+
+    /**
      * The modal is gated by subscribeusers - non-editing teachers do not
      * carry it by default on new installations and are rejected on
      * construction already.

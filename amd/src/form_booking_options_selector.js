@@ -136,6 +136,8 @@ export async function transport(selector, query, callback, failure) {
   const bookingid = readBookingId(selector);
   const cmid = readNumericDataAttribute(selector, "cmid");
   const onlyfuture = readOnlyFuture(selector);
+  // The attribute data-onlytransfertargets="1" leaves out cancelled and completely invisible options.
+  const onlytransfertargets = readNumericDataAttribute(selector, "onlytransfertargets") === 1;
 
   const request = {
     methodname: "mod_booking_search_booking_options",
@@ -144,6 +146,7 @@ export async function transport(selector, query, callback, failure) {
       bookingid: bookingid,
       cmid: cmid,
       onlyfuture: onlyfuture,
+      onlytransfertargets: onlytransfertargets,
     },
   };
 

@@ -5434,6 +5434,26 @@ class booking_option {
     }
 
     /**
+     * Whether users can be transferred into this booking option.
+     *
+     * Cancelled booking options (status 1) and completely invisible ones are no targets. Options that
+     * are visible with a direct link only (MOD_BOOKING_OPTION_VISIBLEWITHLINK) stay possible targets.
+     * The same rule is applied in SQL by the $onlytransfertargets filter of
+     * {@see self::load_booking_options_filtered()}; keep the two in sync.
+     *
+     * @param int $optionid
+     * @return bool
+     */
+    public static function is_possible_transfer_target(int $optionid): bool {
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if (empty($settings->id)) {
+            return false;
+        }
+        return (int)$settings->status !== 1
+            && (int)$settings->invisible !== MOD_BOOKING_OPTION_INVISIBLE;
+    }
+
+    /**
      * Function to lazyload a list of booking options for autocomplete with optional instance filters.
      *
      * @param string $query
@@ -5441,13 +5461,16 @@ class booking_option {
      * @param int $cmid Optional course module id filter
      * @param bool $onlyfuture If true, options that have already ended are left out. Options without
      *                         dates (courseendtime 0) are kept, because they are never "in the past".
+     * @param bool $onlytransfertargets If true, cancelled and completely invisible options are left out,
+     *                         see {@see self::is_possible_transfer_target()}.
      * @return array
      */
     public static function load_booking_options_filtered(
         string $query,
         int $bookingid = 0,
         int $cmid = 0,
-        bool $onlyfuture = false
+        bool $onlyfuture = false,
+        bool $onlytransfertargets = false
     ) {
 
         global $DB;
@@ -5487,7 +5510,8 @@ class booking_option {
         );
 
         $sql = "SELECT * FROM (
-                    SELECT bo.id, bo.titleprefix, bo.text, bo.coursestarttime, bo.courseendtime, b.name instancename,
+                    SELECT bo.id, bo.titleprefix, bo.text, bo.coursestarttime, bo.courseendtime, bo.status,
+                           bo.invisible, b.name instancename,
                            $fullsql AS fulltextstring
                     FROM {booking_options} bo
                     LEFT JOIN {booking} b
@@ -5508,6 +5532,13 @@ class booking_option {
             // plus options without any dates, which have courseendtime 0 (or NULL) and are never over.
             $wheres[] = "(COALESCE(courseendtime, 0) = 0 OR courseendtime > :now)";
             $params['now'] = time();
+        }
+
+        if ($onlytransfertargets) {
+            // Cancelled options have status 1. Of the three visibility values only "invisible" is left
+            // out; options that are visible with a direct link stay.
+            $wheres[] = "status <> 1 AND invisible <> :invisiblevalue";
+            $params['invisiblevalue'] = MOD_BOOKING_OPTION_INVISIBLE;
         }
 
         if (!empty($query)) {
