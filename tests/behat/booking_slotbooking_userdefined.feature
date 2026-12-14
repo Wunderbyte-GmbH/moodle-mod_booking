@@ -75,11 +75,13 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     And I follow "Close"
     ## Second attempt: 09:15 - 10:00 overlaps the 09:00 - 09:45 booking just made - must be rejected,
     ## and (regression guard) the calendar must stay on this same day/option instead of resetting.
+    ## The booking bar already knows the user's own booking (max duration 45 min, so it cannot be
+    ## extended either): it reports the overlap and keeps the "Book" button disabled.
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "09:15"
-    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
-    Then I should see "The selected slot is no longer available. Please choose another one."
+    Then I should see "This overlaps your own booking." in the ".modal.show" "css_element"
+    And the "aria-disabled" attribute of ".modal.show .prepage-booking-footer .continue-button" "css_element" should contain "true"
     And the slot start time field should be "09:15"
 
   @javascript
