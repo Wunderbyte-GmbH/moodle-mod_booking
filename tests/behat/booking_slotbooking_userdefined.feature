@@ -33,7 +33,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "10:30"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
 
   @javascript
@@ -54,7 +54,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I set the slot start time field to "11:00"
     Then ".booking-slot-selection" "css_element" should be visible
     And I should not see "Click or tap the timeline, or choose a start time." in the "[data-region='slot-custom-editor']" "css_element"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     And I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
 
   @javascript
@@ -70,7 +70,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "09:00"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## Second attempt: 09:15 - 10:00 overlaps the 09:00 - 09:45 booking just made - must be rejected,
@@ -78,7 +78,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "09:15"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "The selected slot is no longer available. Please choose another one."
     And the slot start time field should be "09:15"
 
@@ -95,7 +95,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I click on "Book now" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "09:00"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "Thank you! You have successfully booked" in the ".modal-dialog.modal-xl .condition-confirmation" "css_element"
     And I follow "Close"
     ## With max_slots_per_user (1) used up, a second slot is not merely rejected on submit - the row
@@ -130,7 +130,7 @@ Feature: Slot booking option of type "userdefined" lets a student pick a free st
     When I click on "Add to cart" "text" in the ".allbookingoptionstable_r1" "css_element"
     And I wait until the page is ready
     And I set the slot start time field to "10:00"
-    And I follow "Book"
+    And I click on "Book" "link" in the ".modal.show .prepage-booking-footer" "css_element"
     Then I should see "Thank you! You have successfully put Userdefined priced option into the shopping cart." in the ".modal-dialog.modal-xl .modalMainContent" "css_element"
     When I click on "Proceed to checkout" "text" in the ".modal-dialog.modal-xl .modalFooter" "css_element"
     And I wait to be redirected

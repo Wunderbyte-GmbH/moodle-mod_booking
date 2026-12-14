@@ -2295,6 +2295,8 @@ table[id*="bulkoperationstable"] th {
 }
 .booking-slot-bookbar .back-container,
 .booking-slot-bookbar .continue-container {
+    /* The footer containers carry Bootstrap margin utilities (mt-2 ms-3 / me-3), which use !important. */
+    /* stylelint-disable-next-line declaration-no-important */
     margin: 0 !important;
 }
 
@@ -2528,6 +2530,8 @@ table[id*="bulkoperationstable"] th {
     gap: .75rem;
     width: 100%;
     max-height: 92vh;
+    /* Dynamic viewport height where supported, 92vh above stays the fallback. */
+    /* stylelint-disable-next-line declaration-block-no-duplicate-properties */
     max-height: 92dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -2537,6 +2541,7 @@ table[id*="bulkoperationstable"] th {
     color: var(--bs-body-color, #1d2125);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, .18);
 }
+
 @media (min-width: 576px) {
     .booking-slot-sheet-wrap {
         align-items: center;
@@ -2548,11 +2553,13 @@ table[id*="bulkoperationstable"] th {
         border-radius: 1.25rem;
     }
 }
+
 @media (prefers-reduced-motion: no-preference) {
     .booking-slot-sheet {
         animation: booking-slot-sheet-rise .18s ease-out;
     }
 }
+
 @keyframes booking-slot-sheet-rise {
     from {
         transform: translateY(24px);
