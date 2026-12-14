@@ -1365,8 +1365,8 @@ class signinsheet_generator {
     }
 
     /**
-     * Add extra columns for sessions: the date of each session, with the start time added for
-     * days with more than one session, so the columns can be told apart.
+     * Add extra columns for sessions: every column is labelled with the date and the start time
+     * of its session.
      * @return array an array of strings, containing the dates (names) of the extra columns
      */
     private function get_extra_session_columns() {
@@ -1387,35 +1387,25 @@ class signinsheet_generator {
             return [];
         }
 
-        // The column label is the date. When the option has more than one session on the same day,
-        // the start time is added, so the columns can be told apart.
-        $sessionsperday = [];
-        foreach ($settings->sessions as $session) {
-            $day = userdate($session->coursestarttime, '%Y-%m-%d');
-            $sessionsperday[$day] = ($sessionsperday[$day] ?? 0) + 1;
-        }
+        // Every column shows date and start time, no matter how many sessions the option has:
+        // a sheet with one column reads like a sheet with several, and two sessions on the same
+        // day can be told apart.
         $sessioncolnames = [];
         foreach ($sessions as $session) {
-            $day = userdate($session->coursestarttime, '%Y-%m-%d');
-            $sessioncolnames[] = $this->format_session_column_label(
-                (int) $session->coursestarttime,
-                $sessionsperday[$day] > 1
-            );
+            $sessioncolnames[] = $this->format_session_column_label((int) $session->coursestarttime);
         }
 
         return $sessioncolnames;
     }
 
     /**
-     * Label of an extra session column in the language of the user: "August 27th" / "27. August",
-     * with the start time "Aug. 27th, 3:00 pm" / "27. Aug., 15:00" (strings signinsheetcolumndate and
-     * signinsheetcolumndatetime).
+     * Label of an extra session column in the language of the user: date and start time,
+     * "Aug. 27th, 3:00 pm" / "27. Aug., 15:00" (string signinsheetcolumndatetime).
      *
      * @param int $timestamp start of the session
-     * @param bool $withtime add the start time (days with more than one session)
      * @return string
      */
-    private function format_session_column_label(int $timestamp, bool $withtime): string {
+    private function format_session_column_label(int $timestamp): string {
         $day = (int) userdate($timestamp, '%d');
         $month = userdate($timestamp, '%B');
         $monthabbr = userdate($timestamp, '%b');
@@ -1431,7 +1421,7 @@ class signinsheet_generator {
             'monthabbr' => $monthabbr,
             'time' => core_text::strtolower(userdate($timestamp, get_string('strftimetime', 'langconfig'))),
         ];
-        return get_string($withtime ? 'signinsheetcolumndatetime' : 'signinsheetcolumndate', 'mod_booking', $a);
+        return get_string('signinsheetcolumndatetime', 'mod_booking', $a);
     }
 
     /**

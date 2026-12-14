@@ -32,9 +32,9 @@ use mod_booking_generator;
 use stdClass;
 
 /**
- * The extra columns for dates ("Add extra columns for dates") are labelled with the date of the
- * session ("August 27th" / "27. August"); the start time is added when the option has more than
- * one session on that day ("Aug. 27th, 3:00 pm" / "27. Aug., 15:00").
+ * The extra columns for dates ("Add extra columns for dates") are labelled with the date and the
+ * start time of the session ("Aug. 27th, 3:00 pm" / "27. Aug., 15:00"), no matter how many
+ * sessions the option has.
  *
  * @package mod_booking
  * @category test
@@ -118,17 +118,17 @@ final class extra_session_columns_test extends booking_advanced_testcase {
     }
 
     /**
-     * All sessions (English): days with two sessions carry the abbreviated month with a dot, the
-     * ordinal day and the time in lowercase am/pm; a day with one session shows the full date only.
+     * All sessions (English): every column carries the abbreviated month with a dot, the ordinal
+     * day and the time in lowercase am/pm - also the only session of its day (August 29th).
      * The month "May" is not abbreviated and therefore gets no dot.
      */
-    public function test_columns_for_all_sessions_add_time_on_days_with_several_sessions(): void {
+    public function test_columns_for_all_sessions_show_date_and_time(): void {
         $env = $this->create_option_with_sessions();
 
         $html = $this->render($env['bookingoption'], 0);
 
         $this->assertSame(
-            ['May 2nd, 10:00 am', 'May 2nd, 2:00 pm', 'Aug. 28th, 10:00 am', 'Aug. 28th, 2:00 pm', 'August 29th'],
+            ['May 2nd, 10:00 am', 'May 2nd, 2:00 pm', 'Aug. 28th, 10:00 am', 'Aug. 28th, 2:00 pm', 'Aug. 29th, 10:00 am'],
             $this->column_headers($html)
         );
         // Every user row got one empty cell per column (five, after the empty cell of the template).
@@ -136,9 +136,9 @@ final class extra_session_columns_test extends booking_advanced_testcase {
     }
 
     /**
-     * A single selected session: with the time when its day has another session, without otherwise.
+     * A single selected session: date and time, whether its day has another session or not.
      */
-    public function test_column_for_one_session_adds_time_only_if_its_day_has_several_sessions(): void {
+    public function test_column_for_one_session_shows_date_and_time(): void {
         $env = $this->create_option_with_sessions();
         [$may1, $may2, $aug1, $aug2, $aug3] = $env['sessions'];
         $sessionids = [];
@@ -147,11 +147,42 @@ final class extra_session_columns_test extends booking_advanced_testcase {
         }
 
         $this->assertSame(['Aug. 28th, 2:00 pm'], $this->column_headers($this->render($env['bookingoption'], $sessionids[$aug2])));
-        $this->assertSame(['August 29th'], $this->column_headers($this->render($env['bookingoption'], $sessionids[$aug3])));
+        $this->assertSame(
+            ['Aug. 29th, 10:00 am'],
+            $this->column_headers($this->render($env['bookingoption'], $sessionids[$aug3]))
+        );
         $this->assertSame(['May 2nd, 10:00 am'], $this->column_headers($this->render($env['bookingoption'], $sessionids[$may1])));
 
         // No extra columns at all.
         $this->assertSame([], $this->column_headers($this->render($env['bookingoption'], -1)));
+    }
+
+    /**
+     * A booking option with one single session: its only column shows date and time, like the
+     * columns of an option with several sessions.
+     */
+    public function test_column_of_option_with_one_session_shows_date_and_time(): void {
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $booking = $this->getDataGenerator()->create_module('booking', ['course' => $course->id]);
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $plugingenerator->create_option((object) [
+            'bookingid' => $booking->id,
+            'text' => 'One session option',
+            'optiondateid_0' => "0",
+            'daystonotify_0' => "0",
+            'coursestarttime_0' => strtotime('12 January 2050 09:00'),
+            'courseendtime_0' => strtotime('12 January 2050 11:00'),
+        ]);
+        singleton_service::destroy_instance();
+        $settings = singleton_service::get_instance_of_booking_option_settings($option->id);
+        $bookingoption = singleton_service::get_instance_of_booking_option($settings->cmid, $option->id);
+
+        // All sessions, and the one session chosen explicitly.
+        $this->assertSame(['Jan. 12th, 9:00 am'], $this->column_headers($this->render($bookingoption, 0)));
+        $sessionid = (int) array_key_first($settings->sessions);
+        $this->assertSame(['Jan. 12th, 9:00 am'], $this->column_headers($this->render($bookingoption, $sessionid)));
     }
 
     /**
@@ -255,8 +286,9 @@ final class extra_session_columns_test extends booking_advanced_testcase {
     }
 
     /**
-     * The German patterns: "27. August" and "27. Aug., 15:00" (the plugin ships the strings, the
-     * abbreviated month comes with its dot from the date formatting of the language).
+     * The German pattern: "27. Aug., 15:00" (the plugin ships the string, the abbreviated month
+     * comes with its dot from the date formatting of the language). The pattern without time
+     * (signinsheetcolumndate) is gone, so no language can show a column without the time.
      */
     public function test_german_label_patterns(): void {
         global $CFG;
@@ -266,12 +298,12 @@ final class extra_session_columns_test extends booking_advanced_testcase {
         $string = [];
         include($CFG->dirroot . '/mod/booking/lang/de/booking.php');
         $a = ['{$a->day}' => 27, '{$a->dayordinal}' => '27th', '{$a->month}' => 'August', '{$a->monthabbr}' => 'Aug.'];
-        $this->assertSame('27. August', strtr($string['signinsheetcolumndate'], $a));
+        $this->assertArrayNotHasKey('signinsheetcolumndate', $string);
         $this->assertSame('27. Aug., 15:00', strtr($string['signinsheetcolumndatetime'], $a + ['{$a->time}' => '15:00']));
 
-        // The English patterns, for comparison.
+        // The English pattern, for comparison.
         $a = (object) ['day' => 27, 'dayordinal' => '27th', 'month' => 'August', 'monthabbr' => 'Aug.', 'time' => '3:00 pm'];
-        $this->assertSame('August 27th', get_string('signinsheetcolumndate', 'mod_booking', $a));
+        $this->assertFalse(get_string_manager()->string_exists('signinsheetcolumndate', 'mod_booking'));
         $this->assertSame('Aug. 27th, 3:00 pm', get_string('signinsheetcolumndatetime', 'mod_booking', $a));
     }
 }
