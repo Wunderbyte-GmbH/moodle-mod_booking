@@ -299,6 +299,84 @@ final class checkout_multiuser_buttons_test extends booking_advanced_testcase {
     }
 
     /**
+     * A cashier who may overbook (allowoverbooking + mod/booking:canoverbook) books more
+     * places than are free with "Enrol multiple users" for another user, raises them with
+     * "+" and checks out. Without the capability or without the setting the free places
+     * stay the limit.
+     *
+     * @param array $bdata
+     * @runInSeparateProcess
+     * @covers \mod_booking\local\mobile\customformstore::validation
+     * @covers \mod_booking\shopping_cart\service_provider::adjust_number_of_items
+     * @covers \mod_booking\local\customform\customform_places::acting_user_may_overbook
+     * @dataProvider booking_common_settings_provider
+     */
+    public function test_cashier_can_overbook_multiuser_item_for_other_user(array $bdata): void {
+        global $DB;
+
+        // The option has 3 places only.
+        [$targetuser, $settings, $cashieruser] = $this->setup_multiuser_scenario($bdata, true, 3);
+        set_config('allowoverbooking', 1, 'booking');
+        $systemcontext = \context_system::instance();
+        $cashierroleid = (int)$DB->get_field('role', 'id', ['shortname' => 'cashierrole']);
+
+        $this->setUser($cashieruser);
+        $postdata = [
+            'id' => (string)$settings->id,
+            'userid' => (string)$targetuser->id,
+            'customform_enrolusersaction_1' => '5',
+            'sesskey' => sesskey(),
+            '_qf__mod_booking_form_condition_customform_form' => '1',
+        ];
+
+        // Without mod/booking:canoverbook the cashier cannot ask for 5 of 3 places.
+        $_POST = $postdata;
+        $form = new customform_form(null, null, 'post', '', [], true, $_POST, true);
+        $this->assertFalse($form->is_validated(), 'Without canoverbook the free places must be the limit.');
+
+        // With mod/booking:canoverbook the cashier can overbook.
+        assign_capability('mod/booking:canoverbook', CAP_ALLOW, $cashierroleid, $systemcontext->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->setUser($cashieruser);
+        $postdata['sesskey'] = sesskey();
+        $_POST = $postdata;
+        $form = new customform_form(null, null, 'post', '', [], true, $_POST, true);
+        $this->assertTrue($form->is_validated(), 'With canoverbook 5 of 3 places must validate.');
+        $form->process_dynamic_submission();
+        $_POST = [];
+
+        shopping_cart::delete_all_items_from_cart($targetuser->id);
+        shopping_cart::buy_for_user($targetuser->id);
+        $cartstore = cartstore::instance($targetuser->id);
+        shopping_cart::add_item_to_cart('mod_booking', 'option', $settings->id, -1);
+        $optionitem = $this->get_option_item($cartstore);
+        $this->assertEquals(5, (int)($optionitem['nritems'] ?? 0), 'The cart item must carry 5 places.');
+
+        // Clicking "+" above the free places works for the cashier: 5 -> 6.
+        $result = increase_number_of_item::execute('mod_booking', 'option', $settings->id, (int)$targetuser->id);
+        $this->assertEquals(1, (int)$result['success'], 'The cashier may raise the places above the free ones.');
+        $this->assertEquals(6, (int)($this->get_option_item($cartstore)['nritems'] ?? 0));
+
+        // With overbooking turned off on the site, "+" is blocked again.
+        set_config('allowoverbooking', 0, 'booking');
+        $result = increase_number_of_item::execute('mod_booking', 'option', $settings->id, (int)$targetuser->id);
+        $this->assertEquals(0, (int)$result['success'], 'Without allowoverbooking the free places must be the limit.');
+        $this->assertEquals(6, (int)($this->get_option_item($cartstore)['nritems'] ?? 0));
+        set_config('allowoverbooking', 1, 'booking');
+
+        // The cashier checks out: the target user is booked with all 6 places.
+        $result = shopping_cart::confirm_payment($targetuser->id, LOCAL_SHOPPING_CART_PAYMENT_METHOD_CASHIER_CASH);
+        $this->assertEquals(1, (int)$result['status'], 'Checkout must succeed.');
+        $answer = $DB->get_record('booking_answers', [
+            'optionid' => $settings->id,
+            'userid' => $targetuser->id,
+            'waitinglist' => MOD_BOOKING_STATUSPARAM_BOOKED,
+        ]);
+        $this->assertNotEmpty($answer, 'The target user must be booked.');
+        $this->assertEquals(6, (int)$answer->places, 'All 6 places must be booked (overbooked option).');
+    }
+
+    /**
      * Returns the mod_booking option item from the cart or null.
      *
      * @param cartstore $cartstore
@@ -323,9 +401,10 @@ final class checkout_multiuser_buttons_test extends booking_advanced_testcase {
      *
      * @param array $bdata
      * @param bool $withcashier
+     * @param int $maxanswers places of the option
      * @return array [$buyer, $settings, $cashieruser|null]
      */
-    private function setup_multiuser_scenario(array $bdata, bool $withcashier = false): array {
+    private function setup_multiuser_scenario(array $bdata, bool $withcashier = false, int $maxanswers = 20): array {
 
         $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
         $course2 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
@@ -380,7 +459,7 @@ final class checkout_multiuser_buttons_test extends booking_advanced_testcase {
         $record->courseid = $course2->id;
         $record->useprice = 1;
         $record->enrolmentstatus = 2;
-        $record->maxanswers = 20;
+        $record->maxanswers = $maxanswers;
         $record->bo_cond_customform_restrict = 1;
         $record->bo_cond_customform_select_1_1 = 'enrolusersaction';
         $record->bo_cond_customform_label_1_1 = 'Book multiple users';
