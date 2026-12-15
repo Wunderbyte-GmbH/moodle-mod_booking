@@ -136,6 +136,7 @@ class system extends scope_base_options {
             'answerscount' => get_string('answerscount', 'mod_booking'),
             'timecreated' => get_string('timecreated', 'mod_booking'),
         ];
+        $sortablecolumns += self::option_time_columns();
         if ($statusparam == 0) {
             $sortablecolumns['presencecount'] = get_string('presencecount', 'mod_booking');
         }
@@ -148,6 +149,10 @@ class system extends scope_base_options {
         $instancefilter = new standardfilter('instancename', get_string('bookinginstance', 'mod_booking'));
         $table->add_filter($instancefilter);
         $table->showfilterontop = true;
+        // A date filter for start and end of the booking option.
+        $this->add_date_filters($table, $columns, $headers);
+
+        $this->declare_users_table_access($table, $scopeid);
 
         return $table;
     }

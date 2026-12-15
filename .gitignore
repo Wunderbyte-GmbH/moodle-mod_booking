@@ -11,6 +11,7 @@ amd/package.json
 amd/package-lock.json
 amd/node_modules
 vue3/node_modules
+vue3/coverage
 .vscode/launch.json
 
 # Ignore everything in bookingextension subfolders

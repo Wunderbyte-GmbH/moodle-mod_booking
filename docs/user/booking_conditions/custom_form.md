@@ -48,9 +48,13 @@ For each element you want to add:
 
 1. In the **Form element type** dropdown, select the type of element (checkbox, text field, dropdown, …).
 2. In the **Label** field, enter the label shown to the user for that element.
-3. For **select** (dropdown) elements, enter the available options in the **Value** field, one option per line.
-4. For **static** (display text) elements, enter the text to show in the **Value** field. HTML is allowed.
-5. For **URL** and **email** fields, leave the Value field empty — these elements validate the format automatically.
+3. Fill in the **Value** field. What it means depends on the type (the help icon next to the field lists this, too):
+   - **Select** (dropdown): the available options, one option per line. An info box below the field shows the format.
+   - **Static** (display text): the text to show. HTML is allowed.
+   - **Short text**, **URL** and **email**: optional. The value is prefilled in the field and the user can overwrite it when booking. URL and email fields validate the format automatically.
+   - **Enrol multiple users**: the default number of users. The user can change it when booking.
+   - Types of booking extensions: see the description of the extension.
+   - Checkboxes have no value, the field is hidden for them.
 
 Repeat for each element. Elements with no type selected (type = 0) are ignored.
 
@@ -110,6 +114,10 @@ Before booking is completed, submitted or prefilled custom form data is stored i
 
 Once the booking is completed, the cached values are copied into the booking answer JSON and become visible in the booking option's participant list and related reports.
 
+Each form element gets its own column there, named after its **Label**. The **Checkbox to delete answers** has no label, its column is named "Delete answers". Any other element without a label shows a technical name like `label_4`, so give every element a label.
+
+In the Bookings Tracker (`report2.php`) a ticked checkbox is shown as a green checked checkbox icon. The download contains "1" for a ticked and "0" for an unticked checkbox.
+
 ---
 
 ## Editing submitted values (Bookings Tracker)
@@ -129,7 +137,7 @@ Requirements:
 
 Editable element types: **checkbox, short text, select, URL and email** — with the same validation as at booking time (mandatory fields, URL/email format, select values restricted to the configured options).
 
-**Not editable** (shown read-only in the modal):
+**Not editable** (not shown in the modal, which lists only the values that can be changed):
 
 - **Enrol users action**: the value is coupled to the booked places of the answer, so editing it could cause overbooking.
 - **Delete personal info checkbox**: the privacy consent of the user must not be changed on their behalf.

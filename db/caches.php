@@ -32,6 +32,14 @@ $definitions = [
         'staticaccelerationsize' => 100,
         'invalidationevents' => ['setbackbookinginstances'],
     ],
+    // Map of linked course categories to booking instance ids (course => booking option auto-creation).
+    // Single key, purged explicitly whenever a booking instance is saved or deleted.
+    'cachedautocreatecategorymap' => [
+        'mode' => cache_store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'staticacceleration' => true,
+        'staticaccelerationsize' => 1,
+    ],
     'cachedprices' => [
         'mode' => cache_store::MODE_APPLICATION,
         'simplekeys' => true,
@@ -245,6 +253,14 @@ $definitions = [
         'staticacceleration' => true,
         'staticaccelerationsize' => 1000,
         'invalidationevents' => ['setbackcustomfields'],
+    ],
+    // Ids of the courses with an enabled course enrolment sync rule. Single key, read by every enrolment event.
+    'syncrulecourses' => [
+        'mode' => cache_store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'staticacceleration' => true,
+        'staticaccelerationsize' => 1,
+        'invalidationevents' => ['setbacksyncrules'],
     ],
     'syncrules' => [ // Caches sync rules for an option with preloaded source names.
         'mode' => cache_store::MODE_APPLICATION,

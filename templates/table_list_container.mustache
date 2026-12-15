@@ -111,14 +111,16 @@
           <div class="wunderbyte_table_container {{#showfilterontop}}showontop{{/showfilterontop}} {{uniqueid}}">
                {{#showfilterontop}}
                <div class="filterheader">
-                    <aside class="wunderbyte_table_components {{^showcomponentstoggle}} inactive{{/showcomponentstoggle}}">
+                    {{! The filters are a named region (MUSI-965, PDF 67). An aside alone would be a complementary
+                        landmark, which must not be inside the main landmark. The aside tag stays for the CSS. }}
+                    <aside role="region" aria-label="{{#str}} filter_heading, local_wunderbyte_table {{/str}}" class="wunderbyte_table_components {{^showcomponentstoggle}} inactive{{/showcomponentstoggle}}">
                          {{> local_wunderbyte_table/component_filter }}
                          {{> local_wunderbyte_table/component_infinitescroll }}
                     </aside>
                </div>
                {{/showfilterontop}}
                {{^showfilterontop}}
-               <aside class="wunderbyte_table_components {{^showcomponentstoggle}} inactive{{/showcomponentstoggle}}">
+               <aside role="region" aria-label="{{#str}} filter_heading, local_wunderbyte_table {{/str}}" class="wunderbyte_table_components {{^showcomponentstoggle}} inactive{{/showcomponentstoggle}}">
                     {{> local_wunderbyte_table/component_filter }}
                     {{> local_wunderbyte_table/component_infinitescroll }}
                </aside>

@@ -29,8 +29,10 @@ use cache;
 use context_module;
 use context_system;
 use mod_booking\bo_availability\bo_info;
+use mod_booking\bo_availability\bo_subinfo;
 use mod_booking\bo_availability\conditions\cancelmyself;
 use mod_booking\enrollink;
+use mod_booking\local\credits\user_credits;
 use mod_booking\local\modechecker;
 use mod_booking\output\bookingoption_description;
 use mod_booking\output\bookit_button;
@@ -497,7 +499,7 @@ class booking_bookit {
      */
     public static function bookit(string $area, int $itemid, int $userid = 0, string $data = ''): array {
 
-        global $USER, $CFG;
+        global $USER;
 
         $requestoverrides = bookit_request_overrides::from_data($data);
 
@@ -510,9 +512,19 @@ class booking_bookit {
         }
 
         if (!empty($userid) && $userid != $USER->id) {
+            // A subbooking belongs to a booking option: the same check as for the option itself
+            // (e.g. a cashier with the capability in the course of the option).
+            $subbooking = strpos($area, 'subbooking') === 0
+                ? subbookings_info::get_subbooking_by_area_and_id($area, $itemid) : null;
             if ($area === 'option') {
                 [$allowedtobook, ] = \mod_booking\local\bookingworkflow\bookforothers::check_booking_capability(
                     $itemid,
+                    $USER->id,
+                    $userid
+                );
+            } else if (!empty($subbooking->optionid)) {
+                [$allowedtobook, ] = \mod_booking\local\bookingworkflow\bookforothers::check_booking_capability(
+                    (int)$subbooking->optionid,
                     $USER->id,
                     $userid
                 );
@@ -593,34 +605,21 @@ class booking_bookit {
                 // This means we can actuall book.
                 $isavailable = true;
             } else if ($id === MOD_BOOKING_BO_COND_CONFIRMBOOKWITHCREDITS) {
-                 // Make sure cache is not blocking anymore.
-                 $cache = cache::make('mod_booking', 'confirmbooking');
-                 $cachekey = $userid . "_" . $settings->id . '_bookwithcredits';
+                // Make sure the first click (cache) is not blocking anymore.
+                user_credits::clear_confirm_marker($userid, (int)$settings->id);
 
-                // Now, before actually booking, we also need to subtract the credit from the concerned user.
-                // Get the used custom profile field.
-                if (!$profilefield = get_config('booking', 'bookwithcreditsprofilefield')) {
-                    $cache->delete($userid);
+                if (user_credits::get_profilefield() === '') {
                     throw new moodle_exception('nocreditsfielddefined', 'mod_booking');
                 }
 
-                if ($USER->id != $userid) {
-                    $user = singleton_service::get_instance_of_user($userid);
-                } else {
-                    $user = $USER;
-                    profile_load_custom_fields($user);
+                // A slot booking option costs the credits per selected slot.
+                if (user_credits::get_user_credits($userid) < user_credits::get_required_credits($settings, $userid)) {
+                    throw user_credits::not_enough_credits_exception($settings, $userid);
                 }
 
-                if ($user->profile[$profilefield] < $settings->credits) {
-                    $cache->delete($cachekey);
-                    throw new moodle_exception('notenoughcredits', 'mod_booking');
-                }
-
-                $user->profile[$profilefield] = $user->profile[$profilefield] - $settings->credits;
-
-                // We require this file only if we really do need it.
-                require_once("$CFG->dirroot/user/profile/lib.php");
-                profile_save_custom_fields($userid, [$profilefield => $user->profile[$profilefield]]);
+                // The credits are taken only when the booking is saved (see user_credits::charge_answer()),
+                // so a booking that fails on the way (e.g. the slot was taken meanwhile) costs nothing.
+                user_credits::confirm_payment($userid, $settings);
 
                 // This means we can actually book.
                 $isavailable = true;
@@ -657,7 +656,7 @@ class booking_bookit {
                 if (
                     !cancelmyself::apply_coolingoff_period($settings, $userid) &&
                     !$cancelmyself->is_available($settings, $userid) &&
-                    !enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)
+                    !enrollink::cancellation_blocked($userid, $settings->id)
                 ) {
                      // If the cancel condition is blocking here, we can actually mark the option for cancelation.
                     $cache = cache::make('mod_booking', 'confirmbooking');
@@ -678,7 +677,7 @@ class booking_bookit {
                 // Last line of defence (stale button, direct webservice call): somebody is booked
                 // via the enrollink of this booking, so it cannot be cancelled anymore. The
                 // re-rendered button shows the explanation.
-                if (enrollink::cancellation_blocked_by_used_enrollink($userid, $settings->id)) {
+                if (enrollink::cancellation_blocked($userid, $settings->id)) {
                     return [
                         'status' => 0,
                         'message' => 'cancellationblockedbyenrollink',
@@ -763,11 +762,21 @@ class booking_bookit {
                     'message' => $confirmationarmed ? 'confirmationarmed' : 'notallowedtobook',
                 ];
             }
-            return array_merge(
-                self::answer_booking_option($area, $itemid, MOD_BOOKING_STATUSPARAM_BOOKED, $userid),
-                ['status' => 1, 'message' => 'booked']
-            );
+            try {
+                $bookingresult = self::answer_booking_option($area, $itemid, MOD_BOOKING_STATUSPARAM_BOOKED, $userid);
+            } finally {
+                // A confirmed credit payment is valid for this one booking only.
+                user_credits::forget_payment($userid, $itemid);
+            }
+            return array_merge($bookingresult, ['status' => 1, 'message' => 'booked']);
         } else if (strpos($area, 'subbooking') === 0) {
+            if (!self::subbooking_can_be_booked_directly($area, $itemid, $userid)) {
+                // Nothing changed, so the client leaves the button as it is.
+                return [
+                    'status' => 0,
+                    'message' => 'notallowedtobook',
+                ];
+            }
             // As a subbooking can have different slots, we use the area to provide the subbooking id.
             // The syntax is "subbooking-1" for the subbooking id 1.
             return array_merge(
@@ -933,6 +942,31 @@ class booking_bookit {
     }
 
     /**
+     * Checks if a subbooking may be booked directly (without the shopping cart) by the bookit webservice.
+     *
+     * This is only the case when the book button is the only condition left, which is also the only case
+     * in which the book button is shown. A subbooking with a price has to go through the shopping cart, a
+     * subbooking of an option the user has not booked must not be booked and a booked one not again.
+     * The add to cart button of a subbooking calls the webservice as well: without this check, a
+     * subbooking with a price was booked at once (without paying) next to the reservation in the cart.
+     *
+     * @param string $area
+     * @param int $itemid
+     * @param int $userid
+     * @return bool
+     */
+    private static function subbooking_can_be_booked_directly(string $area, int $itemid, int $userid): bool {
+        $subbooking = subbookings_info::get_subbooking_by_area_and_id($area, $itemid);
+        if (empty($subbooking->optionid)) {
+            return false;
+        }
+
+        $results = bo_subinfo::get_subcondition_results((int)$subbooking->optionid, (int)$subbooking->id, $userid);
+
+        return array_keys($results) === [MOD_BOOKING_BO_COND_BOOKITBUTTON];
+    }
+
+    /**
      * Helper function to create cartitem for subbooking.
      *
      * @param string $area
@@ -950,7 +984,9 @@ class booking_bookit {
 
         $settings = singleton_service::get_instance_of_booking_option_settings($subbooking->optionid);
 
-        $cartinformation = $settings->return_subbooking_option_information($itemid);
+        // Price, description and user of the cart item are those of the user who books (e.g. for a cashier).
+        $user = empty($userid) ? null : singleton_service::get_instance_of_user($userid);
+        $cartinformation = $settings->return_subbooking_option_information($itemid, $user);
 
         return $cartinformation;
     }

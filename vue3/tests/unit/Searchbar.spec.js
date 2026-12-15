@@ -21,7 +21,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import { render, screen, fireEvent } from '@testing-library/vue';
+import { render, fireEvent } from '@testing-library/vue';
 import Searchbar from '../../components/FilterSearchbar.vue';
 
 describe('Searchbar', () => {
@@ -39,7 +39,7 @@ describe('Searchbar', () => {
     });
 
     // Check if input element exists
-    const inputElement = screen.getByPlaceholderText('Filter tabs...');
+    const inputElement = container.querySelector('input[type="text"]');
     expect(inputElement).toBeTruthy();
 
     // Simulate user input

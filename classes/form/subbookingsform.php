@@ -47,13 +47,16 @@ class subbookingsform extends dynamic_form {
         // If we open an existing rule, we need to save the id right away.
         if (!empty($ajaxformdata['id'])) {
             $mform->addElement('hidden', 'id', $ajaxformdata['id']);
+            $mform->setType('id', PARAM_INT);
 
             $this->prepare_ajaxformdata($ajaxformdata);
         }
 
         // We always need to get the optionid, but it might be only availalbe after loading from Db.
         $mform->addElement('hidden', 'optionid', $ajaxformdata['optionid']);
+        $mform->setType('optionid', PARAM_INT);
         $mform->addElement('hidden', 'cmid', $ajaxformdata['cmid']);
+        $mform->setType('cmid', PARAM_INT);
 
         $mform->addElement('text', 'subbooking_name', get_string('subbookingname', 'mod_booking'));
         $mform->setType('subbooking_name', PARAM_TEXT);

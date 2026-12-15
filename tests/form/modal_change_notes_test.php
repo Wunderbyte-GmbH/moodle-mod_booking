@@ -116,6 +116,126 @@ final class modal_change_notes_test extends booking_advanced_testcase {
     }
 
     /**
+     * Option scope, bulk action with "append": every user keeps the own note, the text is added below.
+     * A user without a note gets just the text. Without "append", the notes are replaced.
+     *
+     * @covers \mod_booking\form\optiondates\modal_change_notes::process_dynamic_submission
+     * @covers \mod_booking\booking_option::edit_notes
+     * @covers \mod_booking\booking_option::append_note
+     */
+    public function test_option_scope_appends_notes(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        [$settings, $answerids] = $this->create_booked_option_with_session();
+        $DB->set_field('booking_answers', 'notes', 'Individual note', ['id' => $answerids[0]]);
+
+        $ajaxargs = [
+            'cmid' => (int)$settings->cmid,
+            'optionid' => (int)$settings->id,
+            'scope' => 'option',
+            'checkedids' => implode(',', $answerids),
+            'notes' => 'Bulk addition',
+            'appendnotes' => 1,
+        ];
+        $this->submit_modal($ajaxargs);
+
+        $this->assertEquals(
+            "Individual note\nBulk addition",
+            $DB->get_field('booking_answers', 'notes', ['id' => $answerids[0]])
+        );
+        $this->assertEquals('Bulk addition', $DB->get_field('booking_answers', 'notes', ['id' => $answerids[1]]));
+
+        // An empty text does not change anything when appending.
+        $this->submit_modal(array_merge($ajaxargs, ['notes' => '']));
+        $this->assertEquals(
+            "Individual note\nBulk addition",
+            $DB->get_field('booking_answers', 'notes', ['id' => $answerids[0]])
+        );
+
+        // Without "append", the notes of all selected users are replaced.
+        $this->submit_modal(array_merge($ajaxargs, ['notes' => 'Replaced', 'appendnotes' => 0]));
+        foreach ($answerids as $answerid) {
+            $this->assertEquals('Replaced', $DB->get_field('booking_answers', 'notes', ['id' => $answerid]));
+        }
+    }
+
+    /**
+     * Optiondate scope, bulk action with "append": the notes of the session are kept, the text is added below.
+     *
+     * @covers \mod_booking\form\optiondates\modal_change_notes::process_dynamic_submission
+     */
+    public function test_optiondate_scope_appends_notes(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        [$settings, , $optiondateid, $students] = $this->create_booked_option_with_session();
+
+        $checkedids = [];
+        foreach ($students as $student) {
+            $checkedids[] = $settings->id . '-' . $optiondateid . '-' . $student->id;
+        }
+        $ajaxargs = [
+            'cmid' => (int)$settings->cmid,
+            'optionid' => (int)$settings->id,
+            'optiondateid' => $optiondateid,
+            'scope' => 'optiondate',
+        ];
+
+        // Only the first student has a note for the session.
+        $this->submit_modal(array_merge($ajaxargs, ['checkedids' => $checkedids[0], 'notes' => 'Individual note']));
+
+        $this->submit_modal(array_merge($ajaxargs, [
+            'checkedids' => implode(',', $checkedids),
+            'notes' => 'Bulk addition',
+            'appendnotes' => 1,
+        ]));
+
+        $conditions = ['optionid' => $settings->id, 'optiondateid' => $optiondateid];
+        $this->assertEquals(
+            "Individual note\nBulk addition",
+            $DB->get_field('booking_optiondates_answers', 'notes', $conditions + ['userid' => $students[0]->id])
+        );
+        $this->assertEquals(
+            'Bulk addition',
+            $DB->get_field('booking_optiondates_answers', 'notes', $conditions + ['userid' => $students[1]->id])
+        );
+    }
+
+    /**
+     * A single selected row opens with its stored note, so the note is edited instead of rewritten.
+     * With several selected rows, the field starts empty and "append" is offered.
+     *
+     * @covers \mod_booking\form\optiondates\modal_change_notes::set_data_for_dynamic_submission
+     * @covers \mod_booking\form\optiondates\modal_change_notes::definition
+     */
+    public function test_single_selection_is_prefilled(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        [$settings, $answerids] = $this->create_booked_option_with_session();
+        $DB->set_field('booking_answers', 'notes', 'Individual note', ['id' => $answerids[0]]);
+
+        $ajaxargs = [
+            'cmid' => (int)$settings->cmid,
+            'optionid' => (int)$settings->id,
+            'scope' => 'option',
+        ];
+
+        $form = new modal_change_notes(null, null, 'post', '', [], true, $ajaxargs + ['checkedids' => (string) $answerids[0]]);
+        $form->set_data_for_dynamic_submission();
+        $html = $form->render();
+        $this->assertStringContainsString('Individual note', $html);
+        $this->assertStringNotContainsString('appendnotes', $html);
+
+        $form = new modal_change_notes(null, null, 'post', '', [], true, $ajaxargs + ['checkedids' => implode(',', $answerids)]);
+        $form->set_data_for_dynamic_submission();
+        $html = $form->render();
+        $this->assertStringNotContainsString('Individual note', $html);
+        $this->assertStringContainsString('appendnotes', $html);
+    }
+
+    /**
      * The modal is gated by managebookedusers: non-editing teachers (read-only
      * in the tracker) are rejected on construction already.
      *

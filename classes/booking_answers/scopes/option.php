@@ -174,6 +174,10 @@ class option extends scope_base {
 
         $table->define_sortablecolumns($sortablecolumns);
 
+        // A date filter for every date column chosen in the instance settings (e.g. booking date,
+        // completion date) and for the ones a status adds (time modified of deleted bookings).
+        $this->add_date_filters($table, $columns, $headers);
+
         $responsesfields = [];
         if (
             $statusparam == MOD_BOOKING_STATUSPARAM_BOOKED
@@ -365,7 +369,26 @@ class option extends scope_base {
             }
         }
 
+        $this->declare_users_table_access($table, $scopeid);
+
         return $table;
+    }
+
+    /**
+     * Whether the current user may load the table with the booked users of the option.
+     *
+     * @param int $scopeid optionid
+     * @return bool
+     */
+    public function user_can_load_users_table(int $scopeid): bool {
+        if (empty($scopeid)) {
+            return parent::user_can_load_users_table($scopeid);
+        }
+        $cmid = (int)singleton_service::get_instance_of_booking_option_settings($scopeid)->cmid;
+        if (empty($cmid)) {
+            return false;
+        }
+        return report2_access::can_load_option_users_tables($cmid, $scopeid);
     }
 
     /**
@@ -395,6 +418,9 @@ class option extends scope_base {
 
         // Slot columns for slotbooking options, like on report.php.
         $columns = array_merge($columns, columns_helper::slot_columns($scopeid));
+
+        // The persons of the additional person subbookings, like on report.php.
+        $columns = array_merge($columns, self::additional_persons_columns($statusparam, $scopeid));
 
         // Status-specific columns: the confirm/delete action columns stay automatic,
         // but status (presence) and notes strictly follow the responsesfields setting -
@@ -478,6 +504,26 @@ class option extends scope_base {
     }
 
     /**
+     * The column of the additional persons, only in the tables of the answers which still count
+     * (booked, waiting list, reserved): the persons of deleted answers are not shown any more.
+     *
+     * @param int $statusparam
+     * @param int $scopeid
+     * @return array
+     */
+    private static function additional_persons_columns(int $statusparam, int $scopeid): array {
+        $activestatus = [
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+            MOD_BOOKING_STATUSPARAM_RESERVED,
+        ];
+        if (!in_array($statusparam, $activestatus)) {
+            return [];
+        }
+        return columns_helper::additional_persons_columns($scopeid);
+    }
+
+    /**
      * Adds the enrollink columns. If an enrollink column already exists (customform mapping),
      * "received from" is inserted right after it, otherwise both are appended.
      *
@@ -522,6 +568,9 @@ class option extends scope_base {
 
         // Slot columns for slotbooking options, like on report.php.
         $columns = array_merge($columns, columns_helper::slot_columns($scopeid));
+
+        // The persons of the additional person subbookings, like on report.php.
+        $columns = array_merge($columns, self::additional_persons_columns($statusparam, $scopeid));
 
         if (
             $statusparam == MOD_BOOKING_STATUSPARAM_WAITINGLIST

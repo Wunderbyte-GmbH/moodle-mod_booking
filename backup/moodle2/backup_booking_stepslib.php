@@ -191,7 +191,7 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         $historyitem = new backup_nested_element(
             'historyitem',
             ['id'],
-            ['bookingid', 'optionid', 'answerid', 'userid', 'status', 'json']
+            ['bookingid', 'optionid', 'answerid', 'userid', 'status', 'usermodified', 'timecreated', 'json']
         );
 
         // Booking rules that are scoped to this instance (linked via the module contextid).
@@ -324,8 +324,12 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
 
         // Define id annotations.
         $answer->annotate_ids('user', 'userid');
+        $historyitem->annotate_ids('user', 'usermodified');
         $option->annotate_ids('user', 'usercreated');
         $option->annotate_ids('user', 'usermodified');
+        // Teachers need not be enrolled in the course of the booking instance. Only an annotated user is written
+        // to a backup with users, so that the restore on another site can map the teacher to a user there.
+        $teacher->annotate_ids('user', 'userid');
 
         // Define file annotations.
         $booking->annotate_files('mod_booking', 'intro', null); // This file area hasn't itemid.

@@ -27,11 +27,13 @@ use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
+use mod_booking\local\certificateclass;
 use mod_booking\local\report_access;
 use mod_booking\option\fields\sharedplaces;
 use mod_booking\output\booked_users;
 use mod_booking\output\eventslist;
 use mod_booking\singleton_service;
+use mod_booking\subbookings\additional_persons;
 
 require_once(__DIR__ . '/../../config.php'); // phpcs:ignore moodle.Files.RequireLogin.Missing
 require_once($CFG->dirroot . '/mod/booking/locallib.php');
@@ -636,26 +638,11 @@ if (!$tableallbookings->is_downloading()) {
     $optionistargetedbycondition = certificate_conditions::option_is_targeted_by_condition((int)$optionid);
     $optionhasissuedcertificates = false;
     if (class_exists('tool_certificate\certificate')) {
-        $databasetype = $DB->get_dbfamily();
-        switch ($databasetype) {
-            case 'postgres':
-                $existssql = "
-                    SELECT 1
-                      FROM {tool_certificate_issues} tci
-                     WHERE (tci.data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (tci.data::jsonb ->> 'bookingoptionid')::int = :optionid
-                ";
-                $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
-                break;
-            case 'mysql':
-                $existssql = "
-                    SELECT 1
-                      FROM {tool_certificate_issues} tci
-                     WHERE CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                ";
-                $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
-                break;
-        }
+        $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
+        $existssql = "SELECT 1
+                        FROM {tool_certificate_issues} tci
+                       WHERE {$issueoptionid} = :optionid";
+        $optionhasissuedcertificates = $DB->record_exists_sql($existssql, ['optionid' => (int)$optionid]);
     }
     $showcertificatecolumns = $optionhascertificate || $optionistargetedbycondition || $optionhasissuedcertificates;
 
@@ -799,9 +786,8 @@ if (!$tableallbookings->is_downloading()) {
         }
 
         $formfieldid = (int)($customformfield->elementid ?? $counter);
-        $label = !empty($customformfield->label) ? $customformfield->label : 'label_' . $formfieldid;
         $columns[] = 'formfield_' . $formfieldid;
-        $headers[] = format_string($label);
+        $headers[] = format_string(customform::get_element_label($customformfield, $formfieldid));
         $tableallbookings->no_sorting('formfield_' . $formfieldid);
     }
 
@@ -820,6 +806,13 @@ if (!$tableallbookings->is_downloading()) {
             $columns[] = 'moveslot';
             $headers[] = get_string('slot_move_action', 'mod_booking');
         }
+    }
+
+    // The persons of the additional person subbookings.
+    if (additional_persons::option_has_additional_persons((int)$optionid)) {
+        $columns[] = 'additionalpersons';
+        $headers[] = get_string('additionalpersons', 'mod_booking');
+        $tableallbookings->no_sorting('additionalpersons');
     }
 
     $strbooking = get_string("modulename", "booking");
@@ -868,6 +861,8 @@ if (!$tableallbookings->is_downloading()) {
     }
     if (class_exists('tool_certificate\certificate')) {
         $certificatefields = ", cert.certificate";
+        // NULL for issues of other plugins and for unreadable JSON, so they never join a booking answer.
+        $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
         $databasetype = $DB->get_dbfamily();
         switch ($databasetype) {
             case 'postgres':
@@ -875,7 +870,7 @@ if (!$tableallbookings->is_downloading()) {
                 LEFT JOIN (
                     SELECT
                         tci.userid,
-                        (tci.data::jsonb ->> 'bookingoptionid')::int AS optionid,
+                        {$issueoptionid} AS optionid,
                         json_agg(
                             json_build_object(
                                 'id', tci.id,
@@ -897,7 +892,7 @@ if (!$tableallbookings->is_downloading()) {
                     LEFT JOIN (
                         SELECT
                             tci.userid,
-                            CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) AS optionid,
+                            {$issueoptionid} AS optionid,
                             JSON_ARRAYAGG(
                                 JSON_OBJECT(
                                     'id', tci.id,
@@ -1433,7 +1428,11 @@ if (!$tableallbookings->is_downloading()) {
             $optionid,
             ['\mod_booking\event\message_sent'],
             'messagescountlabel',
-            $messagecolumns
+            $messagecolumns,
+            0,
+            '',
+            [],
+            \mod_booking\local\table_access::any_capability($context, ['mod/booking:viewreports'])
         );
         $eventslist->icon = 'fa fa-envelope-o';
         $eventslist->title = get_string('showmessages', 'mod_booking');
@@ -1539,7 +1538,7 @@ if (!$tableallbookings->is_downloading()) {
         }
         $formfieldid = (int)($customformfield->elementid ?? $counter);
         $columns[] = 'formfield_' . $formfieldid;
-        $headers[] = !empty($customformfield->label) ? $customformfield->label : 'label_' . $formfieldid;
+        $headers[] = customform::get_element_label($customformfield, $formfieldid);
     }
 
     if (booking_option::get_value_of_json_by_key($optionid, 'slot_enabled')) {
@@ -1557,6 +1556,12 @@ if (!$tableallbookings->is_downloading()) {
             $columns[] = 'moveslot';
             $headers[] = get_string('slot_move_action', 'mod_booking');
         }
+    }
+
+    // The persons of the additional person subbookings.
+    if (additional_persons::option_has_additional_persons((int)$optionid)) {
+        $columns[] = 'additionalpersons';
+        $headers[] = get_string('additionalpersons', 'mod_booking');
     }
 
     if (

@@ -29,8 +29,11 @@ use context_module;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_option;
 use mod_booking\local\certificate_conditions\certificate_conditions;
+use mod_booking\local\certificateclass;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\singleton_service;
+use mod_booking\subbookings\additional_persons;
 
 /**
  * Maps the per-instance column settings (responsesfields, reportfields) to Bookings tracker columns.
@@ -359,8 +362,8 @@ class columns_helper {
     }
 
     /**
-     * Checks if the option has a customform with an enrolusersaction ("enrol multiple users") element,
-     * i.e. if enrollinks can exist for this option.
+     * Checks if the option has a customform with an element that defines places ("enrol multiple users"
+     * or an element of a booking extension), i.e. if enrollinks can exist for this option.
      *
      * @param int $optionid
      * @return bool
@@ -370,14 +373,7 @@ class columns_helper {
             return false;
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
-        // Depending on the stored availability json, return_formelements returns an array or a stdClass.
-        $formelements = (array)customform::return_formelements($settings);
-        foreach ($formelements as $formelement) {
-            if (($formelement->formtype ?? '') === 'enrolusersaction') {
-                return true;
-            }
-        }
-        return false;
+        return customform_places::option_has_places_element($settings);
     }
 
     /**
@@ -403,14 +399,13 @@ class columns_helper {
         foreach ($formelements as $counter => $formelement) {
             if (
                 $includeenrollink
-                && ($formelement->formtype ?? '') === 'enrolusersaction'
+                && customform_places::type_defines_places((string)($formelement->formtype ?? ''))
                 && !isset($columns['enrollink'])
             ) {
                 $columns['enrollink'] = get_string('enrollink', 'booking');
             }
             $elementid = (int)($formelement->elementid ?? $counter);
-            $label = !empty($formelement->label) ? $formelement->label : 'label_' . $elementid;
-            $columns['formfield_' . $elementid] = format_string($label);
+            $columns['formfield_' . $elementid] = format_string(customform::get_element_label($formelement, $elementid));
         }
         return $columns;
     }
@@ -448,6 +443,20 @@ class columns_helper {
         }
 
         return $columns;
+    }
+
+    /**
+     * Returns the column of the additional persons ([columnkey => header]): the persons a user has booked
+     * with the additional person subbookings of the option. Only if the option has such a subbooking.
+     *
+     * @param int $optionid
+     * @return array
+     */
+    public static function additional_persons_columns(int $optionid): array {
+        if (!additional_persons::option_has_additional_persons($optionid)) {
+            return [];
+        }
+        return ['additionalpersons' => get_string('additionalpersons', 'mod_booking')];
     }
 
     /**
@@ -571,25 +580,12 @@ class columns_helper {
                 'likeint' => '%"bookingoptionid":' . $optionid . '%',
                 'likestr' => '%"bookingoptionid":"' . $optionid . '"%',
             ];
-            switch ($DB->get_dbfamily()) {
-                case 'postgres':
-                    $existssql = "
-                        SELECT 1
-                          FROM {tool_certificate_issues} tci
-                         WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
-                           AND (tci.data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                           AND (tci.data::jsonb ->> 'bookingoptionid')::int = :optionid
-                    ";
-                    return $DB->record_exists_sql($existssql, $params);
-                case 'mysql':
-                    $existssql = "
-                        SELECT 1
-                          FROM {tool_certificate_issues} tci
-                         WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
-                           AND CAST(JSON_UNQUOTE(JSON_EXTRACT(tci.data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                    ";
-                    return $DB->record_exists_sql($existssql, $params);
-            }
+            $issueoptionid = certificateclass::sql_issue_optionid('tci.data');
+            $existssql = "SELECT 1
+                            FROM {tool_certificate_issues} tci
+                           WHERE (tci.data LIKE :likeint OR tci.data LIKE :likestr)
+                             AND {$issueoptionid} = :optionid";
+            return $DB->record_exists_sql($existssql, $params);
         }
         return false;
     }

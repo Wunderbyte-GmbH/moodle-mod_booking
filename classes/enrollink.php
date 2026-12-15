@@ -23,6 +23,10 @@ use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\event\enrollink_triggered;
 use mod_booking\local\connectedcourse;
+use mod_booking\local\customform\customform_places;
+use mod_booking\local\mobile\slotbookingstore;
+use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\local\slotbooking\slot_availability;
 use moodle_url;
 use stdClass;
 
@@ -58,6 +62,8 @@ class enrollink {
     /** @var int errorinfo  */
     public $errorinfo = 0;
 
+    /** @var array<string, bool> whether the buyer of a bundle manages the bookings of its users, keyed by erlid */
+    private static $managedbybuyer = [];
 
     /**
      * Get the singleton instance.
@@ -88,6 +94,7 @@ class enrollink {
      */
     public static function destroy_instances() {
         self::$instances = [];
+        self::$managedbybuyer = [];
         return true;
     }
 
@@ -163,12 +170,107 @@ class enrollink {
         $cmid = $this->get_bo_contextid();
         $bo = singleton_service::get_instance_of_booking_option($cmid, $this->bundle->optionid);
         $settings = singleton_service::get_instance_of_booking_option_settings($bo->id);
-        $ba = singleton_service::get_instance_of_booking_answers($settings);
-        $answersusers = $ba->get_users();
-        foreach ($answersusers as $bauserid => $userdata) {
-            if ($userid == $bauserid) {
-                return MOD_BOOKING_AUTOENROL_STATUS_ALREADY_ENROLLED;
+        if ($this->is_booked_in_option($userid, $settings)) {
+            return MOD_BOOKING_AUTOENROL_STATUS_ALREADY_ENROLLED;
+        }
+
+        return $this->book_with_place($userid, $bo, $settings, $cmid);
+    }
+
+    /**
+     * Books the given users with places of this bundle, all of them or none.
+     *
+     * The users do not open the link themselves: the code that calls this is responsible for the
+     * right to book them (e.g. the booking form element that named them has checked it). On a slot
+     * booking option every user gets the slots and teachers of the buyer. The bookings run in one
+     * transaction, so a user who cannot be booked rolls back the users booked before; the places
+     * then stay with the buyer. Inside a transaction that is open already, only the checks before
+     * the first booking protect against a partial result.
+     *
+     * @param int[] $userids
+     * @return bool true if all users are booked
+     */
+    public function enrol_users(array $userids): bool {
+        global $DB;
+
+        $userids = array_values(array_unique(array_filter(array_map('intval', $userids))));
+        if (empty($userids)) {
+            return true;
+        }
+        if (!empty($this->enrolment_blocking()) || count($userids) > $this->free_places_left()) {
+            return false;
+        }
+
+        $cmid = $this->get_bo_contextid();
+        $bo = singleton_service::get_instance_of_booking_option($cmid, $this->bundle->optionid);
+        $settings = singleton_service::get_instance_of_booking_option_settings($bo->id);
+        foreach ($userids as $userid) {
+            if ($this->is_booked_in_option($userid, $settings)) {
+                return false;
             }
+        }
+
+        $transaction = $DB->is_transaction_started() ? null : $DB->start_delegated_transaction();
+        try {
+            foreach ($userids as $userid) {
+                $status = $this->book_with_place($userid, $bo, $settings, $cmid);
+                if (!in_array($status, [MOD_BOOKING_AUTOENROL_STATUS_SUCCESS, MOD_BOOKING_AUTOENROL_STATUS_WAITINGLIST], true)) {
+                    throw new \moodle_exception('enrollink:' . $status, 'mod_booking');
+                }
+            }
+            if ($transaction) {
+                $transaction->allow_commit();
+            }
+            $success = true;
+        } catch (\Throwable $e) {
+            if ($transaction) {
+                try {
+                    $transaction->rollback($e);
+                } catch (\Throwable $rethrown) {
+                    // The rollback throws the exception again; the result is reported as false.
+                    unset($rethrown);
+                }
+            }
+            $success = false;
+        }
+
+        // The request caches may hold bookings that were rolled back, or miss the new ones.
+        $optionid = (int)$settings->id;
+        self::destroy_instances();
+        singleton_service::destroy_booking_answers($optionid);
+        booking_option::purge_cache_for_answers($optionid);
+        slot_availability::clear_request_cache($optionid);
+        $this->set_values($this->erlid);
+
+        return $success;
+    }
+
+    /**
+     * Whether the user has a booking answer for the option already.
+     *
+     * @param int $userid
+     * @param booking_option_settings $settings
+     * @return bool
+     */
+    private function is_booked_in_option(int $userid, booking_option_settings $settings): bool {
+        $ba = singleton_service::get_instance_of_booking_answers($settings);
+        return array_key_exists($userid, $ba->get_users());
+    }
+
+    /**
+     * Books the user with a place of this bundle.
+     *
+     * @param int $userid
+     * @param booking_option $bo
+     * @param booking_option_settings $settings
+     * @param int $cmid
+     * @return int one of the MOD_BOOKING_AUTOENROL_STATUS_* constants
+     */
+    private function book_with_place(int $userid, booking_option $bo, booking_option_settings $settings, int $cmid): int {
+        // On a slot booking option the buyer chose the slots. They are handed on with the place.
+        $isslotoption = !empty($settings->slotconfig);
+        if ($isslotoption && !$this->hand_on_slots($userid, (int)$settings->id)) {
+            return MOD_BOOKING_AUTOENROL_STATUS_BLOCKED_BY_CONDITION;
         }
 
         try {
@@ -197,8 +299,71 @@ class enrollink {
             }
         } catch (\Exception $e) {
             $courseenrolmentstatus = MOD_BOOKING_AUTOENROL_STATUS_EXCEPTION;
+        } finally {
+            if ($isslotoption) {
+                // The slots are on the booking answer now, or the booking did not happen.
+                slot_availability::set_handover_answer((int)$settings->id, 0);
+                (new slotbookingstore($userid, (int)$settings->id))->delete_slotbooking_data();
+            }
         }
         return $courseenrolmentstatus;
+    }
+
+    /**
+     * Hands the slots of the booking answer this bundle was bought with on to the given user.
+     *
+     * The slots and their teachers become the slot selection of the user, and the answer is marked
+     * as handing a place on, so its seat does not count against the user who receives it. Neither
+     * it nor the answers of the users who got a place of this bundle before make the teachers busy.
+     * enrol_user() removes both again once the booking is through.
+     *
+     * @param int $userid the user receiving a place
+     * @param int $optionid
+     * @return bool false if the bundle has no booking answer with slots to hand on
+     */
+    private function hand_on_slots(int $userid, int $optionid): bool {
+        global $DB;
+
+        if (empty($this->bundle->baid)) {
+            return false;
+        }
+        $answer = $DB->get_record('booking_answers', ['id' => $this->bundle->baid, 'optionid' => $optionid]);
+        $slotdata = $answer ? slot_answer::get_slot_data($answer) : null;
+        if (empty($slotdata['slots']) || !is_array($slotdata['slots'])) {
+            return false;
+        }
+
+        $keys = [];
+        foreach ($slotdata['slots'] as $slot) {
+            $keys[] = (int)$slot['start'] . ':' . (int)$slot['end'];
+        }
+        $teachers = [];
+        foreach ($slotdata['teachers_per_slot'] ?? [] as $entry) {
+            if (!empty($entry['teachers'])) {
+                $teachers[(int)$entry['start'] . ':' . (int)$entry['end']] = array_map('intval', $entry['teachers']);
+            }
+        }
+
+        $store = new slotbookingstore($userid, $optionid);
+        $store->set_slotbooking_data((object)[
+            'slot_selection' => implode(',', $keys),
+            'slot_teacher_selection' => json_encode($teachers),
+        ]);
+
+        // The users who got a place of this bundle before have the same slots and teachers.
+        $sharedanswerids = $DB->get_fieldset_sql(
+            "SELECT ba.id
+               FROM {booking_answers} ba
+               JOIN {booking_enrollink_items} bei ON bei.userid = ba.userid
+              WHERE bei.erlid = :erlid
+                AND bei.consumed = 1
+                AND ba.optionid = :optionid
+                AND ba.id <> :baid",
+            ['erlid' => $this->erlid, 'optionid' => $optionid, 'baid' => (int)$answer->id]
+        );
+        slot_availability::set_handover_answer($optionid, (int)$answer->id, $sharedanswerids);
+
+        return true;
     }
 
     /**
@@ -414,7 +579,9 @@ class enrollink {
      * link are taken by other users, and the link itself would either die with the booking
      * (see enrolment_blocking()) or keep giving away places of a cancelled purchase.
      * The place the booker consumed for themselves does not count, and neither do link users
-     * whose own booking has been cancelled in the meantime.
+     * whose own booking has been cancelled in the meantime. A bundle whose buyer manages the
+     * bookings of its users (see bundle_managed_by_buyer()) does not block: the buyer cancels for
+     * all of them.
      *
      * @param int $userid the booker
      * @param int $optionid
@@ -427,7 +594,7 @@ class enrollink {
         [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'wl');
         [$insql2, $inparams2] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'wl2');
         // Booker's active answer -> its bundle -> consumed items of OTHER users -> their own active answer.
-        $sql = "SELECT COUNT(bei.id)
+        $sql = "SELECT DISTINCT beb.id, beb.erlid, beb.baid
                   FROM {booking_answers} ba
                   JOIN {booking_enrollink_bundles} beb ON beb.baid = ba.id
                   JOIN {booking_enrollink_items} bei ON bei.erlid = beb.erlid
@@ -441,7 +608,174 @@ class enrollink {
                        AND bei.userid <> ba.userid";
         $params = ['userid' => $userid, 'optionid' => $optionid] + $inparams + $inparams2;
 
-        return $DB->count_records_sql($sql, $params) > 0;
+        foreach ($DB->get_records_sql($sql, $params) as $bundle) {
+            if (!self::bundle_managed_by_buyer($bundle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the user cannot cancel the booking of the option: somebody else is booked via the
+     * enrol link of the booking, or the user got the place from a buyer who manages the booking.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function cancellation_blocked(int $userid, int $optionid): bool {
+        return self::booked_by_buyer_of_bundle($userid, $optionid)
+            || self::cancellation_blocked_by_used_enrollink($userid, $optionid);
+    }
+
+    /**
+     * Whether the buyer of the bundle manages the bookings of its users.
+     *
+     * This is the case when the booking form element of the buyer names the users of the booking
+     * (customformelement_users_interface): the places were handed on to these users directly, not
+     * through an enrol link that they opened. The buyer then cancels and moves the slots for all of
+     * them, and they cannot do it themselves. The places of a plain enrol link are not managed.
+     *
+     * @param stdClass $bundle record of booking_enrollink_bundles (at least erlid and baid)
+     * @return bool
+     */
+    public static function bundle_managed_by_buyer(stdClass $bundle): bool {
+        global $DB;
+
+        $erlid = (string)$bundle->erlid;
+        if (!array_key_exists($erlid, self::$managedbybuyer)) {
+            $json = (string)$DB->get_field('booking_answers', 'json', ['id' => (int)$bundle->baid]);
+            $customform = json_decode($json)->condition_customform ?? null;
+            self::$managedbybuyer[$erlid] = !empty($customform) && customform_places::get_users($customform) !== null;
+        }
+        return self::$managedbybuyer[$erlid];
+    }
+
+    /**
+     * The bundle bought with the booking answer, if its buyer manages the bookings of its users.
+     *
+     * @param int $baid booking answer of the buyer
+     * @return stdClass|null record of booking_enrollink_bundles
+     */
+    public static function get_managed_bundle_of_answer(int $baid): ?stdClass {
+        global $DB;
+
+        if ($baid <= 0) {
+            return null;
+        }
+        $bundle = $DB->get_record('booking_enrollink_bundles', ['baid' => $baid], '*', IGNORE_MULTIPLE);
+        return ($bundle && self::bundle_managed_by_buyer($bundle)) ? $bundle : null;
+    }
+
+    /**
+     * Whether the user holds an active booking of the option that bought a bundle whose bookings
+     * the user manages.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function user_manages_bundle(int $userid, int $optionid): bool {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $bundles = $DB->get_records_sql(
+            "SELECT beb.*
+               FROM {booking_enrollink_bundles} beb
+               JOIN {booking_answers} ba ON ba.id = beb.baid
+              WHERE ba.userid = :userid
+                AND ba.optionid = :optionid
+                AND ba.waitinglist $insql",
+            ['userid' => $userid, 'optionid' => $optionid] + $inparams
+        );
+        foreach ($bundles as $bundle) {
+            if (self::bundle_managed_by_buyer($bundle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The active booking answers of the users who got a place of the bundle, without the answer
+     * of the buyer.
+     *
+     * @param stdClass $bundle record of booking_enrollink_bundles
+     * @return stdClass[] booking answers, keyed by id
+     */
+    public static function get_member_answers(stdClass $bundle): array {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $answers = $DB->get_records_sql(
+            "SELECT ba.*
+               FROM {booking_answers} ba
+              WHERE ba.optionid = :optionid
+                AND ba.id <> :baid
+                AND ba.waitinglist $insql
+                AND EXISTS (
+                    SELECT 1
+                      FROM {booking_enrollink_items} bei
+                     WHERE bei.erlid = :erlid
+                       AND bei.consumed = 1
+                       AND bei.userid = ba.userid
+                )
+           ORDER BY ba.id ASC",
+            ['optionid' => (int)$bundle->optionid, 'baid' => (int)$bundle->baid, 'erlid' => (string)$bundle->erlid] + $inparams
+        );
+
+        // A user can hold further answers of the option; only the one booked with the place belongs to the bundle.
+        return array_filter(
+            $answers,
+            static fn(stdClass $answer): bool =>
+                (string)(booking_option::get_data_from_json($answer, 'erlid') ?? '') === (string)$bundle->erlid
+        );
+    }
+
+    /**
+     * The bundle whose buyer manages the booking answer of a user who got a place of it.
+     *
+     * @param stdClass $answer booking answer
+     * @return stdClass|null record of booking_enrollink_bundles, null if nobody else manages the answer
+     */
+    public static function get_managing_bundle_of_member_answer(stdClass $answer): ?stdClass {
+        global $DB;
+
+        $erlid = (string)(booking_option::get_data_from_json($answer, 'erlid') ?? '');
+        if ($erlid === '') {
+            return null;
+        }
+        $bundle = $DB->get_record('booking_enrollink_bundles', ['erlid' => $erlid]);
+        if (empty($bundle) || (int)$bundle->baid === (int)$answer->id || !self::bundle_managed_by_buyer($bundle)) {
+            return null;
+        }
+        return $bundle;
+    }
+
+    /**
+     * Whether the user holds an active booking of the option with a place from a buyer who
+     * manages it. Such a user can neither cancel nor change the slots of the booking.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return bool
+     */
+    public static function booked_by_buyer_of_bundle(int $userid, int $optionid): bool {
+        global $DB;
+
+        [$insql, $inparams] = $DB->get_in_or_equal(self::active_answer_states(), SQL_PARAMS_NAMED, 'st');
+        $answers = $DB->get_records_select(
+            'booking_answers',
+            "userid = :userid AND optionid = :optionid AND waitinglist $insql",
+            ['userid' => $userid, 'optionid' => $optionid] + $inparams
+        );
+        foreach ($answers as $answer) {
+            if (self::get_managing_bundle_of_member_answer($answer) !== null) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -533,7 +867,7 @@ class enrollink {
             return false;
         };
         $freeplaces = false;
-        $places = $answer->$key;
+        $places = customform_places::places_of_value((string)customform_places::type_of_key($key), $answer->$key);
         if ($places > 0) {
             $freeplaces = true;
         }
@@ -563,6 +897,17 @@ class enrollink {
             }
         }
 
+        // An element that names the users of the booking: book the other users right away. If that
+        // fails, the places stay with the buyer and the link is offered as usual.
+        $users = customform_places::get_users(json_decode((string)($answer->json ?? ''))->condition_customform ?? []);
+        if ($users !== null) {
+            $others = array_values(array_diff($users, [(int)$userid]));
+            if (!empty($others)) {
+                self::get_instance($data->erlid)->enrol_users($others);
+            }
+            $freeplaces = self::get_instance($data->erlid)->free_places_left() > 0;
+        }
+
         if ($freeplaces) {
             $bas = singleton_service::get_instance_of_booking_answers($settings);
             $basanswers = $bas->get_answers();
@@ -589,8 +934,8 @@ class enrollink {
     }
 
     /**
-     * Check if enrolusersaction from customform applies.
-     * If so, return key of string in bookinganswer. Otherwise return empty string.
+     * Check if an element that defines places (enrolusersaction or an element of a booking
+     * extension) applies. If so, return key of string in bookinganswer. Otherwise return empty string.
      *
      * @param object $answer
      *
@@ -598,15 +943,11 @@ class enrollink {
      *
      */
     public static function enrolusersaction_applies(object $answer): string {
-        foreach ($answer as $key => $value) {
-            if (
-                strpos($key, 'customform_enrolusersaction_') === 0 &&
-                !empty($value)
-            ) {
-                return $key;
-            }
+        $key = customform_places::find_key($answer);
+        if ($key === null || empty($answer->$key)) {
+            return "";
         }
-        return "";
+        return $key;
     }
 
     /**
@@ -630,6 +971,11 @@ class enrollink {
         $data = json_decode($answer->json);
         if (!isset($data->condition_customform)) {
             return true;
+        }
+        // An element that names the users of the booking: the buyer takes a place only as one of them.
+        $users = customform_places::get_users($data->condition_customform);
+        if ($users !== null) {
+            return in_array((int)$answer->userid, $users, true);
         }
         foreach ($data->condition_customform as $key => $value) {
             if (
@@ -806,14 +1152,8 @@ class enrollink {
             return 0;
         }
 
-        // Look for keys like customform_enrolusersaction_1, _2, etc.
-        foreach ($data['condition_customform'] as $key => $value) {
-            if (preg_match('/^customform_enrolusersaction_\d+$/', $key)) {
-                return (int) $value;
-            }
-        }
-
-        return 0;
+        // The element that defines places: customform_enrolusersaction_<n> or an element of a booking extension.
+        return customform_places::get_places($data['condition_customform']) ?? 0;
     }
 
     /**
@@ -836,6 +1176,12 @@ class enrollink {
         $data = json_decode($answer->json, true);
 
         if (empty($data['condition_customform']) || !is_array($data['condition_customform'])) {
+            return;
+        }
+
+        // Only the plain number of "Enrol multiple users" can be changed. The value of an element of
+        // a booking extension is a selection, the places follow it.
+        if (!customform_places::is_adjustable_in_cart($data['condition_customform'])) {
             return;
         }
 

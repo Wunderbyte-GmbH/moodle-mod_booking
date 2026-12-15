@@ -39,6 +39,9 @@ require_course_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/booking:moveslotsself', $context);
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 $answer = $DB->get_record('booking_answers', ['id' => $baid, 'optionid' => $optionid], '*', MUST_EXIST);
 if ((int)$answer->userid !== (int)$USER->id || !slot_mover::self_rebooking_allowed($optionid, $answer)) {
     throw new moodle_exception('slot_rebook_not_allowed', 'mod_booking');

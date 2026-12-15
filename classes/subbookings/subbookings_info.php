@@ -535,7 +535,8 @@ class subbookings_info {
                 'userid' => $userid,
                 'usermodified' => $USER->id,
                 'status' => $newstatus,
-                'json' => $subbooking->return_answer_json($itemid),
+                // The data entered for the user who books (e.g. the persons entered by a cashier for this user).
+                'json' => $subbooking->return_answer_json($itemid, singleton_service::get_instance_of_user($userid)),
                 'timestart' => $data['coursestarttime'] ?? null,
                 'timeend' => $data['courseendtime'] ?? null,
                 'timecreated' => $now,

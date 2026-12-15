@@ -212,7 +212,9 @@ class rulesform extends dynamic_form {
                 // Nothing to check here.
                 break;
             case 'select_user_from_event':
-                if ($data['condition_select_user_from_event_type'] == '0') {
+                // A stored type that the select does not offer for the chosen event is not submitted at all,
+                // so only an offered type counts as chosen (GH-1735).
+                if (!in_array($data['condition_select_user_from_event_type'] ?? '', ['userid', 'relateduserid'], true)) {
                     $errors['condition_select_user_from_event_type'] = get_string('error:choosevalue', 'mod_booking');
                 }
                 break;

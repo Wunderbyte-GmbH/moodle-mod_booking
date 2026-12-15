@@ -391,3 +391,42 @@ Feature: In a course add a booking option and manage its waiting list
     And I should see "0 - Booked" in the "//tr[starts-with(@id, 'bookinghistorytable_system_0_r') and contains(., 'Limited WL, not full') and not(contains(., 'Unlimited')) and contains(., 'student1@example.com')]" "xpath_element"
     # Validate accessibility of report2_tracker page
     And the page should meet accessibility standards
+
+  @javascript
+  Scenario: Booking option: add, edit and remove a note of a booked user on the old report page
+    Given the following config values are set as admin:
+      | config                 | value | plugin  |
+      | bookingstrackerdefault | 0     | booking |
+    And the following "mod_booking > options" exist:
+      | booking    | text         | course | description | importing | teachersforoption | maxanswers | datesmarker | optiondateid_0 | daystonotify_0 | coursestarttime_0 | courseendtime_0 |
+      | My booking | Option notes | C1     | Notes       | 1         | teacher1          | 5          | 1           | 0              | 0              | ## tomorrow ##    | ## +2 days ##   |
+    And the following "mod_booking > answers" exist:
+      | booking    | option       | user     |
+      | My booking | Option notes | student1 |
+    And I am logged in as "teacher1"
+    When I visit the booking page "/mod/booking/report.php?id={cmid}&optionid={optionid}" for option "Option notes" in booking "My booking"
+    ## A user without a note: the cell offers to add one.
+    And I click on "Add note" "text" in the "[data-note='bookinganswer_note']" "css_element"
+    And I set the field with xpath "//span[@data-note='bookinganswer_note']//textarea" to "First note"
+    And I click on "Save" "button" in the "[data-note='bookinganswer_note']" "css_element"
+    Then I should see "First note" in the ".bookingnote" "css_element"
+    ## Editing starts with the existing note instead of an empty field.
+    And I click on "First note" "text" in the "[data-note='bookinganswer_note']" "css_element"
+    And the field with xpath "//span[@data-note='bookinganswer_note']//textarea" matches value "First note"
+    And I set the field with xpath "//span[@data-note='bookinganswer_note']//textarea" to "First note, extended"
+    And I click on "Cancel" "button" in the "[data-note='bookinganswer_note']" "css_element"
+    And I should see "First note" in the ".bookingnote" "css_element"
+    And I should not see "extended" in the "[data-note='bookinganswer_note']" "css_element"
+    And I click on "First note" "text" in the "[data-note='bookinganswer_note']" "css_element"
+    And I set the field with xpath "//span[@data-note='bookinganswer_note']//textarea" to "First note, extended"
+    And I click on "Save" "button" in the "[data-note='bookinganswer_note']" "css_element"
+    And I should see "First note, extended" in the ".bookingnote" "css_element"
+    ## The note is stored and can be removed again; the cell stays editable without a reload.
+    And I reload the page
+    And I should see "First note, extended" in the ".bookingnote" "css_element"
+    And I click on "First note, extended" "text" in the "[data-note='bookinganswer_note']" "css_element"
+    And I set the field with xpath "//span[@data-note='bookinganswer_note']//textarea" to ""
+    And I click on "Save" "button" in the "[data-note='bookinganswer_note']" "css_element"
+    And I should see "Add note" in the "[data-note='bookinganswer_note']" "css_element"
+    And I click on "Add note" "text" in the "[data-note='bookinganswer_note']" "css_element"
+    And "//span[@data-note='bookinganswer_note']//textarea" "xpath_element" should exist

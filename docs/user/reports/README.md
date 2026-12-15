@@ -29,6 +29,83 @@ Each scope offers two views (`viewtype` parameter):
 - **Options view** (`viewtype=options`, default): one row per booking option with its occupancy figures.
 - **Answers view** (`viewtype=answers`, "View all bookings separately"): one row per booking (answer). In the **system and course scopes**, this view additionally shows the **booking instance** of each booking as a sortable column, with a filter, and the instance name is included in the fulltext search.
 
+## Start and end of the booking option
+
+The scopes that list several booking options (system, course and booking instance) show two columns for every row, in both view types:
+
+| Column | Meaning |
+|---|---|
+| **Start time of the course** | Start of the first date of the booking option. |
+| **End time of the course** | End of the last date of the booking option. |
+
+In the options view they stand right after the booking option (and its instance), in the answers view with the other dates at the end of the table (see below). Both are shown with date and time (see [Date format](#date-format)), can be sorted and are empty for booking options without dates (e.g. self-paced courses). They are part of the download of these tables; the download of "View all bookings separately" of a booking instance keeps the columns chosen in the instance settings ("Customize columns and fields"), where start and end can be selected as well. The scope of a single booking option does not show them: its dates are listed in the info box above the table.
+
+## Link to the user profile
+
+Wherever a table of the Bookings Tracker shows the **first name** and the **last name** of a user, both are links to the Moodle profile of this user, like the name on the legacy `report.php`. The profile opens in a new tab, so the table keeps its page, its filters and the checked rows. Downloads contain the plain names.
+
+## Times of a booking
+
+The answers view ("View all bookings separately") of the system, course and instance scope shows three times for every booking. All three can be sorted.
+
+All date columns stand together at the end of the table, in this order: **Start time of the course**, **End time of the course**, **Booking date**, **Time created**, **Time modified**. The date filters and the download have the same order.
+
+| Column | Meaning |
+|---|---|
+| **Booking date** | When the user got the status "booked". For a direct booking it equals the time created. For a user who moved up from the waiting list or was confirmed later, it is the moment of moving up or of the confirmation. Empty as long as the user has never been booked (e.g. in the waiting list table). A cancelled booking keeps its booking date. |
+| **Time created** | When the booking answer was created, i.e. the first contact of the user with the booking option. This can be before the booking: when the user was put on the waiting list, reserved a place in the shopping cart or asked to be notified. |
+| **Time modified** | The last change of the booking answer: booking, moving up from the waiting list, cancellation, change of the completion status. |
+
+All times are shown in the timezone of the user.
+
+## Date format
+
+All date columns of the Bookings Tracker use the same compact format: day, abbreviated name of the month, year and the time in 24 hours, in the language and the timezone of the user. The month is written as a name on purpose: a numeric date like "01/12/2026" is the 1st of December for some readers and the 12th of January for others.
+
+| Language | Date and time | Date only |
+|---|---|---|
+| English | 1 Dec 2026, 05:00 | 1 Dec 2026 |
+| German | 1. Dez. 2026, 05:00 | 1. Dez. 2026 |
+
+- **Date and time**: time created, booking date, time modified, start and end of the booking option, completion date, start and end of a booked slot, the entries of the booking history and the issue and expiry dates of certificates.
+- **Date only**: date fields of the user profile that are shown as columns (e.g. a date of birth), as they stand for a day and not for a moment.
+
+The format comes from the language pack of Moodle: the string `strftimedatemonthabbr` of `langconfig` for the date and `strftimetime24` for the time. To change it for a site, customise these strings under *Site administration > Language > Language customisation*.
+
+**Downloads** do not depend on the language: every time column has the fixed format `2026-12-03 14:30`, which sorts correctly as text and is understood by spreadsheet programs.
+
+## Date filters
+
+Every date column of the Bookings Tracker has a **date filter** in the filter area above its table. Tick "Apply filter", choose start and end (date and time): the table then only shows the rows whose time lies within this period, both ends included.
+
+| Tables | Date filters |
+|---|---|
+| Options view of the system, a course or a booking instance | Start time of the course, End time of the course |
+| Answers view ("View all bookings separately") of the system, a course or a booking instance | Start time of the course, End time of the course, Booking date, Time created, Time modified |
+| Tables of a single booking option | One filter for each date column chosen in the instance settings ("Customize columns and fields": time created, booking date, completion date, start and end). In addition "Time modified" in the table of deleted bookings and "Booking date" in the table of previously booked users. |
+| Table of a single session date | None, as it shows no date column. |
+| Booking history | Time created |
+
+- The filters stand in the order of the columns and can be combined, e.g. bookings created in October for booking options that start in November.
+- A row without a value in the filtered column (no booking date on the waiting list, a booking option without dates) is not part of any period.
+- The filters also apply to the download, so they are the way to cut a very big table down to a size that can be downloaded.
+- Start and end of a booked slot and date fields of the user profile are shown as columns, but cannot be filtered.
+
+## Downloading a table
+
+The table of booked users can be downloaded (CSV, Excel and other formats) with the download button of the table, by users with the capability `mod/booking:downloadresponses`. The search and the filters of the table also apply to the download.
+
+A download reads all rows of the table at once, while the page only reads the rows it shows. On very big tables (for example the answers view of a booking instance with tens of thousands of bookings) the download can therefore fail although the page works. In that case no file is delivered. You are taken back to the table, and a notice asks you to **narrow the table down with the search or the filters** (see the date filters above) and to start the download again.
+
+The notice is shown in two cases:
+
+- PHP ran out of memory or time while the download was prepared.
+- The database could not read the rows of the table, and the table (with the current search and filters) has **at least 5000 rows**. The notice then names the number of rows.
+
+All other errors show the regular error page, because the amount of data is not a plausible cause: a failed query of a table with fewer than 5000 rows or of a table whose rows cannot even be counted, or an error in one of the columns. The technical cause is always written to the PHP error log of the server.
+
+This requires a version of local_wunderbyte_table that delivers the file only once all rows are ready and reports a failed query of the table as such. With older versions a failed download delivers an empty or invalid file instead.
+
 ## What you can do in the option scope
 
 The option scope of the Bookings Tracker has reached feature parity with the legacy `report.php` (same columns) and adds modern replacements for its actions:
@@ -36,7 +113,12 @@ The option scope of the Bookings Tracker has reached feature parity with the leg
 - **Manage booked users**: see booked users, waiting list, reservations; confirm users on a waiting list that requires confirmation; presence status and completion handling (including a completion button).
 - **Sign-in sheet**: configure and download the sign-in sheet directly from the tracker via a dynamic form modal. The download uses the identical endpoint as the legacy inline form on `report.php`, so the generated sheets are the same. Sign-in sheets got additional info texts, and the dates placeholder works in Word downloads.
 - **Delete the booking option**: available as a modern confirmation modal (webservice-based) instead of the legacy inline action.
-- **E-mail buttons**: contact booked users directly from the tracker.
+- **E-mail buttons**: contact booked users directly from the tracker. Users with `mod/booking:communicate` find up to three buttons above the tables. All of them open the same form in a modal (recipients, sender, subject, message, attachment), and the message is sent by Moodle:
+  - **Send e-mail to all booked users**: the message goes to all booked users of the option. The form lists the recipients ("Show recipients") but single users cannot be removed, so "all" always means all. Users who are booked between opening the form and sending receive the message too. Shown when the option has at least one booked user. It replaces the button of the same name on the legacy `report.php`, which opened the e-mail program of the user with all addresses (setting `teachersallowmailtobookedusers`). The tracker button does not depend on this setting and does not expose e-mail addresses.
+  - **Send message to teacher(s)**: the teachers of the option are preselected, single teachers can be removed before sending. Shown when the option has teachers.
+  - **Send message to responsible contact(s)**: the responsible contacts of the option are preselected, single contacts can be removed before sending. Shown when the option has responsible contacts.
+
+  To write to a few booked users only, tick them in the table of booked users and use the action button "Send custom email".
 - **CSV export**: the export of booked users now includes the `timebooked` column (date/time the booking was made).
 - **Enrol link tracking**: for options that distribute enrol links (`{enrollink}` in rule mails), the tracker and `report.php` show all users who consumed an enrol link, including a column with the **booker who sent the link** to them — so you can tell which enrolled user belongs to which booker.
 - **Edit form values (custom form)**: correct the values a participant entered in the custom booking form, one answer at a time (booked users and waiting list tables). PRO feature, gated by `mod/booking:changecustomformofotherusers` (default: manager only); every change is logged to the booking history. See [Custom Form](../booking_conditions/custom_form.md#editing-submitted-values-bookings-tracker) for details and the list of element types that stay read-only.
@@ -60,6 +142,10 @@ When such a restriction applies to the current user, it is enforced consistently
 - the list of sent messages.
 
 Unrestricted users (e.g. admins, regular managers) see all bookings as usual.
+
+## Sent messages and booking history
+
+The sections "Sent messages" and "Booking history" of the Bookings tracker have capabilities of their own: `mod/booking:viewsentmessages` and `mod/booking:viewbookinghistory`. A user who may open the tracker sees a section only with its capability, in the context of the view (site, course or booking instance). Teachers of a booking option open their own option in the tracker without a capability, but they need these capabilities for the two sections like everyone else (since version 10.2.2). See [Capabilities](../capabilities/README.md).
 
 ---
 

@@ -238,6 +238,36 @@ final class teachers_order_test extends booking_advanced_testcase {
     }
 
     /**
+     * {teachernames}: all teacher names in their order, separated by commas, without the "Teachers" heading
+     * of {teachers} (GH-1686).
+     *
+     * @covers \mod_booking\placeholders\placeholders\teachernames
+     */
+    public function test_teachernames_placeholder_lists_the_names_without_heading(): void {
+        global $USER;
+
+        $teachers = [$this->maier, $this->zimmer, $this->adler];
+        $record = $this->create_option($teachers);
+        $this->update_option($record, $teachers, [$this->zimmer, $this->adler, $this->maier]);
+
+        $text = placeholders_info::render_text(
+            'Your counsellors: {teachernames}',
+            (int)$record->cmid,
+            (int)$record->id,
+            (int)$USER->id
+        );
+        $this->assertSame('Your counsellors: Anna Zimmer, Carl Adler, Bea Maier', $text, 'All names, in their order.');
+        $this->assertStringNotContainsString(get_string('teachers', 'mod_booking'), $text, 'No "Teachers" heading.');
+
+        // An option without teachers gives an empty text, not an error.
+        $empty = $this->create_option([]);
+        $this->assertSame(
+            'Your counsellors: ',
+            placeholders_info::render_text('Your counsellors: {teachernames}', (int)$empty->cmid, (int)$empty->id, (int)$USER->id)
+        );
+    }
+
+    /**
      * A teacher that is added later is placed at the end of an order, and sorted in by name without an order.
      */
     public function test_new_teacher_follows_the_order(): void {

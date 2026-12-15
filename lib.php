@@ -44,6 +44,7 @@ use mod_booking\booking_rules\rules_info;
 use mod_booking\booking_rules\booking_rules;
 use local_wunderbyte_table\local\customfield\wbt_field_controller_info;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\autocreateoption;
 
 // Default fields for bookingoptions in view.php and for download.
 define('MOD_BOOKING_BOOKINGOPTION_DEFAULTFIELDS', "identifier,titleprefix,text,description,teacher,responsiblecontact," .
@@ -533,24 +534,11 @@ function booking_pluginfile($course, $cm, $context, $filearea, $args, $forcedown
         return false;
     }
 
-    // Make sure the filearea is one of those used by the plugin.
-    if (
-        $filearea !== 'myfilemanager'
-        && $filearea !== 'bookingimages'
-        && $filearea !== 'myfilemanageroption'
-        && $filearea !== 'bookingoptionimage'
-        && $filearea !== 'mod_booking_signinlogo'
-        && $filearea !== 'signinlogoheader'
-        && $filearea !== 'signinlogofooter'
-        && $filearea !== 'templatefile'
-        && $filearea !== 'tickets'
-    ) {
+    // Every file area has its audience: images and logos are public, attachments need a login and
+    // the right to view the booking instance, areas without a rule are not delivered.
+    if (!\mod_booking\local\file_access::can_access_area((string)$filearea, $context)) {
         return false;
     }
-
-    // Make sure the user is logged in and has access to the module.
-    // phpcs:ignore Squiz.PHP.CommentedOutCode.Found
-    /* require_login($course, true, $cm); */
 
     // Leave this line out if you set the itemid to null in make_pluginfile_url (set $itemid to 0 instead).
     $itemid = array_shift($args); // The first item in the $args array.
@@ -800,6 +788,91 @@ function booking_store_slot_change_deadline_default($booking) {
 }
 
 /**
+ * Store the instance default for the slot minimum notice before slot start in the booking JSON.
+ *
+ * An empty value (or unset) means "inherit the site default" and removes the key.
+ *
+ * @param object $booking the booking instance data (modified by reference via the json field)
+ * @return void
+ */
+function booking_store_slot_booking_notice_default($booking) {
+    $value = $booking->slot_booking_notice_minutes ?? '';
+    if ($value === '' || $value === null) {
+        booking::remove_key_from_json($booking, 'slot_booking_notice_minutes');
+    } else {
+        booking::add_data_to_json($booking, 'slot_booking_notice_minutes', max(0, (int)$value));
+    }
+}
+
+/**
+ * Store the settings of the course => booking option auto-creation in the booking JSON.
+ *
+ * Only runs when the setting was part of the submitted data, so programmatic updates (e.g. from instance
+ * templates or the wizard) never touch the keys. A category of 0 switches the feature off and removes all keys.
+ *
+ * @param object $booking the booking instance data (modified by reference via the json field)
+ * @return void
+ */
+function booking_store_autocreateoption_settings($booking) {
+    if (!isset($booking->autocreateoptioncategoryid)) {
+        return;
+    }
+    $categoryid = (int)$booking->autocreateoptioncategoryid;
+    if ($categoryid <= 0) {
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_CATEGORY);
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_TEMPLATE);
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_LINKCOURSE);
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_SYNCENROLMENTS);
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_SYNCCOMPLETION);
+        return;
+    }
+    booking::add_data_to_json($booking, autocreateoption::JSONKEY_CATEGORY, $categoryid);
+    $templateid = (int)($booking->autocreateoptiontemplateid ?? 0);
+    if ($templateid > 0) {
+        booking::add_data_to_json($booking, autocreateoption::JSONKEY_TEMPLATE, $templateid);
+    } else {
+        booking::remove_key_from_json($booking, autocreateoption::JSONKEY_TEMPLATE);
+    }
+    // The checkbox always submits 0 or 1 when it is part of the form. Programmatic calls that leave it out get the
+    // default: the created option is connected to the new course.
+    if (!isset($booking->autocreateoptionlinkcourse)) {
+        $linkcourse = 1;
+    } else {
+        $linkcourse = empty($booking->autocreateoptionlinkcourse) ? 0 : 1;
+    }
+    booking::add_data_to_json($booking, autocreateoption::JSONKEY_LINKCOURSE, $linkcourse);
+    // Book the users enrolled in the course into the created option, and complete the booking when the course is
+    // completed. Both off unless explicitly switched on, programmatic calls that leave a checkbox out keep its
+    // stored value.
+    if (isset($booking->autocreateoptionsyncenrolments)) {
+        if (empty($booking->autocreateoptionsyncenrolments)) {
+            booking::remove_key_from_json($booking, autocreateoption::JSONKEY_SYNCENROLMENTS);
+        } else {
+            booking::add_data_to_json($booking, autocreateoption::JSONKEY_SYNCENROLMENTS, 1);
+        }
+    }
+    if (isset($booking->autocreateoptionsynccompletion)) {
+        if (empty($booking->autocreateoptionsynccompletion)) {
+            booking::remove_key_from_json($booking, autocreateoption::JSONKEY_SYNCCOMPLETION);
+        } else {
+            booking::add_data_to_json($booking, autocreateoption::JSONKEY_SYNCCOMPLETION, 1);
+        }
+    }
+}
+
+/**
+ * Whether the course enrolment sync of the option auto-creation is switched on in a booking JSON.
+ *
+ * @param string|null $json the JSON column of a booking instance
+ * @return bool
+ */
+function booking_autocreateoption_syncs_enrolments(?string $json): bool {
+    $json = empty($json) ? null : json_decode($json);
+    return !empty($json->{autocreateoption::JSONKEY_CATEGORY})
+        && !empty($json->{autocreateoption::JSONKEY_SYNCENROLMENTS});
+}
+
+/**
  * Store the instance defaults for the sign-in sheet download in the booking JSON.
  *
  * Only runs when the sign-in sheet section of mod_form was part of the submitted
@@ -948,8 +1021,12 @@ function booking_add_instance($booking) {
     }
     // Slot booking: instance default for the relative per-slot move/cancel deadline ('' = inherit).
     booking_store_slot_change_deadline_default($booking);
+    // Slot booking: instance default for the minimum notice before slot start ('' = inherit).
+    booking_store_slot_booking_notice_default($booking);
     // Instance defaults for the sign-in sheet download are stored in the JSON.
     booking_store_signinsheet_instance_settings($booking);
+    // Course => booking option auto-creation for a linked course category is stored in the JSON.
+    booking_store_autocreateoption_settings($booking);
 
     if (isset($booking->viewparam)) {
         // Save list view as default value.
@@ -1292,8 +1369,12 @@ function booking_update_instance($booking) {
     }
     // Slot booking: instance default for the relative per-slot move/cancel deadline ('' = inherit).
     booking_store_slot_change_deadline_default($booking);
+    // Slot booking: instance default for the minimum notice before slot start ('' = inherit).
+    booking_store_slot_booking_notice_default($booking);
     // Instance defaults for the sign-in sheet download are stored in the JSON.
     booking_store_signinsheet_instance_settings($booking);
+    // Course => booking option auto-creation for a linked course category is stored in the JSON.
+    booking_store_autocreateoption_settings($booking);
     // View param (list view or card view) is stored in JSON.
     if (empty($booking->viewparam)) {
         // Save list view as default value.
@@ -1508,6 +1589,18 @@ function booking_update_instance($booking) {
 
     $updated = $DB->update_record('booking', $booking);
 
+    // The course enrolment sync was switched on or off: create or disable the sync rules of the auto-created options.
+    // This can touch many options, so it runs in an adhoc task.
+    if (
+        $updated
+        && booking_autocreateoption_syncs_enrolments($bookingsettings->json ?? null)
+            !== booking_autocreateoption_syncs_enrolments($booking->json ?? null)
+    ) {
+        $task = new \mod_booking\task\enrolmentsync_instance_adhoc();
+        $task->set_custom_data(['bookingid' => (int)$bookingid]);
+        \core\task\manager::queue_adhoc_task($task, true);
+    }
+
     if ($updated) {
         // Refresh plugin and course-module caches after the new instance name is persisted.
         booking::purge_cache_for_booking_instance_by_cmid($cm->id);
@@ -1689,6 +1782,19 @@ function booking_extend_settings_navigation(settings_navigation $settings, navig
             null,
             'nav_importexcelbutton'
         );
+        // Sync the courses already in the linked course category (option auto-creation), only when one is linked.
+        if (
+            !empty($bookingsettings->jsonobject->{autocreateoption::JSONKEY_CATEGORY})
+            && wb_payment::pro_version_is_activated()
+        ) {
+            $navref->add(
+                get_string('autocreateoption:syncnow', 'mod_booking'),
+                new moodle_url('/mod/booking/syncautocreatecategory.php', ['id' => $cmid]),
+                navigation_node::TYPE_CUSTOM,
+                null,
+                'nav_syncautocreatecategory'
+            );
+        }
         // phpcs:ignore moodle.Commenting.TodoComment.MissingInfoInline
         // TODO: Add capability for changesemester. Only admins should be allowed to do this!
         $navref->add(
@@ -3223,7 +3329,7 @@ function booking_get_category_tree(int $catid, int $courseid): array {
             ))->out(false),
             'deleteurl' => (new moodle_url(
                 '/mod/booking/categoryadd.php',
-                ['courseid' => $courseid, 'cid' => $category->id, 'delete' => 1]
+                ['courseid' => $courseid, 'cid' => $category->id, 'delete' => 1, 'sesskey' => sesskey()]
             ))->out(false),
             'hascategories' => !empty($subcategories),
             'categories' => $subcategories,
@@ -3426,6 +3532,13 @@ function mod_booking_tool_certificate_fields() {
         get_string('timeawarded', 'mod_booking'),
         true,
         get_string('timeawarded', 'mod_booking'),
+    );
+    $handler->ensure_field_exists(
+        'startdate',
+        'text',
+        get_string('certificatestartdate', 'mod_booking'),
+        true,
+        get_string('certificatestartdate', 'mod_booking'),
     );
     $handler->ensure_field_exists(
         'competencies',

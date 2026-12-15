@@ -87,6 +87,19 @@ $observers = [
         'callback' => 'mod_booking_observer::bookinganswer_cancelled',
     ],
     [
+        // Slot bookings: keep the personal calendar events in line with the booked slots.
+        'eventname' => '\mod_booking\event\bookinganswer_slotbooked',
+        'callback' => 'mod_booking_observer::bookinganswer_slots_changed',
+    ],
+    [
+        'eventname' => '\mod_booking\event\bookinganswer_slotmoved',
+        'callback' => 'mod_booking_observer::bookinganswer_slots_changed',
+    ],
+    [
+        'eventname' => '\mod_booking\event\bookinganswer_slotcancelled',
+        'callback' => 'mod_booking_observer::bookinganswer_slots_changed',
+    ],
+    [
         // Entry tickets: issue an entry ticket certificate when a booking succeeds.
         'eventname' => '\mod_booking\event\bookingoption_booked',
         'callback' => 'mod_booking_observer::bookingoption_booked',
@@ -195,6 +208,34 @@ $observers = [
     [
         'eventname' => '\core\event\course_updated',
         'callback' => 'mod_booking_observer::course_updated',
+    ],
+    // Course => booking option auto-creation for linked course categories. Not internal, so the observers only
+    // run once the transaction of the course creation has been committed.
+    [
+        'eventname' => '\core\event\course_created',
+        'callback' => 'mod_booking_observer::course_created',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\course_restored',
+        'callback' => 'mod_booking_observer::course_restored',
+        'internal' => false,
+    ],
+    // Course enrolment => booking option sync. Not internal, so the enrolment is committed when the task reads it.
+    [
+        'eventname' => '\core\event\user_enrolment_created',
+        'callback' => 'mod_booking_observer::course_enrolment_sync',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\user_enrolment_updated',
+        'callback' => 'mod_booking_observer::course_enrolment_sync',
+        'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\user_enrolment_deleted',
+        'callback' => 'mod_booking_observer::course_enrolment_sync',
+        'internal' => false,
     ],
 ];
 

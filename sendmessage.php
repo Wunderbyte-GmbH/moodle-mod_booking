@@ -54,6 +54,9 @@ if (!$context = context_module::instance($cm->id)) {
 
 require_capability('mod/booking:communicate', $context);
 
+// The rights were checked in this booking instance, so the option has to be one of its options.
+\mod_booking\singleton_service::require_option_of_cm((int)$cm->id, (int)$optionid);
+
 $defaultvalues = new stdClass();
 $defaultvalues->optionid = $optionid;
 $defaultvalues->id = $id;

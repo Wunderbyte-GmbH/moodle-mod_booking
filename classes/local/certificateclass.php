@@ -34,6 +34,8 @@ use mod_booking\option\dates_handler;
 use mod_booking\placeholders\placeholders\customfields;
 use mod_booking\singleton_service;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\certificate_conditions\conditions\combination;
+use mod_booking\local\certificate_conditions\conditions_info;
 use tool_certificate\template;
 use tool_certificate\certificate as toolCertificate;
 use stdClass;
@@ -42,6 +44,41 @@ use stdClass;
  * Certificate class for logic related to issueing certificates.
  */
 class certificateclass {
+    /**
+     * SQL expression for the booking option id that is stored in the JSON of a certificate issue.
+     *
+     * {tool_certificate_issues} belongs to tool_certificate and holds the issues of every plugin, so
+     * its data column can contain rows we did not write: JSON without a bookingoptionid, a
+     * bookingoptionid that is not a number, or text that is not valid JSON at all. MySQL aborts the
+     * whole statement with "Invalid JSON text in argument 1 to function json_extract" as soon as
+     * JSON_EXTRACT reads one such row. The expression therefore returns NULL for every row it
+     * cannot read, and a NULL never matches a booking option.
+     *
+     * The check has to be a CASE: conditions joined with AND may be evaluated in any order, only
+     * CASE guarantees that the extraction does not run for a row that failed the check.
+     *
+     * Postgres has no way to test text for valid JSON before version 16, so there only the
+     * non-numeric value is caught.
+     *
+     * @param string $column the data column, with its table alias if the query uses one
+     * @return string SQL expression, an integer or NULL
+     */
+    public static function sql_issue_optionid(string $column = 'data'): string {
+        global $DB;
+
+        switch ($DB->get_dbfamily()) {
+            case 'postgres':
+                return "CASE WHEN ({$column}::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
+                             THEN ({$column}::jsonb ->> 'bookingoptionid')::int END";
+            case 'mysql':
+                return "CASE WHEN JSON_VALID({$column})
+                             THEN CAST(JSON_UNQUOTE(JSON_EXTRACT({$column}, '$.bookingoptionid')) AS UNSIGNED) END";
+            default:
+                // No JSON support we know of: the expression matches no booking option.
+                return "NULL";
+        }
+    }
+
     /**
      * Returns the certificate issues of a user for a booking option,
      * ordered by timecreated (oldest first).
@@ -69,31 +106,13 @@ class certificateclass {
             'component' => 'tool_certificate',
         ];
 
-        switch ($DB->get_dbfamily()) {
-            case 'postgres':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND component = :component
-                       AND (data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (data::jsonb ->> 'bookingoptionid')::int = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            case 'mysql':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND component = :component
-                       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            default:
-                return [];
-        }
+        $issueoptionid = self::sql_issue_optionid();
+        $sql = "SELECT id, code, expires, timecreated
+                  FROM {tool_certificate_issues}
+                 WHERE userid = :userid
+                   AND component = :component
+                   AND {$issueoptionid} = :optionid
+              ORDER BY timecreated, id";
 
         return array_values($DB->get_records_sql($sql, $params));
     }
@@ -301,6 +320,7 @@ class certificateclass {
             'timeawarded' => self::return_timeawarded_for_certificate($settings, $userid, $completeddate),
             'competencies' => self::return_competencies_for_certificate($settings->competencies ?? ''),
             'bookingnotes' => self::return_notes_for_certificate($settings->id, $userid),
+            'startdate' => self::return_startdate_for_certificate($settings->id, $userid, (int)($condition->id ?? 0)),
         ];
         if (!empty($condition)) {
             $conditionfields = [
@@ -598,6 +618,137 @@ class certificateclass {
         $notes = $DB->get_field_sql($sql, $params, IGNORE_MULTIPLE);
 
         return (string) ($notes ?? '');
+    }
+
+    /**
+     * Helper function to return the date booked ("startdate") for the certificate.
+     *
+     * When the certificate covers several options (issued by a condition), it is the earliest booking date
+     * among them. Per option the current booking counts, not records of previous bookings.
+     *
+     * @param int $optionid the option whose completion issued the certificate
+     * @param int $userid
+     * @param int $conditionid the certificate condition, 0 for the certificate stored on the option
+     *
+     * @return string
+     *
+     */
+    private static function return_startdate_for_certificate(int $optionid, int $userid, int $conditionid): string {
+        if (empty($optionid) || empty($userid)) {
+            return '';
+        }
+
+        $optionids = array_keys(self::get_completions_for_certificate($userid, $optionid, $conditionid));
+        $optionids[] = $optionid;
+
+        $dates = [];
+        foreach (array_unique(array_map('intval', $optionids)) as $id) {
+            $settings = singleton_service::get_instance_of_booking_option_settings($id);
+            if (empty($settings->id)) {
+                continue;
+            }
+            // The users of the booking answers hold the current answer: An active one wins over previously booked ones.
+            $answer = singleton_service::get_instance_of_booking_answers($settings)->get_users()[$userid] ?? null;
+            if (
+                empty($answer)
+                || !in_array($answer->waitinglist, [MOD_BOOKING_STATUSPARAM_BOOKED, MOD_BOOKING_STATUSPARAM_PREVIOUSLYBOOKED])
+            ) {
+                continue;
+            }
+            // Old records have no timebooked.
+            $date = (int)(($answer->timebooked ?? 0) ?: ($answer->timecreated ?? 0));
+            if (!empty($date)) {
+                $dates[] = $date;
+            }
+        }
+        if (empty($dates)) {
+            return '';
+        }
+
+        return userdate(min($dates), get_string('timeawardedformat', 'mod_booking'), 99, false);
+    }
+
+    /**
+     * The completed options a certificate covers and the time each was completed: the completed options of the
+     * condition that issued it, in the order of their completion.
+     *
+     * Resolved through the condition handlers, so it works for every condition type (booking option, tagged
+     * options, booking instance options, combination). A combination with strict order lists exactly the
+     * options that earned the certificate; otherwise all completed options of its building blocks are listed.
+     * Without a condition (certificate stored on the option) the option itself and the completed options it
+     * requires are listed.
+     *
+     * @param int $userid
+     * @param int $optionid the option whose completion issued the certificate
+     * @param int $conditionid the certificate condition, 0 for the certificate stored on the option
+     * @return array optionid => completion timestamp
+     */
+    public static function get_completions_for_certificate(int $userid, int $optionid, int $conditionid): array {
+        global $DB;
+
+        if (empty($conditionid)) {
+            $optionids = empty($optionid) ? [] : [$optionid];
+            $requiredoptions = booking_option::get_value_of_json_by_key($optionid, 'certificaterequiresotheroptions') ?? [];
+            foreach ((array)$requiredoptions as $requiredoptionid) {
+                if (!empty((int)$requiredoptionid)) {
+                    $optionids[] = (int)$requiredoptionid;
+                }
+            }
+            $completions = [];
+            foreach (array_unique($optionids) as $id) {
+                $settings = singleton_service::get_instance_of_booking_option_settings($id);
+                if (empty($settings->id)) {
+                    continue;
+                }
+                $bookinganswers = singleton_service::get_instance_of_booking_answers($settings);
+                if ((int)$bookinganswers->is_activity_completed($userid) === 1) {
+                    $answer = $bookinganswers->get_users()[$userid];
+                    $completions[$id] = (int)(($answer->completeddate ?? 0) ?: ($answer->timemodified ?? 0));
+                } else if ($id === $optionid) {
+                    // The option itself is always listed, even when its completion is not stored yet.
+                    $completions[$id] = 0;
+                }
+            }
+            return $completions;
+        }
+
+        $record = $DB->get_record('booking_cert_cond', ['id' => $conditionid]);
+        if (!$record) {
+            return [];
+        }
+        $jsonobject = json_decode((string)$record->logicjson);
+        $conditionname = (string)($jsonobject->conditionname ?? ($jsonobject->logicname ?? ''));
+        $condition = $conditionname === '' ? null : conditions_info::get_condition($conditionname);
+        if (!$condition) {
+            return [];
+        }
+        $condition->set_logicdata($record);
+
+        $completions = $condition->get_completions_for_user($userid);
+        if ($condition instanceof combination && $condition->strictorder) {
+            $counted = [];
+            foreach ($condition->get_counted_optionids_for_user($userid) as $id) {
+                $counted[(int)$id] = (int)($completions[(int)$id] ?? 0);
+            }
+            return $counted;
+        }
+        return array_map('intval', $completions);
+    }
+
+    /**
+     * The completion time of the last option that counts for a certificate, 0 when none is known.
+     *
+     * Used as the "awarded on" date of certificates issued by a condition, so that backdated completions
+     * (imports, course completion sync) and manual triggers do not report the moment of the evaluation.
+     *
+     * @param int $userid
+     * @param int $optionid the option whose completion issued the certificate
+     * @param int $conditionid the certificate condition, 0 for the certificate stored on the option
+     * @return int
+     */
+    public static function get_latest_completion_for_certificate(int $userid, int $optionid, int $conditionid): int {
+        $completions = self::get_completions_for_certificate($userid, $optionid, $conditionid);
+        return empty($completions) ? 0 : (int)max($completions);
     }
 
     /**

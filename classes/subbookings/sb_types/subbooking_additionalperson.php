@@ -25,6 +25,7 @@ use mod_booking\form\subbooking\additionalperson_form;
 use mod_booking\output\subbooking_additionalperson_output;
 use mod_booking\price;
 use mod_booking\singleton_service;
+use mod_booking\subbookings\additional_persons;
 use mod_booking\subbookings\booking_subbooking;
 use MoodleQuickForm;
 use stdClass;
@@ -42,6 +43,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class subbooking_additionalperson implements booking_subbooking {
+    /** @var int Maximum number of persons, when neither the subbooking nor the site setting has a valid value. */
+    public const DEFAULT_MAXPERSONS = 4;
+
     /** @var int $id Id of the configured subbooking */
     public $id = 0;
 
@@ -73,6 +77,12 @@ class subbooking_additionalperson implements booking_subbooking {
     public $descriptionformat = '';
 
     /**
+     * @var int $maxpersons Own maximum number of persons of this subbooking. 0 (also for subbookings saved
+     * before it existed) to use the site setting, see get_maxpersons().
+     */
+    public $maxpersons = 0;
+
+    /**
      * Load json data from DB into the object.
      * @param stdClass $record a subbooking record from DB
      */
@@ -93,6 +103,31 @@ class subbooking_additionalperson implements booking_subbooking {
         $this->name = $jsondata->name;
         $this->description = $jsondata->data->description ?? '';
         $this->descriptionformat = $jsondata->data->descriptionformat ?? '';
+        $this->maxpersons = max(0, (int)($jsondata->data->maxpersons ?? 0));
+    }
+
+    /**
+     * How many persons a user can add with this subbooking: its own maximum, or the site setting
+     * when it has none.
+     *
+     * The site setting is read here (not when the subbooking is loaded), because the subbookings
+     * are also kept in the cache of the booking option settings: a change of the site setting
+     * has to work at once.
+     *
+     * @return int
+     */
+    public function get_maxpersons(): int {
+        return $this->maxpersons > 0 ? (int)$this->maxpersons : self::get_site_maxpersons();
+    }
+
+    /**
+     * The maximum number of persons of the site setting (for all subbookings without own maximum).
+     *
+     * @return int
+     */
+    public static function get_site_maxpersons(): int {
+        $maxpersons = (int)get_config('booking', 'subbookingadditionalpersonmaxpersons');
+        return $maxpersons > 0 ? $maxpersons : self::DEFAULT_MAXPERSONS;
     }
 
     /**
@@ -131,6 +166,32 @@ class subbooking_additionalperson implements booking_subbooking {
             $textfieldoptions
         );
         $mform->setType('subbooking_additionalperson_description_editor', PARAM_RAW);
+
+        // How many persons a user can add (the numbers in the menu of the user).
+        // Empty or 0 uses the site setting. The help shows its current value.
+        $mform->addElement(
+            'text',
+            'subbooking_additionalperson_maxpersons',
+            get_string('subbookingadditionalpersonmaxpersons', 'mod_booking'),
+            ['size' => 4]
+        );
+        // Not PARAM_INT: it would turn a wrong input like "abc" into 0 (the site setting) without an error.
+        $mform->setType('subbooking_additionalperson_maxpersons', PARAM_RAW_TRIMMED);
+        $mform->addRule(
+            'subbooking_additionalperson_maxpersons',
+            get_string('subbookingadditionalpersonmaxpersons_error', 'mod_booking'),
+            'regex',
+            '/^[0-9]+$/',
+            'server'
+        );
+        $mform->addHelpButton(
+            'subbooking_additionalperson_maxpersons',
+            'subbookingadditionalpersonmaxpersons',
+            'mod_booking',
+            '',
+            false,
+            self::get_site_maxpersons()
+        );
 
         // For price & entities wie need the id of this subbooking.
         $sboid = $formdata['id'] ?? 0;
@@ -174,6 +235,7 @@ class subbooking_additionalperson implements booking_subbooking {
         $jsonobject->data->description = ''; // Updated later.
         $jsonobject->data->descriptionformat = 0; // Updated later.
         $jsonobject->data->useprice = $data->useprice ?? 0;
+        $jsonobject->data->maxpersons = max(0, (int)($data->subbooking_additionalperson_maxpersons ?? 0));
         $record->name = $data->subbooking_name;
         $record->type = $this->type;
         $record->optionid = $data->optionid;
@@ -243,6 +305,9 @@ class subbooking_additionalperson implements booking_subbooking {
 
         $data->subbooking_additionalperson_description = $jsondata->description;
         $data->subbooking_additionalperson_descriptionformat = $jsondata->descriptionformat;
+        // An empty field means: the site setting is used.
+        $maxpersons = max(0, (int)($jsondata->maxpersons ?? 0));
+        $data->subbooking_additionalperson_maxpersons = $maxpersons > 0 ? $maxpersons : '';
 
         $context = context_module::instance($data->cmid);
         $textfieldoptions = [
@@ -309,11 +374,12 @@ class subbooking_additionalperson implements booking_subbooking {
             return [];
         }
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        $data = additionalperson_form::get_data_from_cache($this->id);
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        $data = additionalperson_form::get_data_from_cache($this->id, $user);
 
-        // If we find the multiplier here, we set it, else it's 1.
-        $multiplier = (int)$data->subbooking_addpersons ?? 1;
+        // If we find the multiplier here, we set it, else it's 1 (also when nothing was entered yet).
+        $multiplier = (int)($data->subbooking_addpersons ?? 1);
 
         if (empty($multiplier)) {
             $multiplier = 1;
@@ -337,8 +403,9 @@ class subbooking_additionalperson implements booking_subbooking {
 
         $PAGE->set_context(context_system::instance());
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        if (!$data = additionalperson_form::get_data_from_cache($this->id)) {
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        if (!$data = additionalperson_form::get_data_from_cache($this->id, $user)) {
             return $this->description;
         }
 
@@ -355,10 +422,11 @@ class subbooking_additionalperson implements booking_subbooking {
             $lnkey = "person_lastname_$counter";
             $akey = "person_age_$counter";
 
+            // The names are missing while the number of persons is chosen, but not entered yet.
             $templatedata['personbooked'][] = [
-                'firstname' => $data->{$fnkey},
-                'lastname' => $data->{$lnkey},
-                'age' => $data->{$akey},
+                'firstname' => $data->{$fnkey} ?? '',
+                'lastname' => $data->{$lnkey} ?? '',
+                'age' => $data->{$akey} ?? '',
             ];
             $counter++;
         }
@@ -394,8 +462,9 @@ class subbooking_additionalperson implements booking_subbooking {
      */
     public function return_answer_json(int $itemid, ?object $user = null): string {
 
-        // When choosing the elements from the subbookings, we store our current state in the cache.
-        $data = additionalperson_form::get_data_from_cache($this->id);
+        // When choosing the elements from the subbookings, we store our current state in the cache
+        // (for the user who books, e.g. the user a cashier books for).
+        $data = additionalperson_form::get_data_from_cache($this->id, $user);
         return json_encode($data);
     }
 
@@ -440,6 +509,9 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function after_booking_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
+        // A subbooking without price is booked directly, without a reservation before.
+        // So the places have to be set here as well.
+        self::update_places_of_answer($settings->id, $userid);
         return true;
     }
 
@@ -454,38 +526,7 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function reservation_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
-        global $DB;
-
-        // Get number of places.
-        // Get answer object of option.
-        // Update places to the right number..
-
-        $answer = additionalperson_form::get_data_from_cache($this->id);
-        $numberofpersons = $answer->subbooking_addpersons ?? 0;
-
-        if ($numberofpersons == 0) {
-            return false;
-        }
-
-        $id = $DB->get_field(
-            'booking_answers',
-            'id',
-            [
-                'optionid' => $settings->id,
-                'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
-                'userid' => $userid,
-            ]
-        );
-
-        // For now, it's enough to set the number of persons here.
-        // If ever there will be a second way to increase this number, we first need to fetch.
-        $data = [
-            'id' => $id,
-            'places' => $numberofpersons + 1,
-        ];
-
-        $DB->update_record('booking_answers', $data);
-        booking_option::purge_cache_for_answers($settings->id);
+        self::update_places_of_answer($settings->id, $userid);
         return true;
     }
 
@@ -500,30 +541,71 @@ class subbooking_additionalperson implements booking_subbooking {
      *
      */
     public function reservation_deletion_action(booking_option_settings $settings, int $userid = 0, int $recordid = 0): bool {
-        global $DB;
+        self::update_places_of_answer($settings->id, $userid);
+        return true;
+    }
 
-        // Get number of places.
-        // Get answer object of option.
-        // Update places to the right number..
-        $id = $DB->get_field(
-            'booking_answers',
-            'id',
-            [
-                'optionid' => $settings->id,
-                'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
-                'userid' => $userid,
-            ]
+    /**
+     * How many persons the user can add with this subbooking, because every person needs a free place
+     * of the booking option.
+     *
+     * The persons the user already has with this subbooking (e.g. in the shopping cart) take places now,
+     * but they are replaced when the user books this subbooking again: so they are counted as free.
+     *
+     * @param int $userid the user who books (e.g. the user a cashier books for)
+     * @return int|null the free places, null when there is no limit: the option has unlimited places,
+     *                  or the user has not booked or reserved the option (e.g. is on the waiting list)
+     */
+    public function get_free_places_for_persons(int $userid): ?int {
+        $settings = singleton_service::get_instance_of_booking_option_settings($this->optionid);
+        $ba = singleton_service::get_instance_of_booking_answers($settings);
+        $boinfo = $ba->return_all_booking_information($userid);
+        $myinfo = $boinfo['iamreserved'] ?? $boinfo['iambooked'] ?? [];
+
+        if (empty($myinfo['maxanswers'])) {
+            return null;
+        }
+
+        $ownanswers = array_filter(
+            additional_persons::get_active_answers($this->optionid, $userid),
+            fn($answer) => (int)$answer->sboptionid === (int)$this->id
         );
 
-        // For now, it's enough to set the number of persons here.
-        // If ever there will be a second way to increase this number, we first need to fetch.
-        $data = [
-            'id' => $id,
-            'places' => 1,
+        return max(0, (int)$myinfo['freeonlist'] + additional_persons::count_persons($ownanswers));
+    }
+
+    /**
+     * Sets the places of the user's booking answer of the option: the user plus the persons of all
+     * the user's additional person subbookings of this option which are booked, on the waiting list
+     * or reserved (in the shopping cart).
+     *
+     * The persons are read from the saved subbooking answers, not from the form cache: a booking can
+     * be finished in another session (e.g. the checkout of a cashier or a payment provider).
+     * Only one answer per subbooking counts, see additional_persons::get_active_answers().
+     *
+     * @param int $optionid
+     * @param int $userid
+     * @return void
+     */
+    private static function update_places_of_answer(int $optionid, int $userid): void {
+        global $DB;
+
+        $persons = additional_persons::count_persons(additional_persons::get_active_answers($optionid, $userid));
+
+        $activestatus = [
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+            MOD_BOOKING_STATUSPARAM_RESERVED,
         ];
+        [$insql, $inparams] = $DB->get_in_or_equal($activestatus, SQL_PARAMS_NAMED, 'bastatus');
+        $DB->set_field_select(
+            'booking_answers',
+            'places',
+            $persons + 1,
+            "optionid = :optionid AND userid = :userid AND waitinglist $insql",
+            ['optionid' => $optionid, 'userid' => $userid] + $inparams
+        );
 
-        $DB->update_record('booking_answers', $data);
-
-        return true;
+        booking_option::purge_cache_for_answers($optionid);
     }
 }

@@ -28,8 +28,12 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
 
 use core\output\notification;
 use mod_booking\booking;
+use mod_booking\form\modal_send_message_to_bookedusers;
+use mod_booking\form\modal_send_message_to_responsiblecontacts;
+use mod_booking\form\modal_send_message_to_teachers;
 use mod_booking\option\dates_handler;
 use mod_booking\output\booked_users;
+use mod_booking\local\bookingstracker\download_guard;
 use mod_booking\local\bookingstracker\optiondate_level;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\local\bookingstracker\report2_header_links;
@@ -45,6 +49,8 @@ $optionid = optional_param('optionid', 0, PARAM_INT);
 $cmid = optional_param('cmid', 0, PARAM_INT);
 $courseid = optional_param('courseid', 0, PARAM_INT);
 $viewtype = optional_param('viewtype', 'options', PARAM_ALPHA); // Can be 'options' or 'answers'.
+$downloaderror = optional_param(download_guard::PARAM, 0, PARAM_BOOL); // A download of a table of this page failed.
+$downloadrows = optional_param(download_guard::PARAMROWS, 0, PARAM_INT); // Number of rows of that table, 0 if unknown.
 $id = optional_param('id', 0, PARAM_INT); // Only kept for compatibility to old report.php.
 if (empty($cmid) && !empty($id)) {
     // In case we have no cmid, we use value of 'id' as cmid.
@@ -126,7 +132,7 @@ if (!empty($optiondateid)) {
     // We only show links, if we have the matching capabilities.
     $a = new stdClass();
     $a->scopestring = get_string('report2labeloptiondate', 'mod_booking');
-    $a->title = $optionsettings->get_title_with_prefix() . " - " . $prettydatestring;
+    $a->title = format_string($optionsettings->get_title_with_prefix()) . " - " . $prettydatestring;
     $heading = get_string('managebookedusers_heading', 'mod_booking', $a);
 } else if (!empty($optionid)) {
     // We are in option scope.
@@ -176,7 +182,7 @@ if (!empty($optiondateid)) {
     // We only show links, if we have the matching capabilities.
     $a = new stdClass();
     $a->scopestring = get_string('report2labeloption', 'mod_booking');
-    $a->title = $optionsettings->get_title_with_prefix();
+    $a->title = format_string($optionsettings->get_title_with_prefix());
     $heading = get_string('managebookedusers_heading', 'mod_booking', $a);
 } else if (!empty($cmid)) {
     // We are in instance scope.
@@ -212,7 +218,7 @@ if (!empty($optiondateid)) {
     // We only show links, if we have the matching capabilities.
     $a = new stdClass();
     $a->scopestring = get_string('report2labelinstance', 'mod_booking');
-    $a->title = $bookingsettings->name;
+    $a->title = format_string($bookingsettings->name);
     $heading = get_string('managebookedusers_heading', 'mod_booking', $a);
 } else if (!empty($courseid)) {
     // We are in course scope.
@@ -244,7 +250,7 @@ if (!empty($optiondateid)) {
     // We only show links, if we have the matching capabilities.
     $a = new stdClass();
     $a->scopestring = get_string('report2labelcourse', 'mod_booking');
-    $a->title = $course->fullname;
+    $a->title = format_string($course->fullname);
     $heading = get_string('managebookedusers_heading', 'mod_booking', $a);
 } else {
     // We are in system scope.
@@ -269,7 +275,7 @@ if (!empty($optiondateid)) {
     // We only show links, if we have the matching capabilities.
     $a = new stdClass();
     $a->scopestring = get_string('report2labelsystem', 'mod_booking');
-    $a->title = $SITE->fullname;
+    $a->title = format_string($SITE->fullname);
     $heading = get_string('managebookedusers_heading', 'mod_booking', $a);
 }
 
@@ -296,7 +302,7 @@ $scopenames = [
     'system' => booking::shorten_text(format_string($SITE->fullname)),
     'course' => isset($course) ? booking::shorten_text(format_string($course->fullname)) : '',
     'instance' => isset($bookingsettings) ? booking::shorten_text(format_string($bookingsettings->name)) : '',
-    'option' => isset($optionsettings) ? booking::shorten_text($optionsettings->get_title_with_prefix()) : '',
+    'option' => isset($optionsettings) ? booking::shorten_text(format_string($optionsettings->get_title_with_prefix())) : '',
 ];
 $scopeurls = [
     'system' => $r2systemurl,
@@ -376,6 +382,11 @@ echo html_writer::div(
 
 // Title of the page for the current scope.
 echo $OUTPUT->heading("<div class='report2-title'>$ticketicon $heading</div>");
+
+// A download of a table of this page failed, most likely because of the amount of data (see download_guard).
+if ($downloaderror) {
+    echo $OUTPUT->notification(download_guard::hint($downloadrows), notification::NOTIFY_ERROR);
+}
 
 // For option scope and optiondate scope, there is no switch.
 if (empty($optionid) && empty($optiondateid)) {
@@ -485,49 +496,44 @@ if (!empty($optionid) && empty($optiondateid)) {
         ]
     );
 
-    // Button to send a message to the teachers of this option. Opens the same
-    // dynamic form as the "Send message to teacher(s)" action button of the
-    // booked users table (teacher autocomplete with preselection, subject,
-    // message, attachment). Only shown if the option has teachers.
-    if (
-        !empty($optionsettings->teachers)
-        && has_capability('mod/booking:communicate', $context)
-    ) {
-        echo html_writer::tag(
-            'button',
-            '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' .
-                get_string('sendmessagetoteachers', 'mod_booking'),
-            [
-                'type' => 'button',
-                'class' => 'btn btn-primary btn-sm me-2',
-                'data-action' => 'booking-report2-sendmessagetoteachers-modal',
-                'data-cmid' => $cmid,
-                'data-optionid' => $optionid,
-            ]
-        );
-        $PAGE->requires->js_call_amd('mod_booking/sendmessagetoteachersmodal', 'init');
-    }
-
-    // Analogous button to send a message to the responsible contact(s) of this
-    // option: same modal, but with the responsible contacts preselected instead
-    // of the teachers. Only shown if the option has responsible contacts.
-    if (
-        !empty(array_filter($optionsettings->responsiblecontactuser))
-        && has_capability('mod/booking:communicate', $context)
-    ) {
-        echo html_writer::tag(
-            'button',
-            '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' .
-                get_string('sendmessagetoresponsiblecontacts', 'mod_booking'),
-            [
-                'type' => 'button',
-                'class' => 'btn btn-primary btn-sm me-2',
-                'data-action' => 'booking-report2-sendmessagetocontacts-modal',
-                'data-cmid' => $cmid,
-                'data-optionid' => $optionid,
-            ]
-        );
-        $PAGE->requires->js_call_amd('mod_booking/sendmessagetocontactsmodal', 'init');
+    // Buttons to send a message to all booked users, to the teachers and to the
+    // responsible contact(s) of this option. All three open the same dynamic form
+    // (recipients, sender, subject, message, attachment) in a modal; the form class
+    // only decides who is offered and preselected as recipient. One generic AMD
+    // module opens the modal and reads form class and title from the button.
+    // The first button replaces the mailto link "Send e-mail to all booked users"
+    // of the old report.php: Moodle sends the message, no addresses are exposed.
+    // Each button is only shown if the option has recipients of its kind.
+    if (has_capability('mod/booking:communicate', $context)) {
+        $messagebuttons = [];
+        if (!empty(singleton_service::get_instance_of_booking_answers($optionsettings)->get_usersonlist())) {
+            $messagebuttons[modal_send_message_to_bookedusers::class] = get_string('sendmailtoallbookedusers', 'mod_booking');
+        }
+        if (!empty($optionsettings->teachers)) {
+            $messagebuttons[modal_send_message_to_teachers::class] = get_string('sendmessagetoteachers', 'mod_booking');
+        }
+        if (!empty(array_filter($optionsettings->responsiblecontactuser))) {
+            $messagebuttons[modal_send_message_to_responsiblecontacts::class] =
+                get_string('sendmessagetoresponsiblecontacts', 'mod_booking');
+        }
+        foreach ($messagebuttons as $formclass => $label) {
+            echo html_writer::tag(
+                'button',
+                '<i class="fa fa-envelope fa-fw" aria-hidden="true"></i>&nbsp;' . $label,
+                [
+                    'type' => 'button',
+                    'class' => 'btn btn-primary btn-sm me-2',
+                    'data-action' => 'booking-report2-sendmessage-modal',
+                    'data-formclass' => $formclass,
+                    'data-title' => $label,
+                    'data-cmid' => $cmid,
+                    'data-optionid' => $optionid,
+                ]
+            );
+        }
+        if (!empty($messagebuttons)) {
+            $PAGE->requires->js_call_amd('mod_booking/sendmessagemodal', 'init');
+        }
     }
 
     // Slot management pages (teacher unavailability, teacher assignments,

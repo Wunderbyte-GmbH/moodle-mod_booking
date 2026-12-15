@@ -26,9 +26,11 @@
 namespace mod_booking;
 
 use mod_booking\local\bookingstracker\responses_url;
+use mod_booking\local\certificateclass;
 use coding_exception;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\ticket\ticket_manager;
+use mod_booking\subbookings\additional_persons;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\output\report_edit_bookingnotes;
 use html_writer;
@@ -326,6 +328,16 @@ class all_userbookings extends \table_sql {
      */
     protected function col_slotprice($values): string {
         return slot_answer::render_price($values);
+    }
+
+    /**
+     * Column for the persons the user has booked with the additional person subbookings of the option.
+     *
+     * @param object $values
+     * @return string
+     */
+    protected function col_additionalpersons($values): string {
+        return additional_persons::render((int)$values->optionid, (int)$values->userid, $this->is_downloading());
     }
 
     /**
@@ -866,31 +878,12 @@ class all_userbookings extends \table_sql {
             'userid' => (int)$values->userid,
             'optionid' => (int)$values->optionid,
         ];
-        $databasetype = $DB->get_dbfamily();
-
-        switch ($databasetype) {
-            case 'postgres':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND (data::jsonb ->> 'bookingoptionid') ~ '^[0-9]+$'
-                       AND (data::jsonb ->> 'bookingoptionid')::int = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            case 'mysql':
-                $sql = "
-                    SELECT id, code, expires, timecreated
-                      FROM {tool_certificate_issues}
-                     WHERE userid = :userid
-                       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.bookingoptionid')) AS UNSIGNED) = :optionid
-                     ORDER BY timecreated, id
-                ";
-                break;
-            default:
-                return [];
-        }
+        $issueoptionid = certificateclass::sql_issue_optionid();
+        $sql = "SELECT id, code, expires, timecreated
+                  FROM {tool_certificate_issues}
+                 WHERE userid = :userid
+                   AND {$issueoptionid} = :optionid
+              ORDER BY timecreated, id";
 
         return array_values($DB->get_records_sql($sql, $params));
     }

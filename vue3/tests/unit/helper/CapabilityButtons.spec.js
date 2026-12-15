@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Unit tests for the CapabilityButtons Vue component.
+ * Unit tests for the FilterSearchbar Vue component.
  *
  * @package    mod_booking
  * @copyright  2024 Wunderbyte GmbH <info@wunderbyte.at>
@@ -22,53 +22,48 @@
  */
 
 import { createStore } from 'vuex';
-import { render, screen, fireEvent } from '@testing-library/vue';
+import { mount } from '@vue/test-utils';
 import CapabilityButtons from '../../../components/helper/CapabilityButtons.vue';
 
 describe('CapabilityButtons', () => {
   const configCapability = [
-    { id: 1, capability: 'Capability 1' },
-    { id: 2, capability: 'Capability 2' },
+    { id: 1, capability: 'capabilityone' },
+    { id: 2, capability: 'capabilitytwo' },
   ];
 
-  const store = createStore({
-    state: {
+  const mountButtons = () => mount(CapabilityButtons, {
+    props: {
       configlist: configCapability,
+      activeTab: 0,
+      changesMade: { changesMade: false },
+    },
+    global: {
+      plugins: [createStore({ state: { strings: {} } })],
     },
   });
 
-  it('renders the capability list when showButtons is true', async () => {
-    await render(CapabilityButtons, {
-      props: {
-        choosenCapability: null,
-      },
-      global: {
-        plugins: [store],
-      },
-    });
+  it('renders one button per capability', () => {
+    const wrapper = mountButtons();
 
-    // Check if the capability list is rendered when showButtons is true
-    const capabilityList = screen.getByText('Capabilites');
-    expect(capabilityList).toBeTruthy();
+    expect(wrapper.findAll('button.btn-outline-primary').length).toBe(configCapability.length);
+    // The action buttons of a chosen capability are not shown yet.
+    expect(wrapper.find('button.btn-warning').exists()).toBe(false);
   });
 
-  it('toggles the button visibility when clicked', async () => {
-    await render(CapabilityButtons, {
-      props: {
-        choosenCapability: null,
-      },
-      global: {
-        plugins: [store],
-      },
-    });
+  it('opens a capability and returns to the list with the back button', async () => {
+    const wrapper = mountButtons();
 
-    // Click on a capability button to hide the "Back" button
-    const capabilityButton = screen.getByText('Capability 1');
-    await fireEvent.click(capabilityButton);
+    await wrapper.findAll('button.btn-outline-primary')[0].trigger('click');
 
-    // Check if the "Back" button is not visible
-    const backButton = screen.queryByText('Back');
-    await fireEvent.click(backButton);
-    expect(backButton).toBeTruthy();
+    // The chosen capability is reported to the parent and the action buttons replace the list.
+    expect(wrapper.emitted().capabilityClicked[0][0]).toEqual(configCapability[0]);
+    expect(wrapper.findAll('button.btn-outline-primary').length).toBe(0);
+    expect(wrapper.find('button.btn-warning').exists()).toBe(true);
+
+    // Without unsaved changes, the back button leads straight back to the list.
+    await wrapper.find('button.btn-secondary').trigger('click');
+
+    expect(wrapper.emitted().capabilityClicked[1][0]).toBe(null);
+    expect(wrapper.findAll('button.btn-outline-primary').length).toBe(configCapability.length);
   });
 });

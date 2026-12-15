@@ -585,6 +585,95 @@ final class slotbooking_form_test extends booking_advanced_testcase {
     }
 
     /**
+     * The open days of a user-defined option start at midnight also after a DST change, and a closing
+     * time of 24:00 ends at the next midnight (23 or 25 hours on the day of the change).
+     *
+     * Days used to be stepped by a fixed 24 hours, so after the change every day started at 23:00 or
+     * 01:00 and bookings were shown on the wrong day.
+     *
+     * @return void
+     */
+    public function test_userdefined_open_days_follow_midnight_across_dst_change(): void {
+        $this->setTimezone('Europe/Vienna', 'Europe/Vienna');
+        $vienna = new \DateTimeZone('Europe/Vienna');
+        [$option, $userid] = $this->create_userdefined_option_around_the_clock(
+            (new \DateTimeImmutable('2050-10-27 00:00', $vienna))->getTimestamp(),
+            (new \DateTimeImmutable('2050-11-02 00:00', $vienna))->getTimestamp()
+        );
+
+        $days = $this->invoke_private_static(slotbooking_form::class, 'get_custom_open_days', [$option->id, $userid]);
+
+        $this->assertCount(7, $days);
+        $previousend = null;
+        foreach ($days as $day) {
+            $start = (new \DateTimeImmutable('@' . (int)$day['start']))->setTimezone($vienna);
+            $this->assertSame('00:00', $start->format('H:i'), 'Each day starts at local midnight.');
+            $this->assertSame((int)$day['end'], (int)$day['openuntil'], 'Closing time 24:00 ends at the next midnight.');
+            if ($previousend !== null) {
+                $this->assertSame($previousend, (int)$day['start'], 'Days follow each other without gap or overlap.');
+            }
+            $previousend = (int)$day['end'];
+            if ($start->format('Y-m-d') === '2050-10-30') {
+                $this->assertSame(25 * HOURSECS, (int)$day['end'] - (int)$day['start'], 'The day of the change has 25 hours.');
+            }
+        }
+    }
+
+    /**
+     * A day that the user's own booking fills completely is kept in the calendar (not bookable),
+     * so the booking does not disappear from it.
+     *
+     * @return void
+     */
+    public function test_userdefined_day_filled_by_own_booking_is_kept(): void {
+        $this->setTimezone('Europe/Vienna', 'Europe/Vienna');
+        $vienna = new \DateTimeZone('Europe/Vienna');
+        [$option, $userid] = $this->create_userdefined_option_around_the_clock(
+            (new \DateTimeImmutable('2050-06-06 00:00', $vienna))->getTimestamp(),
+            (new \DateTimeImmutable('2050-06-10 00:00', $vienna))->getTimestamp()
+        );
+        $daystart = (new \DateTimeImmutable('2050-06-07 00:00', $vienna))->getTimestamp();
+        $this->create_booked_slot_answer((int)$option->id, $userid, $daystart, $daystart + DAYSECS);
+        singleton_service::destroy_instance();
+
+        $days = $this->invoke_private_static(slotbooking_form::class, 'get_custom_open_days', [$option->id, $userid]);
+
+        $byday = [];
+        foreach ($days as $day) {
+            $byday[(int)$day['start']] = $day;
+        }
+        $this->assertArrayHasKey($daystart, $byday, 'The fully booked own day is still in the calendar.');
+        $this->assertSame(0, (int)$byday[$daystart]['bookable']);
+        $mine = array_filter($byday[$daystart]['bookedranges'], static fn(array $range): bool => !empty($range['mine']));
+        $this->assertCount(1, $mine);
+    }
+
+    /**
+     * A user-defined option open around the clock on every day, 1 hour to 2 days.
+     *
+     * @param int $validfrom
+     * @param int $validuntil
+     * @return array{0:\stdClass, 1:int}
+     */
+    private function create_userdefined_option_around_the_clock(int $validfrom, int $validuntil): array {
+        return $this->create_slot_option_with_config([
+            'slot_type' => 'userdefined',
+            'booking_interface' => 'calendar',
+            'slot_duration_minutes' => 48 * 60,
+            'slot_interval_minutes' => 60,
+            'slot_start_interval_minutes' => 30,
+            'slot_max_days_per_slot' => 2,
+            'opening_time' => '00:00',
+            'closing_time' => '24:00',
+            'valid_from' => $validfrom,
+            'valid_until' => $validuntil,
+            'days_of_week' => '1,2,3,4,5,6,7',
+            'max_participants_per_slot' => 1,
+            'max_slots_per_user' => 1,
+        ]);
+    }
+
+    /**
      * Create slot booking option and attach slot config.
      *
      * @param array $slotconfig

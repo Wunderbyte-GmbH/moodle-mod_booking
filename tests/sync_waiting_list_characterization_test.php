@@ -675,4 +675,184 @@ final class sync_waiting_list_characterization_test extends \advanced_testcase {
         $this->assertCount(3, $booked, 'all users hold a seat once the option is unlimited');
         $this->assertEmpty($waiting, 'the waiting list is empty after removing the limits');
     }
+
+    /**
+     * Create an option that books only after confirmation, without any confirmation
+     * workflow, with one booked user and the given users waiting for their confirmation.
+     *
+     * @param int $waitforconfirmation 1 = always confirm, 2 = confirm only on the waiting list
+     * @param int $maxanswers
+     * @param \stdClass $bookeduser
+     * @param array $pendingusers
+     * @return array{0:int,1:int} [cmid, optionid]
+     */
+    private function seed_confirmation_option_without_workflow(
+        int $waitforconfirmation,
+        int $maxanswers,
+        \stdClass $bookeduser,
+        array $pendingusers
+    ): array {
+        global $DB;
+
+        // No workflow requires a confirmation, so the number of required confirmations is 0.
+        set_config('confirmationtrainerenabled', 0, 'bookingextension_confirmation_trainer');
+        set_config('confirmationsupervisorenabled', 0, 'bookingextension_confirmation_supervisor');
+
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $booking = $this->getDataGenerator()->create_module('booking', [
+            'course' => $course->id,
+            'name' => 'Confirmation booking',
+        ]);
+        foreach (array_merge([$bookeduser], $pendingusers) as $user) {
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        }
+
+        /** @var \mod_booking_generator $gen */
+        $gen = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $gen->create_option((object) [
+            'bookingid' => $booking->id,
+            'courseid' => $course->id,
+            'text' => 'Confirmation option',
+            'description' => 'Confirmation option',
+            'chooseorcreatecourse' => 0,
+            'coursestarttime_0' => strtotime('now + 1 day'),
+            'courseendtime_0' => strtotime('now + 2 day'),
+            'limitanswers' => 1,
+            'maxanswers' => $maxanswers,
+            'maxoverbooking' => 5,
+            'waitforconfirmation' => $waitforconfirmation,
+        ]);
+        $cmid = (int) $booking->cmid;
+        $optionid = (int) $option->id;
+
+        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        $bookingoption->user_submit_response($bookeduser, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        // The first user holds a place, whatever the confirmation flow did on submit.
+        $DB->set_field(
+            'booking_answers',
+            'waitinglist',
+            MOD_BOOKING_STATUSPARAM_BOOKED,
+            ['optionid' => $optionid, 'userid' => $bookeduser->id]
+        );
+        booking_option::purge_cache_for_option($optionid);
+        singleton_service::destroy_instance();
+
+        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        foreach ($pendingusers as $user) {
+            $bookingoption->user_submit_response($user, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+
+        return [$cmid, $optionid];
+    }
+
+    /**
+     * Deleting a user from an option that books only after confirmation must not book
+     * (and thereby confirm) the users who still wait for their confirmation - also when
+     * no workflow requires a confirmation.
+     *
+     * @dataProvider confirmation_mode_provider
+     * @param int $waitforconfirmation
+     * @param int $maxanswers
+     */
+    public function test_delete_does_not_confirm_pending_requests_without_workflow(
+        int $waitforconfirmation,
+        int $maxanswers
+    ): void {
+        global $DB;
+
+        $usera = $this->getDataGenerator()->create_user();
+        $pending = [
+            $this->getDataGenerator()->create_user(),
+            $this->getDataGenerator()->create_user(),
+            $this->getDataGenerator()->create_user(),
+        ];
+        $pendingids = array_map(static fn($u): int => (int) $u->id, $pending);
+        [$cmid, $optionid] = $this->seed_confirmation_option_without_workflow(
+            $waitforconfirmation,
+            $maxanswers,
+            $usera,
+            $pending
+        );
+
+        [$booked, $waiting] = $this->booked_and_waiting($cmid, $optionid);
+        $this->assertEquals([(int) $usera->id], $booked, 'precondition: only the first user is booked');
+        $this->assertEqualsCanonicalizing($pendingids, $waiting, 'precondition: the others wait for their confirmation');
+
+        // A manager deletes the booked user.
+        $option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        $option->user_delete_response($usera->id);
+
+        [$booked, $waiting] = $this->booked_and_waiting($cmid, $optionid);
+        $this->assertEmpty($booked, 'nobody is booked without a confirmation');
+        $this->assertEqualsCanonicalizing($pendingids, $waiting, 'all requests still wait for their confirmation');
+
+        $answers = $DB->get_records('booking_answers', [
+            'optionid' => $optionid,
+            'waitinglist' => MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+        ]);
+        $this->assertCount(3, $answers);
+        foreach ($answers as $answer) {
+            $json = empty($answer->json) ? (object) [] : json_decode($answer->json);
+            $this->assertEmpty($json->confirmationcount ?? 0, 'the request must not count as confirmed');
+            $this->assertEmpty($json->confirmwaitinglist ?? 0, 'the request must not be marked as confirmed');
+        }
+    }
+
+    /**
+     * A request that was confirmed still gets the place that becomes available by a deletion.
+     *
+     * @dataProvider confirmation_mode_provider
+     * @param int $waitforconfirmation
+     * @param int $maxanswers
+     */
+    public function test_delete_books_confirmed_request_without_workflow(
+        int $waitforconfirmation,
+        int $maxanswers
+    ): void {
+        global $DB;
+
+        $usera = $this->getDataGenerator()->create_user();
+        $userb = $this->getDataGenerator()->create_user();
+        $userc = $this->getDataGenerator()->create_user();
+        [$cmid, $optionid] = $this->seed_confirmation_option_without_workflow(
+            $waitforconfirmation,
+            $maxanswers,
+            $usera,
+            [$userb, $userc]
+        );
+
+        [$booked, $waiting] = $this->booked_and_waiting($cmid, $optionid);
+        $this->assertEquals([(int) $usera->id], $booked, 'precondition: only the first user is booked');
+        $this->assertCount(2, $waiting, 'precondition: two requests wait');
+
+        // The request of the first waiting user was confirmed while the option was fully booked.
+        $DB->set_field(
+            'booking_answers',
+            'json',
+            '{"confirmationcount":1}',
+            ['optionid' => $optionid, 'userid' => $userb->id]
+        );
+        booking_option::purge_cache_for_option($optionid);
+        singleton_service::destroy_instance();
+
+        $option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        $option->user_delete_response($usera->id);
+
+        [$booked, $waiting] = $this->booked_and_waiting($cmid, $optionid);
+        $this->assertEquals([(int) $userb->id], $booked, 'the confirmed request gets the place');
+        $this->assertEquals([(int) $userc->id], $waiting, 'the request without confirmation still waits');
+    }
+
+    /**
+     * Both modes of "book only after confirmation".
+     *
+     * @return array
+     */
+    public static function confirmation_mode_provider(): array {
+        return [
+            'always confirm, free places' => [1, 4],
+            'confirm only on waiting list, fully booked' => [2, 1],
+        ];
+    }
 }

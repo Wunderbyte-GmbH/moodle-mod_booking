@@ -24,6 +24,7 @@
 
 namespace mod_booking\local\slotbooking;
 
+use mod_booking\local\mobile\customformstore;
 use mod_booking\price as mod_booking_price;
 use mod_booking\singleton_service;
 
@@ -48,17 +49,16 @@ class slot_price {
     ): array {
         $basedata = self::get_base_slot_price_data($optionid, $userid);
 
-        if ($slotstart <= 0 || $slotend <= $slotstart) {
-            return $basedata;
+        if ($slotstart > 0 && $slotend > $slotstart) {
+            $basedata['price'] = (float)slot_rules::apply_price_rules_to_slot_price(
+                $optionid,
+                $slotstart,
+                $slotend,
+                (float)$basedata['price'],
+                (string)$basedata['pricecategoryidentifier']
+            );
         }
-
-        $basedata['price'] = round((float)slot_rules::apply_price_rules_to_slot_price(
-            $optionid,
-            $slotstart,
-            $slotend,
-            (float)$basedata['price'],
-            (string)$basedata['pricecategoryidentifier']
-        ), 2);
+        $basedata['price'] = self::apply_booking_form($optionid, $userid, (float)$basedata['price']);
 
         return $basedata;
     }
@@ -77,12 +77,9 @@ class slot_price {
             return 0.0;
         }
 
-        $basedata = self::get_base_slot_price_data($optionid, $userid);
-        $basepriceperslot = $basedata['price'];
-        $pricecategoryidentifier = $basedata['pricecategoryidentifier'];
-
         if (empty($slots)) {
-            return round($basepriceperslot * $numslots, 2);
+            $basedata = self::get_base_slot_price_data($optionid, $userid);
+            return round(self::apply_booking_form($optionid, $userid, (float)$basedata['price']) * $numslots, 2);
         }
 
         $total = 0.0;
@@ -121,13 +118,13 @@ class slot_price {
             if (!in_array((string)($slot['status'] ?? ''), ['open', 'warning'], true)) {
                 continue;
             }
-            $prices[] = round((float)slot_rules::apply_price_rules_to_slot_price(
+            $prices[] = self::apply_booking_form($optionid, $userid, (float)slot_rules::apply_price_rules_to_slot_price(
                 $optionid,
                 (int)$slot['start'],
                 (int)$slot['end'],
                 (float)$basedata['price'],
                 (string)$basedata['pricecategoryidentifier']
-            ), 2);
+            ));
         }
 
         if (empty($prices)) {
@@ -138,7 +135,26 @@ class slot_price {
     }
 
     /**
-     * Get base price per slot from standard option prices.
+     * Apply what the booking form of the user adds to the price of a slot: surcharges of a select
+     * and the number of places. It comes after the slot price rules, so a rule prices one place
+     * and every place is paid, like the price of an option without slots.
+     *
+     * @param int $optionid booking option id
+     * @param int $userid user id, 0 for the current user
+     * @param float $price price of one place on the slot
+     * @return float
+     */
+    private static function apply_booking_form(int $optionid, int $userid, float $price): float {
+        global $USER;
+
+        $user = $userid > 0 ? singleton_service::get_instance_of_user($userid) : $USER;
+        $store = new customformstore((int)$user->id, $optionid);
+        return round($store->modify_price($price, (string)singleton_service::get_pricecategory_for_user($user)), 2);
+    }
+
+    /**
+     * Get the plain base price of one place per slot from standard option prices, without what
+     * the booking form adds to it.
      *
      * @param int $optionid booking option id
      * @param int $userid user id for category-specific pricing
@@ -150,7 +166,7 @@ class slot_price {
             $user = singleton_service::get_instance_of_user($userid);
         }
 
-        $resolvedprice = mod_booking_price::get_price('option', $optionid, $user);
+        $resolvedprice = mod_booking_price::get_price('option', $optionid, $user, false);
         if (isset($resolvedprice['price']) && $resolvedprice['price'] !== '') {
             return [
                 'price' => (float)$resolvedprice['price'],

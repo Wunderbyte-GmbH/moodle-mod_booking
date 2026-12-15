@@ -22,8 +22,9 @@
  * @license https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\booking_answers\booking_answers;
+use mod_booking\local\download_access;
+use mod_booking\local\bookingstracker\download_guard;
 use mod_booking\local\bookingstracker\optiondate_level;
 use mod_booking\table\manageusers_table;
 
@@ -54,14 +55,10 @@ $class = $ba->return_class_for_scope($scope);
 
 // Server-side re-check of the capability which also gates the download button:
 // downloading the responses (personal data of the booked users) requires
-// mod/booking:downloadresponses in the context of the requested scope.
-if (!$class->has_capability_in_scope($scopeid, 'mod/booking:downloadresponses')) {
-    throw new required_capability_exception($syscontext, 'mod/booking:downloadresponses', 'nopermissions', '');
-}
-
-// Table will be of an instance of the child class extending wunderbyte_table.
+// mod/booking:downloadresponses in the context of the requested scope. The table that is
+// exported has to be the table of this scope, and the user has to be allowed to load it.
 /** @var manageusers_table $table */
-$table = wunderbyte_table::instantiate_from_tablecache_hash($encodedtable);
+$table = download_access::users_table_of_scope($encodedtable, $scope, $scopeid);
 
 // File name and sheet name.
 $fileandsheetname = "{$scope}_report";
@@ -77,4 +74,12 @@ $columns = $class->return_cols_for_download($statusparam, $scopeid);
 $table->define_headers(array_values($columns));
 $table->define_columns(array_keys($columns));
 
-$table->printtable(20, true);
+// A download reads all rows at once. If that fails because of the amount of data (the database cannot
+// read the query of a big table, PHP runs out of memory), the user is sent back to the table with a
+// hint to narrow it down.
+download_guard::register($scope, $scopeid);
+try {
+    $table->printtable(20, true);
+} catch (Throwable $e) {
+    download_guard::handle_exception($e, $scope, $scopeid, $table);
+}

@@ -207,7 +207,9 @@ class send_mail_by_rule_adhoc extends \core\task\adhoc_task {
             $messagecontroller = new message_controller(
                 MOD_BOOKING_MSGCONTRPARAM_SEND_NOW,
                 MOD_BOOKING_MSGPARAM_CUSTOM_MESSAGE,
-                $taskdata->cmid,
+                // The option can have been moved to another instance since the mail was scheduled,
+                // so the course module comes from the option and not from the stored task data.
+                (int)($option->cmid ?: $taskdata->cmid),
                 $taskdata->optionid,
                 $taskdata->userid,
                 null,

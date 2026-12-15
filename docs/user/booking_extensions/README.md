@@ -59,6 +59,8 @@ Installed extensions are listed under:
 
 Each extension that implements `load_settings()` adds its own settings page or tab to the mod_booking settings tree.
 
+On the overview of all plugin settings (*Site administration → Plugins*) the pages of Booking start with "Booking: " and the pages of booking extensions with "Booking extension: " (German "Booking-Erweiterung: "), so they are found at a glance and by typing "Booking" into the search of the site administration. The general settings of the plugin are listed as "Booking: General settings".
+
 To uninstall an extension:
 
 *Site administration → Plugins → Plugins overview → Booking extensions → \[extension name\] → Uninstall*

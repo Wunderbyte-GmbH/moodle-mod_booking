@@ -31,6 +31,7 @@ use mod_booking\local\certificateclass;
 use mod_booking\local\ticket\ticket_manager;
 use mod_booking\local\certificate_conditions\certificate_conditions;
 use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\subbookings\additional_persons;
 use user_picture;
 use moodle_exception;
 use core_plugin_manager;
@@ -39,6 +40,7 @@ use mod_booking\event\bookingoption_completed;
 use mod_booking\event\bookinganswer_confirmed;
 use mod_booking\event\bookinganswer_denied;
 use mod_booking\local\bookingstracker\bookingstracker_helper;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\local\confirmationworkflow\confirmation;
 use mod_booking\price;
@@ -71,11 +73,6 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  */
 class manageusers_table extends wunderbyte_table {
     /**
-     * Fixed format of all time columns in the table downloads, e.g. "2026-08-13 10:29".
-     */
-    private const DOWNLOADTIMEFORMAT = '%Y-%m-%d %H:%M';
-
-    /**
      * Checkbox column.
      * @param stdClass $values
      * @return string
@@ -103,68 +100,55 @@ class manageusers_table extends wunderbyte_table {
     }
 
     /**
-     * Return column timemodified.
+     * Return column timemodified (last change of the booking answer).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timemodified(stdClass $values): string {
-        if (empty($values->timemodified)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timemodified, self::DOWNLOADTIMEFORMAT);
-        }
-        return date('d.m.Y H:i:s', $values->timemodified);
+        return $this->datetime_cell((int)($values->timemodified ?? 0));
     }
 
     /**
-     * Return column coursestarttime.
+     * Return column coursestarttime: the start of the booking option, i.e. of its first date.
      *
      * @param stdClass $values
      * @return string
      */
     public function col_coursestarttime(stdClass $values): string {
-        if (empty($values->coursestarttime)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->coursestarttime, self::DOWNLOADTIMEFORMAT);
-        }
-        return date('d.m.Y', $values->coursestarttime);
+        return $this->datetime_cell((int)($values->coursestarttime ?? 0));
     }
 
     /**
-     * Return column courseendtime.
+     * Return column courseendtime: the end of the booking option, i.e. of its last date.
      *
      * @param stdClass $values
      * @return string
      */
     public function col_courseendtime(stdClass $values): string {
-        if (empty($values->courseendtime)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->courseendtime, self::DOWNLOADTIMEFORMAT);
-        }
-        return date('d.m.Y', $values->courseendtime);
+        return $this->datetime_cell((int)($values->courseendtime ?? 0));
     }
 
     /**
-     * Return column timecreated (creation date of the booking answer),
-     * displayed exactly like on report.php.
+     * The cell of every column that shows a moment: date and time in the one format of the
+     * Bookings tracker ({@see date_format}), in downloads in the fixed download format.
+     * Empty without a timestamp (e.g. booking options without dates, no booking date on the waiting list).
+     *
+     * @param int $timestamp
+     * @return string
+     */
+    private function datetime_cell(int $timestamp): string {
+        return $this->is_downloading() ? date_format::download($timestamp) : date_format::datetime($timestamp);
+    }
+
+    /**
+     * Return column timecreated (creation date of the booking answer).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timecreated(stdClass $values): string {
-        if (empty($values->timecreated)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timecreated, self::DOWNLOADTIMEFORMAT);
-        }
-        return userdate($values->timecreated);
+        return $this->datetime_cell((int)($values->timecreated ?? 0));
     }
 
     /**
@@ -180,9 +164,20 @@ class manageusers_table extends wunderbyte_table {
         if (empty($values->completed)) {
             return '';
         }
-        return '<i class="fa fa-xl fa-check-square text-success" title="' .
-            get_string('completed', 'mod_booking') . '" aria-label="' .
-            get_string('completed', 'mod_booking') . '"></i>';
+        return $this->checked_icon(get_string('completed', 'mod_booking'));
+    }
+
+    /**
+     * The green checked checkbox of the table, for a value that is "yes" on the page.
+     *
+     * An icon has no text, so the title says what it stands for (tooltip and screen readers).
+     *
+     * @param string $title
+     * @return string
+     */
+    private function checked_icon(string $title): string {
+        return '<i class="fa fa-xl fa-check-square text-success" title="' . s($title) .
+            '" aria-label="' . s($title) . '"></i>';
     }
 
     /**
@@ -196,36 +191,23 @@ class manageusers_table extends wunderbyte_table {
     }
 
     /**
-     * Return column timebooked (booking date), displayed exactly like on report.php.
+     * Return column timebooked (booking date).
      *
      * @param stdClass $values
      * @return string
      */
     public function col_timebooked(stdClass $values): string {
-        if (empty($values->timebooked)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->timebooked, self::DOWNLOADTIMEFORMAT);
-        }
-        return userdate($values->timebooked);
+        return $this->datetime_cell((int)($values->timebooked ?? 0));
     }
+
     /**
-     * Return column completeddate.
+     * Return column completeddate: the moment the booking option was completed.
      *
      * @param stdClass $values
-     *
      * @return string
-     *
      */
     public function col_completeddate(stdClass $values): string {
-        if (empty($values->completeddate)) {
-            return '';
-        }
-        if ($this->is_downloading()) {
-            return userdate($values->completeddate, self::DOWNLOADTIMEFORMAT);
-        }
-        return date('d.m.Y', $values->completeddate);
+        return $this->datetime_cell((int)($values->completeddate ?? 0));
     }
 
      /**
@@ -283,6 +265,49 @@ class manageusers_table extends wunderbyte_table {
             $helper->set_reportoptionlink($helper->get_optionviewlink());
         }
         return $helper->render_col_text();
+    }
+
+    /**
+     * Return first name column, linked to the Moodle profile of the user
+     * like on report.php (plain name in downloads).
+     *
+     * @param stdClass $values
+     * @return string
+     */
+    public function col_firstname(stdClass $values) {
+        return $this->user_profile_link($values, (string)($values->firstname ?? ''));
+    }
+
+    /**
+     * Return last name column, linked to the Moodle profile of the user
+     * like on report.php (plain name in downloads).
+     *
+     * @param stdClass $values
+     * @return string
+     */
+    public function col_lastname(stdClass $values) {
+        return $this->user_profile_link($values, (string)($values->lastname ?? ''));
+    }
+
+    /**
+     * Links a text to the Moodle profile of the user of a row. The profile opens in a new tab.
+     *
+     * A download gets the plain text: a file has no use for HTML. So does a row without a user id
+     * or without text, as there is nothing to link.
+     *
+     * @param stdClass $values the row, the user is taken from its userid
+     * @param string $text the text to show
+     * @return string
+     */
+    private function user_profile_link(stdClass $values, string $text): string {
+        if ($this->is_downloading() || empty($values->userid) || $text === '') {
+            return $text;
+        }
+        $url = new moodle_url('/user/profile.php', ['id' => $values->userid]);
+        // The name is user input, html_writer::link() does not escape the text of a link.
+        // The profile opens in a new tab, so the table keeps its page, filters and checked rows.
+        // The rel attribute keeps the opened page from reaching back to this one (window.opener).
+        return html_writer::link($url, s($text), ['target' => '_blank', 'rel' => 'noopener noreferrer']);
     }
 
     /**
@@ -454,11 +479,50 @@ class manageusers_table extends wunderbyte_table {
         global $DB;
 
         $jsonobject = json_decode($data);
-        $ids = $jsonobject->ids;
+        // The ids come from the request.
+        $ids = array_values(array_unique(array_map('intval', (array)($jsonobject->ids ?? []))));
 
         $this->setup();
         // First we fetch the rawdata.
         $this->query_db_cached($this->pagesize, true);
+
+        // Only booking answers of this table are reordered, never answers of another option.
+        $optionids = [];
+        foreach ($ids as $id) {
+            if (!isset($this->rawdata[$id])) {
+                return [
+                    'success' => 0,
+                    'message' => get_string('error'),
+                ];
+            }
+            $optionids[(int)$this->rawdata[$id]->optionid] = true;
+        }
+        if (empty($ids)) {
+            return [
+                'success' => 0,
+                'message' => get_string('error'),
+            ];
+        }
+
+        // A site can limit the manual order to the waiting list of a single booking option.
+        if (!empty(get_config('booking', 'waitinglistsortonlyinoption'))) {
+            $scope = (string)($this->rawdata[reset($ids)]->scope ?? '');
+            if (count($optionids) > 1 || $scope !== 'option') {
+                return [
+                    'success' => 0,
+                    'message' => get_string('waitinglistsortonlyinoptionerror', 'mod_booking'),
+                ];
+            }
+        }
+
+        // The order of the waiting list decides who moves up. Changing it needs the general edit
+        // gate of the tracker, like the other actions that change booking answers.
+        foreach (array_keys($optionids) as $optionid) {
+            $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+            if (!report2_access::can_manage_option_answers(context_module::instance($settings->cmid), $optionid)) {
+                throw new moodle_exception('Missing capability: mod/booking:managebookedusers', 'mod_booking');
+            }
+        }
 
         // We know that we already ordered for timemodified. The lastitem will have the highest time modified...
         // The first item the lowest.
@@ -479,9 +543,9 @@ class manageusers_table extends wunderbyte_table {
             ]);
         }
 
-        $record = reset($this->rawdata);
-        $optionid = $record->optionid;
-        booking_option::purge_cache_for_answers($optionid);
+        foreach (array_keys($optionids) as $optionid) {
+            booking_option::purge_cache_for_answers($optionid);
+        }
 
         return [
             'success' => 1,
@@ -1511,7 +1575,7 @@ class manageusers_table extends wunderbyte_table {
         if (empty($lastcertificate->expires)) {
             $text = get_string('certificatewithoutexpiration', 'mod_booking');
         } else {
-            $dateformatted = userdate($lastcertificate->expires);
+            $dateformatted = date_format::datetime((int)$lastcertificate->expires);
             $text = get_string('certificatewithexpiration', 'mod_booking', $dateformatted);
         }
         $statusicon = (time() < $lastcertificate->expires) ? '&#x2705; ' : '&#x274C; ';
@@ -1546,8 +1610,8 @@ class manageusers_table extends wunderbyte_table {
             );
             $certdata[] = [
                 'code' => $certificate->code,
-                'timecreated' => userdate($certificate->timecreated),
-                'expires' => !empty($certificate->expires) ? userdate($certificate->expires)
+                'timecreated' => date_format::datetime((int)$certificate->timecreated),
+                'expires' => !empty($certificate->expires) ? date_format::datetime((int)$certificate->expires)
                     : get_string('certificatewithoutexpiration', 'mod_booking'),
                 'url' => $url,
             ];
@@ -1579,10 +1643,7 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_slotstarttime(stdClass $values): string {
-        if ($this->is_downloading()) {
-            return slot_answer::render_starttime($values, self::DOWNLOADTIMEFORMAT);
-        }
-        return slot_answer::render_starttime($values);
+        return $this->datetime_cell(slot_answer::get_starttime($values));
     }
 
     /**
@@ -1592,10 +1653,7 @@ class manageusers_table extends wunderbyte_table {
      * @return string
      */
     public function col_slotendtime(stdClass $values): string {
-        if ($this->is_downloading()) {
-            return slot_answer::render_endtime($values, self::DOWNLOADTIMEFORMAT);
-        }
-        return slot_answer::render_endtime($values);
+        return $this->datetime_cell(slot_answer::get_endtime($values));
     }
 
     /**
@@ -1616,6 +1674,16 @@ class manageusers_table extends wunderbyte_table {
      */
     public function col_slotprice(stdClass $values): string {
         return slot_answer::render_price($values);
+    }
+
+    /**
+     * Renders the persons the user has booked with the additional person subbookings of the option.
+     *
+     * @param stdClass $values
+     * @return string
+     */
+    public function col_additionalpersons(stdClass $values): string {
+        return additional_persons::render((int)$values->optionid, (int)$values->userid, $this->is_downloading());
     }
 
     /**
@@ -1671,7 +1739,7 @@ class manageusers_table extends wunderbyte_table {
             $tmp = explode('|', $values->{$colname} ?? '', 2);
             if (count($tmp) == 2) {
                 return $tmp[0] == 'datetime'
-                    ? userdate($tmp[1], get_string('strftimedate', 'langconfig'))
+                    ? date_format::date((int)$tmp[1])
                     : format_string($tmp[1]);
             }
         }
@@ -1691,7 +1759,17 @@ class manageusers_table extends wunderbyte_table {
                 (object)['json' => $json],
                 (int)$counter
             );
-            return $customformvalue === null ? '' : format_string($customformvalue);
+            if ($customformvalue === null) {
+                return '';
+            }
+            // A ticked checkbox is stored as "1". On the page it is shown as an icon, the download keeps the "1".
+            if ($customformvalue === '1' && !$this->is_downloading()) {
+                $formelement = customform::find_element_by_id((array)customform::return_formelements($settings), (int)$counter);
+                if (in_array($formelement->formtype ?? '', ['advcheckbox', 'deleteinfoscheckboxuser'], true)) {
+                    return $this->checked_icon(get_string('yes'));
+                }
+            }
+            return format_string($customformvalue);
         }
         $settings = singleton_service::get_instance_of_booking_option_settings($values->optionid ?? 0);
         if ($settings->customfields[$colname] ?? false) {

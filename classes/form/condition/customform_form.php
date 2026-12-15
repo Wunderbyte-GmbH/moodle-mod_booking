@@ -36,6 +36,7 @@ use context;
 use context_system;
 use core_form\dynamic_form;
 use mod_booking\bo_availability\conditions\customform;
+use mod_booking\local\customform\customformelements;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\singleton_service;
 use moodle_url;
@@ -398,6 +399,20 @@ class customform_form extends dynamic_form {
                                 'infoenroldonotbookmyselfstatic',
                                 '',
                                 get_string('enrolmultipleusersformmode:donotbookmyself:hint', 'mod_booking')
+                            );
+                        }
+                        break;
+                    default:
+                        // A type of a booking extension. If the extension is not available, the
+                        // element is skipped.
+                        $elementclass = customformelements::get_class((string)$formelementvalue->formtype);
+                        if ($elementclass !== null) {
+                            $elementclass::add_to_form(
+                                $mform,
+                                'customform_' . $formelementvalue->formtype . '_' . $counter,
+                                $formelementvalue,
+                                $settings,
+                                (int)$userid
                             );
                         }
                 }

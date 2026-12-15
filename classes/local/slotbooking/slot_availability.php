@@ -36,6 +36,88 @@ class slot_availability {
     /** @var array<int, array> */
     private static $bookedslotrangecache = [];
 
+    /** @var array<int, array<int, int>> places held per booking answer, keyed by option id */
+    private static $bookedslotplacescache = [];
+
+    /** @var array<int, int> booking answer that is handing one of its places on, keyed by option id */
+    private static $handoveranswerids = [];
+
+    /** @var array<int, int[]> answers that got a place from the handing answer before, keyed by option id */
+    private static $handoversharedanswerids = [];
+
+    /** @var array<int, int[]> answers of a bundle that change their slots together, keyed by option id */
+    private static $bundleanswerids = [];
+
+    /**
+     * Marks a booking answer as handing one of its places on to another user.
+     *
+     * While a place bought for somebody else is being booked for that user, the seat is still
+     * held by the answer it was bought with. Without this mark the seat would count twice, and
+     * a slot with a single seat could never be handed on. The caller sets the mark right before
+     * booking the receiving user and removes it right after, by passing 0 as answer id.
+     *
+     * The answers that got a place from the same answer before share its slots and teachers. They
+     * do not make those teachers busy for the user receiving the next place.
+     *
+     * @param int $optionid booking option id
+     * @param int $answerid booking answer handing a place on, 0 to remove the mark
+     * @param int[] $sharedanswerids answers that got a place from the same answer before
+     * @return void
+     */
+    public static function set_handover_answer(int $optionid, int $answerid, array $sharedanswerids = []): void {
+        if ($answerid > 0) {
+            self::$handoveranswerids[$optionid] = $answerid;
+            self::$handoversharedanswerids[$optionid] = array_values(array_map('intval', $sharedanswerids));
+        } else {
+            unset(self::$handoveranswerids[$optionid], self::$handoversharedanswerids[$optionid]);
+        }
+    }
+
+    /**
+     * Marks the booking answers of a bundle that change their slots together.
+     *
+     * The buyer of a bundle moves the slots for all its users, one answer after the other. They
+     * share the teachers of their slots, so the answers moved before do not make these teachers
+     * busy for the next one. They still take their seats. The caller removes the mark right after
+     * by passing an empty list.
+     *
+     * @param int $optionid booking option id
+     * @param int[] $answerids booking answers of the bundle, empty to remove the mark
+     * @return void
+     */
+    public static function set_bundle_answers(int $optionid, array $answerids): void {
+        if (empty($answerids)) {
+            unset(self::$bundleanswerids[$optionid]);
+        } else {
+            self::$bundleanswerids[$optionid] = array_values(array_map('intval', $answerids));
+        }
+    }
+
+    /**
+     * Number of seats that are free on every one of the given slots.
+     *
+     * @param int $optionid booking option id
+     * @param array $ranges list of [start, end] pairs
+     * @param int[] $excludeanswerids booking answer ids to ignore, e.g. the own answers of the user
+     * @return int the smallest number of free seats among the slots, 0 without slot configuration
+     */
+    public static function get_free_seats(int $optionid, array $ranges, array $excludeanswerids = []): int {
+        $config = self::get_slot_config($optionid);
+        if (empty($config) || empty($ranges)) {
+            return 0;
+        }
+
+        $maxparticipants = max(1, (int)$config->max_participants_per_slot);
+        $holds = slot_move_store::get_active_holds_for_option($optionid);
+        $freeseats = $maxparticipants;
+        foreach ($ranges as [$start, $end]) {
+            $taken = self::count_bookings($optionid, (int)$start, (int)$end, 0, 0, $holds, $excludeanswerids);
+            $freeseats = min($freeseats, $maxparticipants - $taken);
+        }
+
+        return max(0, $freeseats);
+    }
+
     /**
      * Returns configured number of required teachers per slot.
      *
@@ -62,8 +144,10 @@ class slot_availability {
     public static function clear_request_cache(int $optionid = 0): void {
         if ($optionid > 0) {
             unset(self::$bookedslotrangecache[$optionid]);
+            unset(self::$bookedslotplacescache[$optionid]);
         } else {
             self::$bookedslotrangecache = [];
+            self::$bookedslotplacescache = [];
         }
     }
 
@@ -114,7 +198,8 @@ class slot_availability {
         return $result;
     }
     /**
-     * Returns number of bookings overlapping with the given time window.
+     * Returns the number of seats taken in the given time window: the places held by the
+     * overlapping booking answers plus one per pending move hold.
      *
      * @param int $optionid booking option id
      * @param int $slotstart slot start timestamp
@@ -139,7 +224,10 @@ class slot_availability {
     ): int {
         $count = 0;
 
-        foreach (self::get_booked_slot_ranges_by_answer($optionid) as $answerid => $ranges) {
+        $rangesbyanswer = self::get_booked_slot_ranges_by_answer($optionid);
+        $placesbyanswer = self::$bookedslotplacescache[$optionid] ?? [];
+        $handoveranswerid = self::$handoveranswerids[$optionid] ?? 0;
+        foreach ($rangesbyanswer as $answerid => $ranges) {
             if ($excludeanswerid > 0 && $answerid === $excludeanswerid) {
                 continue;
             }
@@ -152,8 +240,15 @@ class slot_availability {
                     continue;
                 }
 
-                $count++;
-                // One answer represents one participant; count it once per checked slot.
+                // An answer takes as many seats as it holds places, once per checked slot. That is
+                // one for a normal booking, several while bought places are not handed on yet,
+                // and none once all of them are.
+                $places = $placesbyanswer[$answerid] ?? 1;
+                if ($answerid === $handoveranswerid) {
+                    // One of these places is on its way to the user being checked.
+                    $places = max(0, $places - 1);
+                }
+                $count += $places;
                 break;
             }
         }
@@ -370,6 +465,7 @@ class slot_availability {
 
     /**
      * Returns booked slot ranges grouped by booking answer id, cached for this request.
+     * The places each of these answers holds are cached alongside, for count_bookings().
      *
      * @param int $optionid booking option id
      * @return array
@@ -382,6 +478,7 @@ class slot_availability {
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         if (empty($settings)) {
             self::$bookedslotrangecache[$optionid] = [];
+            self::$bookedslotplacescache[$optionid] = [];
             return [];
         }
 
@@ -389,10 +486,12 @@ class slot_availability {
         $answers = $answersobject->get_answers();
         if (empty($answers)) {
             self::$bookedslotrangecache[$optionid] = [];
+            self::$bookedslotplacescache[$optionid] = [];
             return [];
         }
 
         $rangesbyanswer = [];
+        $placesbyanswer = [];
         foreach ($answers as $answer) {
             $answerid = (int)($answer->baid ?? 0);
             if ($answerid <= 0) {
@@ -410,9 +509,12 @@ class slot_availability {
             }
 
             $rangesbyanswer[$answerid] = $ranges;
+            // The field is nullable and defaults to one place.
+            $placesbyanswer[$answerid] = isset($answer->places) ? max(0, (int)$answer->places) : 1;
         }
 
         self::$bookedslotrangecache[$optionid] = $rangesbyanswer;
+        self::$bookedslotplacescache[$optionid] = $placesbyanswer;
         return $rangesbyanswer;
     }
 
@@ -604,6 +706,20 @@ class slot_availability {
     }
 
     /**
+     * Whether the user already holds exactly this slot in one of their active answers
+     * (booked, or reserved in the shopping cart).
+     *
+     * @param int $optionid booking option id
+     * @param int $userid user id
+     * @param int $slotstart slot start timestamp
+     * @param int $slotend slot end timestamp
+     * @return bool
+     */
+    public static function user_holds_slot(int $optionid, int $userid, int $slotstart, int $slotend): bool {
+        return !empty(self::get_booked_slot_key_set_for_user($optionid, $userid)[$slotstart . ':' . $slotend]);
+    }
+
+    /**
      * Slot keys the user holds in bookings that still count against max_slots_per_user.
      *
      * Unlike get_booked_slot_key_set_for_user(), which answers "which slots does this user hold"
@@ -767,6 +883,13 @@ class slot_availability {
             return $result;
         }
 
+        // Minimum notice: a new slot must start at least N minutes from now. Only when users
+        // book for themselves, see slot_notice_policy.
+        if (slot_notice_policy::blocks_slot($optionid, $userid, $slotstart, $slotend)) {
+            $result['errormessage'] = slot_notice_policy::get_error_message($optionid);
+            return $result;
+        }
+
         // If the option is tied to an entity that is already occupied during this slot — exclusive
         // mode: any overlapping booking on the entity; capacity mode: the entity's shared pool is
         // exhausted — the slot is not available. At booking commit time this reads live
@@ -829,7 +952,21 @@ class slot_availability {
             return $result;
         }
 
-        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, $excludeanswerid);
+        // A place that is handed on comes with the teachers of its slot, so neither the answer handing
+        // it on nor the answers that got a place from it before make them busy for the user receiving it.
+        if ($excludeanswerid > 0) {
+            $teacherexcludeanswerids = [$excludeanswerid];
+        } else if (!empty(self::$handoveranswerids[$optionid])) {
+            $teacherexcludeanswerids = array_merge(
+                [(int)self::$handoveranswerids[$optionid]],
+                self::$handoversharedanswerids[$optionid] ?? []
+            );
+        } else {
+            $teacherexcludeanswerids = [];
+        }
+        // The answers of a bundle that move together share their teachers too.
+        $teacherexcludeanswerids = array_merge($teacherexcludeanswerids, self::$bundleanswerids[$optionid] ?? []);
+        $availableteacherids = self::get_available_teacher_ids($config, $slotstart, $slotend, 0, $teacherexcludeanswerids);
         $selectedteachers = array_values(array_unique(array_filter(
             array_map('intval', $selectedteachers),
             static function (int $id): bool {
@@ -1368,6 +1505,8 @@ class slot_availability {
         $holds = slot_move_store::get_active_holds_for_option($optionid);
         // Assigned teachers are per (option, user), not per slot - fetch once and reuse below.
         $assignedteachers = $userid > 0 ? self::get_assigned_teacher_ids_for_user($optionid, $userid) : [];
+        // Slots that start before this are not offered (minimum notice, 0 = none).
+        $earlieststart = slot_notice_policy::earliest_bookable_start($optionid, $userid);
 
         $result = [];
         foreach ($slots as $slot) {
@@ -1384,6 +1523,11 @@ class slot_availability {
                     'capacity' => $capacity,
                     'warningmessage' => '',
                 ];
+                continue;
+            }
+
+            // The user's own slots above stay listed; a new slot inside the notice is not offered.
+            if ($earlieststart > 0 && $slotstart < $earlieststart) {
                 continue;
             }
 
@@ -1561,7 +1705,13 @@ class slot_availability {
             return true;
         }
 
-        $availableids = self::get_available_teacher_ids($config, $slotstart, $slotend, $excludeanswerid);
+        $availableids = self::get_available_teacher_ids(
+            $config,
+            $slotstart,
+            $slotend,
+            $excludeanswerid,
+            self::$bundleanswerids[(int)$config->optionid] ?? []
+        );
 
         return count($availableids) >= $required;
     }
@@ -1573,13 +1723,15 @@ class slot_availability {
      * @param int $slotstart slot start timestamp
      * @param int $slotend slot end timestamp
      * @param int $excludeanswerid booking answer id to ignore in overlap checks
+     * @param int[] $excludeanswerids further booking answer ids to ignore, e.g. the places of a slot bundle
      * @return int[]
      */
     private static function get_available_teacher_ids(
         \stdClass $config,
         int $slotstart,
         int $slotend,
-        int $excludeanswerid = 0
+        int $excludeanswerid = 0,
+        array $excludeanswerids = []
     ): array {
         global $DB;
 
@@ -1604,7 +1756,8 @@ class slot_availability {
                    AND unavailable_until > :slotstart";
 
         $unavailable = array_map('intval', $DB->get_fieldset_sql($sql, $params));
-        $busy = self::get_busy_teacher_ids($teacherids, $slotstart, $slotend, $excludeanswerid);
+        $excludeanswerids = array_values(array_filter(array_map('intval', array_merge([$excludeanswerid], $excludeanswerids))));
+        $busy = self::get_busy_teacher_ids($teacherids, $slotstart, $slotend, $excludeanswerids);
         $blocked = array_values(array_unique(array_merge($unavailable, $busy)));
         $availableids = array_values(array_diff($teacherids, $blocked));
 
@@ -1664,10 +1817,15 @@ class slot_availability {
      * @param int[] $teacherids
      * @param int $slotstart
      * @param int $slotend
-     * @param int $excludeanswerid
+     * @param int[] $excludeanswerids booking answer ids to ignore
      * @return int[]
      */
-    private static function get_busy_teacher_ids(array $teacherids, int $slotstart, int $slotend, int $excludeanswerid = 0): array {
+    private static function get_busy_teacher_ids(
+        array $teacherids,
+        int $slotstart,
+        int $slotend,
+        array $excludeanswerids = []
+    ): array {
         global $DB, $CFG;
 
         require_once($CFG->dirroot . '/mod/booking/lib.php');
@@ -1690,9 +1848,10 @@ class slot_availability {
         ];
             $params = array_merge($params, $notinparams);
 
-        if ($excludeanswerid > 0) {
-            $sql .= ' AND id <> :excludeanswerid';
-            $params['excludeanswerid'] = $excludeanswerid;
+        if (!empty($excludeanswerids)) {
+            [$exclsql, $exclparams] = $DB->get_in_or_equal($excludeanswerids, SQL_PARAMS_NAMED, 'exclanswer', false);
+            $sql .= " AND id {$exclsql}";
+            $params = array_merge($params, $exclparams);
         }
 
         $answers = $DB->get_records_sql($sql, $params);

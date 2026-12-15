@@ -42,6 +42,7 @@ use mod_booking\booking;
 use mod_booking\booking_bookit;
 use mod_booking\customfield\hierarchy_manager;
 use mod_booking\form\dynamicdeputyselect;
+use mod_booking\local\certificateclass;
 use mod_booking\local\shortcode_filterfield;
 use mod_booking\output\booked_users;
 use mod_booking\performance\performance_facade;
@@ -1072,10 +1073,11 @@ class shortcodes {
             return $error['message'];
         }
 
-        if (isset($args['userid']) && !empty($args['userid'])) {
-            $userid = $args['userid'];
-        } else {
-            $userid = $USER->id;
+        // The bookings of another user are only listed for users who may act for others.
+        // Everybody else gets the own bookings.
+        $userid = (int)$USER->id;
+        if (!empty($args['userid']) && self::may_see_list_of_user((int)$args['userid'])) {
+            $userid = (int)$args['userid'];
         }
         $wherearray = [];
         $course = $PAGE->course;
@@ -1182,6 +1184,10 @@ class shortcodes {
 
         // Set common table options requirelogin, sortorder, sortby.
         self::set_common_table_options_from_arguments($table, $args);
+        // The list shows the bookings of one user.
+        if ($userid > 0) {
+            self::declare_personal_table_access($table, $userid);
+        }
         [$fields, $from, $where, $params, $filter] =
                 booking::get_options_filter_sql(
                     0,
@@ -1360,6 +1366,10 @@ class shortcodes {
 
         // Set common table options requirelogin, sortorder, sortby.
         self::set_common_table_options_from_arguments($table, $args);
+        if ($bypassteacherid > 0) {
+            // In the own list the teacher also sees options that are hidden from others.
+            self::declare_personal_table_access($table, $bypassteacherid);
+        }
         // This second call is the one the table actually runs: it overwrites the filter sql set above,
         // so it must carry the teacher bypass as well.
         [$fields, $from, $where, $params, $filter] =
@@ -1820,38 +1830,274 @@ class shortcodes {
      *
      */
     public static function bookingoptionsfromcondition($shortcode, $args, $content, $env, $next) {
-        global $DB;
+        return self::render_bookingoptionsfromcondition(false);
+    }
+
+    /**
+     * Renders all completed booking options of a condition as a list, each with its completion date.
+     *
+     * Same as [bookingoptionsfromcondition], but every option is followed by the date it was completed on,
+     * in the format of the "Awarded on" date (timeawardedformat).
+     *
+     * @param string $shortcode
+     * @param array $args
+     * @param string|null $content
+     * @param object $env
+     * @param Closure $next
+     * @return string
+     *
+     */
+    public static function bookingoptionsfromconditionwithdate($shortcode, $args, $content, $env, $next) {
+        return self::render_bookingoptionsfromcondition(true);
+    }
+
+    /**
+     * Renders all completed booking options of a condition as an HTML list or table.
+     *
+     * Arguments:
+     * - type: "ul" (default) renders one list item per option, "table" one table row per option.
+     * - fields: comma separated list of what is shown per option, in this order. Possible entries are
+     *   "title", "date" (completion date), "teachers" and the shortnames of booking option customfields.
+     *   Default: title,date,teachers.
+     * - headings: "1" adds a heading row to the table (type=table only). Customfields are headed by their
+     *   name, the other fields by the certificate strings "bookingoptioncertificate",
+     *   "completeddatecertificate" and "teacherscertificate" of mod_booking.
+     * - widths: comma separated column widths in percent (type=table only), one per displayed column,
+     *   e.g. widths=30,50,20. Without it the widths follow the length of the texts of every column.
+     *
+     * The options are listed in the order of their completion, like in [bookingoptionsfromcondition].
+     *
+     * @param string $shortcode
+     * @param array $args
+     * @param string|null $content
+     * @param object $env
+     * @param Closure $next
+     * @return string
+     *
+     */
+    public static function bookingoptionsfromconditionlist($shortcode, $args, $content, $env, $next) {
         $tempvalues = singleton_service::get_temp_values_for_certificates();
         [$userid, $optionid, $conditionid] = array_pad($tempvalues, 3, null);
         if (empty($userid)) {
             return "PLACEHOLDER";
         }
-        $optionids = $DB->get_fieldset_select(
-            'booking_cert_cond_item',
-            'itemid',
-            'conditionid = :conditionid AND area = :area AND component = :component',
-            ['conditionid' => $conditionid, 'area' => 'bookingoption', 'component' => 'mod_booking']
-        );
-        $texts = [];
-        foreach ($optionids as $optionid) {
-            $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
-            $bookinganswer = singleton_service::get_instance_of_booking_answers($settings);
-            $hascompleted = $bookinganswer->is_activity_completed($userid);
-            if ($hascompleted) {
-                $certificateteachers = [];
-                if (!empty($settings->teachers)) {
-                    foreach ($settings->teachers as $teacher) {
-                        $certificateteachers[] = "$teacher->firstname $teacher->lastname";
-                    }
-                    $texts[] = $settings->text
-                    . "<br>" . get_string('teachersbookingoptionsfromcondition', 'mod_booking')
-                    . implode(", ", $certificateteachers);
-                } else {
-                    $texts[] = $settings->text;
+
+        $args = is_array($args) ? $args : [];
+        $fields = [];
+        foreach (explode(',', (string)($args['fields'] ?? '')) as $field) {
+            $field = trim($field);
+            if ($field !== '' && !in_array($field, $fields, true)) {
+                $fields[] = $field;
+            }
+        }
+        if (empty($fields)) {
+            $fields = ['title', 'date', 'teachers'];
+        }
+
+        // Collect the values of every option, keyed by field. Labels are only needed for customfields.
+        $completions = certificateclass::get_completions_for_certificate((int)$userid, (int)$optionid, (int)$conditionid);
+        $rows = [];
+        $labels = [];
+        $known = [];
+        foreach ($completions as $completedoptionid => $completeddate) {
+            $settings = singleton_service::get_instance_of_booking_option_settings($completedoptionid);
+            if (empty($settings->id)) {
+                continue;
+            }
+            $row = [];
+            foreach ($fields as $field) {
+                switch ($field) {
+                    case 'title':
+                        $row[$field] = format_string((string)$settings->text);
+                        break;
+                    case 'date':
+                        $row[$field] = empty($completeddate) ? '' :
+                            userdate((int)$completeddate, get_string('timeawardedformat', 'mod_booking'), 99, false);
+                        break;
+                    case 'teachers':
+                        $teachers = [];
+                        foreach ($settings->teachers ?? [] as $teacher) {
+                            $teachers[] = s("$teacher->firstname $teacher->lastname");
+                        }
+                        $row[$field] = implode(', ', $teachers);
+                        break;
+                    default:
+                        $customfield = $settings->customfieldsfortemplates[$field] ?? null;
+                        if ($customfield === null) {
+                            // Not a customfield of this option. Kept as an empty cell if another option knows it.
+                            $row[$field] = '';
+                            continue 2;
+                        }
+                        $value = $customfield['value'] ?? '';
+                        $row[$field] = is_array($value) ? implode(', ', $value) : (string)$value;
+                        $labels[$field] = format_string((string)($customfield['label'] ?? $field));
+                        break;
                 }
+                $known[$field] = true;
+            }
+            $rows[] = $row;
+        }
+
+        // Unknown entries are ignored. The teachers are left out when no listed option has any.
+        $fields = array_values(array_filter($fields, function ($field) use ($known, $rows) {
+            if (empty($known[$field])) {
+                return false;
+            }
+            return $field !== 'teachers' || !empty(array_filter(array_column($rows, 'teachers')));
+        }));
+        if (empty($rows) || empty($fields)) {
+            return '';
+        }
+
+        if (($args['type'] ?? 'ul') === 'table') {
+            // Customfields are headed by their name, the other fields by the certificate strings.
+            $headings = [];
+            if (!empty($args['headings']) && $args['headings'] !== 'false') {
+                $headings = $labels + [
+                    'title' => get_string('bookingoptioncertificate', 'mod_booking'),
+                    'date' => get_string('completeddatecertificate', 'mod_booking'),
+                    'teachers' => get_string('teacherscertificate', 'mod_booking'),
+                ];
+            }
+            $widths = self::get_widths_for_conditionlist($fields, $rows, $headings, (string)($args['widths'] ?? ''));
+
+            // Plain attributes only: the certificate is rendered by TCPDF, which supports little CSS.
+            // TCPDF knows no vertical padding, so a thin spacer row keeps the distance between the rows.
+            $spacer = '<tr><td colspan="' . count($fields) . '" style="font-size:8px;">&nbsp;</td></tr>';
+            $html = '<table border="0" cellpadding="3" cellspacing="0" width="100%">';
+            if (!empty($headings)) {
+                $html .= '<tr nobr="true">';
+                foreach ($fields as $field) {
+                    $html .= '<td width="' . $widths[$field] . '%"><b>' . $headings[$field] . '</b></td>';
+                }
+                $html .= '</tr>' . $spacer;
+            }
+            $tablerows = [];
+            foreach ($rows as $row) {
+                $tablerow = '<tr nobr="true">';
+                foreach ($fields as $field) {
+                    $tablerow .= '<td width="' . $widths[$field] . '%">' . $row[$field] . '</td>';
+                }
+                $tablerows[] = $tablerow . '</tr>';
+            }
+            $html .= implode($spacer, $tablerows);
+            return $html . '</table>';
+        }
+
+        $html = '<ul>';
+        foreach ($rows as $row) {
+            $parts = [];
+            foreach ($fields as $field) {
+                if ($row[$field] === '') {
+                    continue;
+                }
+                if ($field === 'teachers') {
+                    $parts[] = get_string('teachersbookingoptionsfromcondition', 'mod_booking') . $row[$field];
+                } else if (isset($labels[$field])) {
+                    $parts[] = $labels[$field] . ': ' . $row[$field];
+                } else {
+                    $parts[] = $row[$field];
+                }
+            }
+            $html .= '<li>' . implode(get_string('separatorbookingoptionsfromconditionlist', 'mod_booking'), $parts) . '</li>';
+        }
+        return $html . '</ul>';
+    }
+
+    /**
+     * Returns the column widths (in percent) of the table rendered by [bookingoptionsfromconditionlist].
+     *
+     * The widths given in the shortcode are used when there is exactly one per displayed column. Otherwise
+     * the widths follow the longest text of every column (heading included), so that short columns
+     * stay narrow and a long heading is not broken in the middle of a word.
+     *
+     * @param array $fields the displayed fields
+     * @param array $rows the values of every option, keyed by field
+     * @param array $headings the headings keyed by field, empty when no heading row is shown
+     * @param string $widthsarg the "widths" argument of the shortcode, e.g. "30,50,20"
+     * @return array the width of every column in percent, keyed by field
+     */
+    private static function get_widths_for_conditionlist(array $fields, array $rows, array $headings, string $widthsarg): array {
+        $weights = [];
+        foreach (explode(',', $widthsarg) as $width) {
+            if ((float)$width > 0) {
+                $weights[] = (float)$width;
+            }
+        }
+        if (count($weights) !== count($fields)) {
+            $weights = [];
+            foreach ($fields as $field) {
+                $longest = 0;
+                foreach (array_merge([$headings[$field] ?? ''], array_column($rows, $field)) as $text) {
+                    $longest = max($longest, \core_text::strlen(html_entity_decode(strip_tags((string)$text))));
+                }
+                // No column gets too narrow, and a long text (usually the title) wraps instead of taking all the space.
+                $weights[] = min(max($longest, 8), 30);
+            }
+        }
+        $sum = array_sum($weights);
+        $widths = [];
+        foreach ($fields as $index => $field) {
+            $widths[$field] = (int)round($weights[$index] * 100 / $sum);
+        }
+        // Rounding differences go to the last column.
+        $widths[$field] += 100 - array_sum($widths);
+        return $widths;
+    }
+
+    /**
+     * Renders the completed booking options of the certificate currently being issued.
+     *
+     * @param bool $withdate whether to show the completion date of each option
+     * @return string
+     */
+    private static function render_bookingoptionsfromcondition(bool $withdate): string {
+        $tempvalues = singleton_service::get_temp_values_for_certificates();
+        [$userid, $optionid, $conditionid] = array_pad($tempvalues, 3, null);
+        if (empty($userid)) {
+            return "PLACEHOLDER";
+        }
+        $completions = certificateclass::get_completions_for_certificate((int)$userid, (int)$optionid, (int)$conditionid);
+        $texts = [];
+        foreach ($completions as $optionid => $completeddate) {
+            $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+            if (empty($settings->id)) {
+                continue;
+            }
+            $text = $settings->text;
+            if ($withdate && !empty($completeddate)) {
+                $text = get_string('optionwithdatebookingoptionsfromcondition', 'mod_booking', (object)[
+                    'text' => $settings->text,
+                    'date' => userdate((int)$completeddate, get_string('timeawardedformat', 'mod_booking'), 99, false),
+                ]);
+            }
+            $certificateteachers = [];
+            if (!empty($settings->teachers)) {
+                foreach ($settings->teachers as $teacher) {
+                    $certificateteachers[] = "$teacher->firstname $teacher->lastname";
+                }
+                $texts[] = $text
+                . "<br>" . get_string('teachersbookingoptionsfromcondition', 'mod_booking')
+                . implode(", ", $certificateteachers);
+            } else {
+                $texts[] = $text;
             }
         }
         return implode(get_string('delimiterbookingoptionsfromcondition', 'mod_booking'), $texts);
+    }
+
+    /**
+     * The booking options a certificate lists, in the order of their completion.
+     *
+     * @see certificateclass::get_completions_for_certificate()
+     *
+     * @param int $userid
+     * @param int $optionid the option whose completion issued the certificate
+     * @param int $conditionid the certificate condition, 0 for the certificate stored on the option
+     * @return int[]
+     */
+    public static function get_optionids_for_certificate(int $userid, int $optionid, int $conditionid): array {
+        return array_keys(certificateclass::get_completions_for_certificate($userid, $optionid, $conditionid));
     }
 
     /**
@@ -1980,9 +2226,6 @@ class shortcodes {
         ?string $uniquetablename = null,
         array $args = []
     ) {
-        /** @var \context $syscontext */
-        $syscontext = context_system::instance();
-
         if ($booking && !empty($booking->cmid)) {
             /** @var \context $context */
             $context = context_module::instance($booking->cmid);
@@ -1991,22 +2234,10 @@ class shortcodes {
             $context = context_system::instance();
         }
         // Important security check.
-        // The user must have the cashier capability to fetch data of other users.
-        if (
-            class_exists('local_shopping_cart\shopping_cart')
-            && has_capability('local/shopping_cart:cashier', $syscontext)
-            // This check actually corresponds to the check in booking_bookit currently line 126.
-            // It allows overriding a blocking condition under some circumstances.
-            || has_capability('mod/booking:bookforothers', $context)
-            // Team bookers (eg. supervisors) may book for some users only.
-            // The allowedtobookforuser condition decides per option and shows a label if not allowed.
-            || has_capability('mod/booking:bookmyteam', $context)
-        ) {
-            // Check if rendering is for another user id.
-            $userid = actforuser::get_foruserid($args, 0);
-        } else {
-            $userid = 0;
-        }
+        // Only users with one of these capabilities may fetch data of other users. The helper checks
+        // them before it accepts the id of another user from the url.
+        // Check if rendering is for another user id.
+        $userid = actforuser::get_foruserid($args, 0, self::capabilities_to_act_for_others($context));
 
         $tablename = $uniquetablename ?? bin2hex(random_bytes(12));
         // This is required to differentiate between instances when the table is rendered for a specific user.
@@ -2020,6 +2251,73 @@ class shortcodes {
         // phpcs:ignore
         //$table->define_columns(['titleprefix']);
         return $table;
+    }
+
+    /**
+     * The capabilities that allow rendering a list from the perspective of another user.
+     *
+     * @param \context $context context of the booking instance, or the system context
+     * @return array capability => context
+     */
+    private static function capabilities_to_act_for_others(\context $context): array {
+        $capabilities = [
+            // This check actually corresponds to the check in booking_bookit currently line 126.
+            // It allows overriding a blocking condition under some circumstances.
+            'mod/booking:bookforothers' => $context,
+            // Team bookers (eg. supervisors) may book for some users only.
+            // The allowedtobookforuser condition decides per option and shows a label if not allowed.
+            'mod/booking:bookmyteam' => $context,
+        ];
+        if (class_exists('local_shopping_cart\shopping_cart')) {
+            // The cashier of the shopping cart.
+            $capabilities['local/shopping_cart:cashier'] = context_system::instance();
+        }
+        return $capabilities;
+    }
+
+    /**
+     * Whether the current user may see a list that is built for the given user: the user
+     * themselves and users who may act for others.
+     *
+     * @param int $userid
+     * @return bool
+     */
+    public static function may_see_list_of_user(int $userid): bool {
+        global $USER;
+
+        if ($userid > 0 && $userid === (int)$USER->id) {
+            return true;
+        }
+        foreach (self::capabilities_to_act_for_others(context_system::instance()) as $capability => $context) {
+            if (has_capability($capability, $context)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Declares that a table is personal: it shows data of one user and is only delivered to this
+     * user and to users who may act for others. The table is cached and reloaded by its hash, so
+     * it has to do this check itself.
+     *
+     * @param wunderbyte_table $table
+     * @param int $userid the user the table is built for
+     * @return void
+     */
+    public static function declare_personal_table_access(wunderbyte_table $table, int $userid): void {
+        $table->declare_access_by_callback([self::class, 'personal_table_access_callback'], ['userid' => $userid]);
+    }
+
+    /**
+     * Access check of personal tables, called by the table for the current user.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args userid, see declare_personal_table_access()
+     * @return bool
+     */
+    public static function personal_table_access_callback(wunderbyte_table $table, array $args): bool {
+        return self::may_see_list_of_user((int)($args['userid'] ?? 0));
     }
 
     /**
@@ -2139,8 +2437,15 @@ class shortcodes {
             }
         }
 
-        if (isset($args['requirelogin']) && $args['requirelogin'] == "false") {
-            $table->requirelogin = false;
+        // Who may load the table. The lists of booking options are for all logged in users, wherever
+        // the shortcode is used, and public if the shortcode says so. A list that is rendered from the
+        // perspective of another user (e.g. by a cashier) is personal.
+        if (!empty($table->foruserid)) {
+            self::declare_personal_table_access($table, (int)$table->foruserid);
+        } else if (isset($args['requirelogin']) && $args['requirelogin'] == "false") {
+            $table->declare_public_access();
+        } else {
+            $table->declare_access_for_logged_in_users();
         }
         // Show count label by default. Only hide it when it is turned off explicitly.
         if (!isset($args['countlabel'])) {

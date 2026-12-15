@@ -24,7 +24,13 @@ The deadline is evaluated **per individual slot**, not for the whole booking. In
 
 ## What participants can do
 
-Self-service is only available when the option has **Allow rebooking** switched on and the participant still has at least one slot inside its deadline.
+Self-service is only available when the option has **Allow rebooking** switched on and the participant still has at least one slot inside its deadline:
+
+- **Moving** a slot needs only *Allow rebooking*.
+- **Cancelling a single slot** (bin button, or removing a slot in the editor) also needs **Allow users to cancel their booking themselves** in the booking instance.
+- **Cancelling the whole booking** does not need *Allow rebooking*.
+
+If all booked slots are past the deadline, the participant sees no *Move or cancel slot* button and no bin buttons — nothing can be changed any more.
 
 Those participants get a second tab in the booking dialog:
 

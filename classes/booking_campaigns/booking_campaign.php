@@ -124,4 +124,10 @@ interface booking_campaign {
      * @return bool
      */
     public function user_specific_price(): bool;
+
+    /**
+     * Return true if the campaign also changes the prices of the subbookings of a booking option.
+     * @return bool
+     */
+    public function applies_to_subbookings(): bool;
 }

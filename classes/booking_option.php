@@ -38,12 +38,14 @@ use Exception;
 use html_writer;
 use invalid_parameter_exception;
 use local_entities\entitiesrelation_handler;
+use mod_booking\local\autocreateoption;
 use mod_booking\local\entities_compat;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\bo_availability\conditions\slotbooking;
 use mod_booking\local\waitinglist\waitinglist_sync_status;
 use mod_booking\local\waitlist\db_waitlist_offer_repository;
 use mod_booking\local\slotbooking\slot_availability;
+use mod_booking\local\sync\enrolmentsync;
 use mod_booking\event\booking_debug;
 use mod_booking\event\booking_rulesexecutionfailed;
 use mod_booking\event\bookinganswer_movedupfromwaitinglist;
@@ -55,6 +57,7 @@ use mod_booking\event\bookingoption_bookedviaautoenrol;
 use mod_booking\local\calendar\calendar_helper;
 use mod_booking\local\certificateclass;
 use mod_booking\local\confirmationworkflow\confirmation;
+use mod_booking\local\credits\user_credits;
 use mod_booking\option\dates_handler;
 use mod_booking\bo_actions\actions_info;
 use mod_booking\bo_availability\bo_info;
@@ -179,6 +182,10 @@ class booking_option {
      * @param int $optionid
      */
     public function __construct(int $cmid, int $optionid) {
+
+        // An option is never built with the course module of another booking instance, also not by
+        // code that does not go through the singleton service.
+        singleton_service::require_option_of_cm($cmid, $optionid);
 
         $this->cmid = $cmid;
 
@@ -800,6 +807,32 @@ class booking_option {
     ) {
         global $USER, $DB;
 
+        // The buyer of a bundle who manages its bookings cancels them with the own booking, all or none.
+        if (
+            !$cancelreservation
+            && !$DB->is_transaction_started()
+            && enrollink::user_manages_bundle((int)$userid, (int)$this->optionid)
+        ) {
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                $result = $this->user_delete_response(
+                    $userid,
+                    $cancelreservation,
+                    $bookingoptioncancel,
+                    $syncwaitinglist,
+                    $deleteall,
+                    $openruleexecution,
+                    $suppresscancelledevent,
+                    $onlybaid
+                );
+                $transaction->allow_commit();
+                return $result;
+            } catch (\Throwable $e) {
+                self::purge_cache_for_answers($this->optionid);
+                $transaction->rollback($e);
+            }
+        }
+
         $optionsettings = singleton_service::get_instance_of_booking_option_settings($this->optionid);
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_bookingid($this->bookingid);
         $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
@@ -829,6 +862,7 @@ class booking_option {
 
         $deletedbookinganswer = false;
         $deletedbaid = 0;
+        $deletedbaids = [];
 
         if ($cancelreservation) {
             $ba = singleton_service::get_instance_of_booking_answers($optionsettings);
@@ -843,6 +877,11 @@ class booking_option {
                 'waitinglist' => MOD_BOOKING_STATUSPARAM_RESERVED,
             ];
             $reservedanswers = $DB->get_records('booking_answers', $reservedconditions);
+            // The payment of a removed reservation can still be confirmed (e.g. an open payment session after the
+            // cart expired): keep the values the user entered for it, so that booking gets them.
+            foreach ($reservedanswers as $reservedanswer) {
+                customform::keep_values_of_removed_reservation($reservedanswer);
+            }
             $DB->delete_records('booking_answers', $reservedconditions);
             // Only a removed reservation gives back what it took: the answers it demoted to previously booked
             // (book again). Without a removed reservation (e.g. cart cleanup after checkout) nothing is reactivated.
@@ -882,6 +921,9 @@ class booking_option {
                         // Remember the baid of the answer we just (soft-)deleted, so the
                         // on-cancel after-actions can address exactly this purchase.
                         $deletedbaid = (int)$result->id;
+                        $deletedbaids[] = $deletedbaid;
+                        // A slot booking paid with credits gets the credits of its slots back.
+                        user_credits::refund_removed_slots((int)$result->id);
                     }
 
                     if (!empty($slotcancelother['bookedslots'])) {
@@ -906,6 +948,26 @@ class booking_option {
                     $status = self::status_bookinganswer_deleted($useranswer);
                     // Make sure to log this operation into the booking_history table.
                     self::booking_history_insert($status, $result->id, $result->optionid, $result->bookingid, $userid);
+                }
+            }
+
+            // The bookings of the users of a bundle whose buyer manages them are cancelled with the booking of the buyer.
+            foreach ($deletedbaids as $buyerbaid) {
+                $bundle = enrollink::get_managed_bundle_of_answer($buyerbaid);
+                if ($bundle === null) {
+                    continue;
+                }
+                foreach (enrollink::get_member_answers($bundle) as $member) {
+                    $this->user_delete_response(
+                        (int)$member->userid,
+                        false,
+                        $bookingoptioncancel,
+                        $syncwaitinglist,
+                        $deleteall,
+                        $openruleexecution,
+                        $suppresscancelledevent,
+                        (int)$member->id
+                    );
                 }
             }
         }
@@ -940,12 +1002,17 @@ class booking_option {
             $this->sync_waiting_list();
         }
 
-        // We also have to trigger unenrolement of corresponding subbookings.
-        $subbookings = subbookings_info::return_array_of_subbookings($this->optionid);
+        // We also have to trigger unenrolement of corresponding subbookings - but only when the booking is
+        // cancelled. Removing a reservation (cart item) deletes no booked answer: the reserved subbookings
+        // are removed from the cart on their own. The clean-up of the cart also runs after the checkout,
+        // and it deleted the subbookings the user had just paid for, while the booking itself stayed.
+        if (!$cancelreservation) {
+            $subbookings = subbookings_info::return_array_of_subbookings($this->optionid);
 
-        foreach ($subbookings as $subbooking) {
-            // We delete this subbooking option.
-            subbookings_info::save_response($subbooking->area, $subbooking->itemid, MOD_BOOKING_STATUSPARAM_DELETED, $userid);
+            foreach ($subbookings as $subbooking) {
+                // We delete this subbooking option.
+                subbookings_info::save_response($subbooking->area, $subbooking->itemid, MOD_BOOKING_STATUSPARAM_DELETED, $userid);
+            }
         }
 
         if ($cancelreservation) {
@@ -987,7 +1054,8 @@ class booking_option {
         // We only send messages for booking answers for individual cancellations!
         // If a whole booking option was cancelled, we can use the new global booking rules...
         // ...and react to the event bookingoption_cancelled instead.
-        if (!$bookingoptioncancel) {
+        // Removals by the course enrolment sync send no cancellation mail either, the booking rules still run.
+        if (!$bookingoptioncancel && !enrolmentsync::$insync) {
             if ($userid == $USER->id) {
                 // Participant cancelled the booking herself.
                 $msgparam = MOD_BOOKING_MSGPARAM_CANCELLED_BY_PARTICIPANT;
@@ -1352,12 +1420,10 @@ class booking_option {
                             $confirmationcount = confirmation::get_required_confirmation_count($settings->id);
                             $jsonobject = empty($currentanswer->json) ? (object)[] : json_decode($currentanswer->json);
                             $userconfirmationcount = $jsonobject->confirmationcount ?? 0;
-                            if ($userconfirmationcount < $confirmationcount) {
-                                continue;
-                            }
                             // Without a workflow that requires confirmations, the count above is 0.
-                            // In the reduced mode we only move up users who really were confirmed.
-                            if ($confirmedonly && $userconfirmationcount < 1) {
+                            // A request that was never confirmed must not move up automatically,
+                            // whatever triggered the sync (e.g. the manual deletion of another user).
+                            if ($userconfirmationcount < max(1, $confirmationcount)) {
                                 continue;
                             }
                         }
@@ -2244,6 +2310,9 @@ class booking_option {
             }
         }
 
+        // Book with credits: the credits are taken only now that the booking is saved.
+        user_credits::charge_answer($newanswer);
+
         $status = empty($historystatus) ? $newanswer->waitinglist : $historystatus;
         $addtionalinfos = [];
         // We log pricecategory also in the history as it may be changed when answer is updated.
@@ -2493,7 +2562,11 @@ class booking_option {
 
         $dontusepersonalevents = get_config('booking', 'dontaddpersonalevents');
 
-        if ($dontusepersonalevents != 1) {
+        // Slot options get one event per booked slot instead, from the observer of the slot events
+        // (slot_calendar). Here, the slot type "session" would get an event for every session.
+        $isslotoption = (int)($settings->type ?? MOD_BOOKING_OPTIONTYPE_DEFAULT) === MOD_BOOKING_OPTIONTYPE_SLOTBOOKING;
+
+        if ($dontusepersonalevents != 1 && !$isslotoption) {
             // If the option has optiondates, then add the optiondate events to the user's calendar.
             if ($optiondates) {
                 foreach ($optiondates as $optiondate) {
@@ -2509,7 +2582,8 @@ class booking_option {
         rules_info::execute_rules_for_option($this->optionid, $user->id);
 
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_bookingid($this->bookingid);
-        if ($bookingsettings->sendmail) {
+        // Bookings made by the course enrolment sync send no confirmation mail, the booking rules still run.
+        if ($bookingsettings->sendmail && !enrolmentsync::$insync) {
             $this->send_confirm_message($user);
         }
         return true;
@@ -2527,7 +2601,8 @@ class booking_option {
 
         return [
             'optionid' => $optionid,
-            'baid' => (int)($answer->id ?? $answer->baid ?? 0),
+            // Answers from the users on the list carry the answer id in baid, their id is the user id (GH-1737).
+            'baid' => (int)($answer->baid ?? $answer->id ?? 0),
             'bookedslots' => $slots,
             'slotcount' => count($slots),
         ];
@@ -2728,52 +2803,70 @@ class booking_option {
             || $isteacher
             || $enrolwithoutba
         ) {
-            // For self-learning courses, users will be enrolled from the time booked...
-            // ...until the duration of the self-learning course has passed #684.
-            // Use booking_check_if_teacher here instead of $isteacher to make this independent of the function call.
-            if (!empty($this->settings->selflearningcourse) && !$isteacher) {
-                // The inscription time is always from the time the user was actually booked.
-                if ($ba = $bookinganswers->user_get_last_active_booking($userid)) {
-                    // Timecreated is not a perfect solution, because users could have been on the waitinglist.
-                    $now = $ba->timecreated;
-                } else {
-                    $now = time();
-                }
+            // A user booked because of an enrolment in this course (course enrolment sync), directly or via a group
+            // rule, is enrolled already. A second, manual enrolment would keep the user in the course after the real
+            // one was removed.
+            $issyncedanswer = !$isteacher
+                && enrolmentsync::answer_is_course_synced((int)$this->optionid, $userid, (int)$courseid);
 
-                $duration = $this->settings->duration ?? 0;
-                $end = empty($duration) ? 0 : $now + $duration;
-                // Enrol using the default role from now until now + duration.
-                $enrol->enrol_user(
-                    $instance,
-                    $userid,
-                    ($roleid > 0 ? $roleid : $instance->roleid),
-                    $now,
-                    $end
-                );
-            } else if (
-                empty($this->settings->semesterid)
-                || $isteacher
-                // Setting defaults to on: only an explicitly saved "0" disables the semester limit.
-                || get_config('booking', 'enrollimitbysemester') === '0'
-            ) {
-                // Enrol using the default role.
-                $enrol->enrol_user($instance, $userid, ($roleid > 0 ? $roleid : $instance->roleid));
-            } else {
-                // If a semester is set for the booking option...
-                // ...then we only want to enrol from semester startdate to semester enddate.
-                if ($semesterobj = $DB->get_record('booking_semesters', ['id' => $this->settings->semesterid])) {
-                    // Enrol using the default role from semester start until semester end.
+            // The course enrolment sync ignores the enrolments booking makes itself.
+            enrolmentsync::$bookingisenrolling = true;
+            try {
+                if ($issyncedanswer) {
+                    // Nothing to enrol, the groups below are still handled. A self-learning course still limits the
+                    // access to its duration: the end is set on the enrolment the user already has.
+                    if (!empty($this->settings->selflearningcourse)) {
+                        $this->limit_synced_enrolment_to_duration($userid, $courseid, $bookinganswers);
+                    }
+                } else if (!empty($this->settings->selflearningcourse) && !$isteacher) {
+                    // For self-learning courses, users will be enrolled from the time booked...
+                    // ...until the duration of the self-learning course has passed #684.
+                    // Use booking_check_if_teacher here instead of $isteacher to make this independent of the call.
+                    // The inscription time is always from the time the user was actually booked.
+                    if ($ba = $bookinganswers->user_get_last_active_booking($userid)) {
+                        // Timecreated is not a perfect solution, because users could have been on the waitinglist.
+                        $now = $ba->timecreated;
+                    } else {
+                        $now = time();
+                    }
+
+                    $duration = $this->settings->duration ?? 0;
+                    $end = empty($duration) ? 0 : $now + $duration;
+                    // Enrol using the default role from now until now + duration.
                     $enrol->enrol_user(
                         $instance,
                         $userid,
                         ($roleid > 0 ? $roleid : $instance->roleid),
-                        $semesterobj->startdate,
-                        $semesterobj->enddate
+                        $now,
+                        $end
                     );
-                } else {
+                } else if (
+                    empty($this->settings->semesterid)
+                    || $isteacher
+                    // Setting defaults to on: only an explicitly saved "0" disables the semester limit.
+                    || get_config('booking', 'enrollimitbysemester') === '0'
+                ) {
                     // Enrol using the default role.
                     $enrol->enrol_user($instance, $userid, ($roleid > 0 ? $roleid : $instance->roleid));
+                } else {
+                    // If a semester is set for the booking option...
+                    // ...then we only want to enrol from semester startdate to semester enddate.
+                    if ($semesterobj = $DB->get_record('booking_semesters', ['id' => $this->settings->semesterid])) {
+                        // Enrol using the default role from semester start until semester end.
+                        $enrol->enrol_user(
+                            $instance,
+                            $userid,
+                            ($roleid > 0 ? $roleid : $instance->roleid),
+                            $semesterobj->startdate,
+                            $semesterobj->enddate
+                        );
+                    } else {
+                        // Enrol using the default role.
+                        $enrol->enrol_user($instance, $userid, ($roleid > 0 ? $roleid : $instance->roleid));
+                    }
                 }
+            } finally {
+                enrolmentsync::$bookingisenrolling = false;
             }
 
             // Enrol into group of related (linked) Course.
@@ -2802,6 +2895,44 @@ class booking_option {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Sets the end of the self-learning duration on the enrolments a course-synced user already has.
+     *
+     * A user booked by the course enrolment sync was enrolled by somebody else, usually without an end. For a
+     * self-learning course the access ends after the duration, counted from the booking like for a self-booked user
+     * (see enrol_user()). The end is set on every enrolment of the user in the course whose method lets booking
+     * edit it (manual, self). Methods that own their enrolments (cohort, meta, database, ...) are left alone. An
+     * end that is earlier already is kept, the access is never extended.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @param booking_answers $bookinganswers
+     * @return void
+     */
+    private function limit_synced_enrolment_to_duration(int $userid, int $courseid, booking_answers $bookinganswers): void {
+        global $DB;
+
+        $duration = (int)($this->settings->duration ?? 0);
+        if ($duration <= 0) {
+            return;
+        }
+        $ba = $bookinganswers->user_get_last_active_booking($userid);
+        $end = ($ba ? (int)$ba->timecreated : time()) + $duration;
+
+        // All enrolment methods of the course, disabled ones included: their enrolments keep the user as well.
+        foreach (enrol_get_instances($courseid, false) as $instance) {
+            $plugin = enrol_get_plugin($instance->enrol);
+            if (!$plugin || !$plugin->allow_manage($instance)) {
+                continue;
+            }
+            $ue = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $userid]);
+            if (!$ue || (!empty($ue->timeend) && $ue->timeend <= $end)) {
+                continue;
+            }
+            $plugin->update_user_enrol($instance, $userid, null, null, $end);
         }
     }
 
@@ -3102,6 +3233,9 @@ class booking_option {
         // is covered too: booking_delete_instance() deletes option by option.
         \mod_booking\local\ticket\ticket_manager::delete_tickets_for_option($this->optionid);
 
+        // A course enrolment sync rule of the option would only keep the enrolment observer busy.
+        enrolmentsync::delete_rules_for_option((int)$this->optionid);
+
         $result = true;
         $answers = $this->get_all_users();
         foreach ($answers as $answer) {
@@ -3337,13 +3471,39 @@ class booking_option {
     }
 
     /**
+     * Add a text on a new line below an existing note.
+     *
+     * @param string|null $existing the note as it is stored
+     * @param string $addition the text to append
+     * @return string
+     */
+    public static function append_note(?string $existing, string $addition): string {
+        $existing = rtrim((string) $existing);
+        $addition = trim($addition);
+        if ($existing === '') {
+            return $addition;
+        }
+        if ($addition === '') {
+            return $existing;
+        }
+        return $existing . "\n" . $addition;
+    }
+
+    /**
      * Change notes for selected users.
      *
      * @param array $allselectedusers
      * @param string $notes
+     * @param bool $append true: add the text below the existing note of each user instead of replacing it
      */
-    public function edit_notes(array $allselectedusers, string $notes): void {
+    public function edit_notes(array $allselectedusers, string $notes, bool $append = false): void {
         global $DB, $COURSE;
+
+        if ($append && trim($notes) === '') {
+            // Nothing to append, the existing notes stay as they are.
+            return;
+        }
+        $notestoadd = $notes;
 
         foreach ($allselectedusers as $ui) {
             $userdata = $DB->get_record_sql(
@@ -3359,6 +3519,9 @@ class booking_option {
             $bookingid = $userdata->bookingid;
             $userid = $userdata->userid;
             $notesold = $userdata->notes;
+            if ($append) {
+                $notes = self::append_note($notesold, $notestoadd);
+            }
             $noteschange = [
                 'notes' => [
                     'notesold' => $notesold,
@@ -3509,11 +3672,17 @@ class booking_option {
      * @param int $userid
      * @param int $timebooked // Pass on a timestamp, if we import old data.
      * @param bool $updateansweronimport  // Updates bookinganswer on import.
+     * @param ?int $completiontime // The completion date to store, e.g. of the completed course; null = now (or timebooked).
      *
      * @return bool
      *
      */
-    public function toggle_user_completion(int $userid, int $timebooked = 0, bool $updateansweronimport = false) {
+    public function toggle_user_completion(
+        int $userid,
+        int $timebooked = 0,
+        bool $updateansweronimport = false,
+        ?int $completiontime = null
+    ) {
         global $USER, $DB, $USER;
 
         $cmid = $this->cmid;
@@ -3561,7 +3730,13 @@ class booking_option {
             $userdata->completed = empty($completionold) ? '1' : '0';
         }
         $userdata->timemodified = empty($timebooked) ? time() : $timebooked;
-        $completeddate = empty($userdata->completed) ? null : (empty($timebooked) ? time() : $timebooked);
+        if (empty($userdata->completed)) {
+            $completeddate = null;
+        } else if (!empty($completiontime)) {
+            $completeddate = $completiontime;
+        } else {
+            $completeddate = empty($timebooked) ? time() : $timebooked;
+        }
 
         $data = [
             'id' => $userdata->baid,
@@ -3893,6 +4068,8 @@ class booking_option {
         $templateoption->bookingid = 0;
         $templateoption->identifier = '';
         $templateoption->copytotemplate = true;
+        // Templates never carry the auto-creation marker, it would be copied into every option made from them.
+        autocreateoption::strip_marker($templateoption);
 
         // Reset all optiondateid values to 0 so they are treated as new dates
         // to be inserted rather than matched against (non-existent) sessions
@@ -3931,10 +4108,13 @@ class booking_option {
             $newoption->courseendtime = $optiondate->endtimestamp;
             if (!$firstrun) {
                 unset($newoption->optionid);
-                unset($newoption->id);
+                // A new option has the id 0, the fields read the id while saving.
+                $newoption->id = 0;
                 unset($newoption->sessions);
                 unset($newoption->optiondate);
                 unset($newoption->identifier);
+                // Only the original option keeps the auto-creation marker.
+                autocreateoption::strip_marker($newoption);
             }
             self::update($newoption, $context);
             $firstrun = false;
@@ -4302,16 +4482,20 @@ class booking_option {
             return $this->render_meeting_fields($sessionid, $field, $descriptionparam, $forbookeduser);
         }
 
+        // The value is entered by everybody who may edit the option and is put into the page as
+        // html. Formatting is kept, everything that a browser would execute is removed.
+        $value = clean_text((string)$field->value, FORMAT_HTML);
+
         switch ($field->cfgname) {
             case 'addcomment':
                 return [
                     'name' => "",
-                    'value' => $field->value,
+                    'value' => $value,
                 ];
             default:
                 return [
                     'name' => "$field->cfgname: ",
-                    'value' => $field->value,
+                    'value' => $value,
                 ];
         }
     }
@@ -4363,10 +4547,23 @@ class booking_option {
                 $label = get_string_manager()->string_exists($field->cfgname, 'mod_booking')
                     ? get_string($field->cfgname, 'mod_booking')
                     : $field->cfgname;
+                // The stored value has to be a web address. It is entered by everybody who may edit
+                // the option, so it is never put into the page as it is.
+                $meetingurl = clean_param(trim((string)$field->value), PARAM_URL);
+                $scheme = strtolower((string)parse_url($meetingurl, PHP_URL_SCHEME));
+                if ($meetingurl === '' || !in_array($scheme, ['http', 'https'], true)) {
+                    return [
+                        'name' => null,
+                        'value' => get_string('linknotvalid', 'mod_booking'),
+                    ];
+                }
                 return [
                     'name' => null,
-                    'value' => "<a href=$field->value class='btn btn-secondary booking-meetinglink-btn'>"
-                        . $label . "</a>",
+                    'value' => html_writer::link(
+                        $meetingurl,
+                        s($label),
+                        ['class' => 'btn btn-secondary booking-meetinglink-btn']
+                    ),
                 ];
             case MOD_BOOKING_DESCRIPTION_CALENDAR:
                 // Calendar is static, so we don't have to check for booked or not.
@@ -4388,8 +4585,11 @@ class booking_option {
 
                     return [
                             'name' => null,
-                            'value' => "<a href=$encodedlink class='btn btn-secondary booking-meetinglink-btn'>" .
-                                $field->cfgname . "</a>",
+                            'value' => html_writer::link(
+                                $encodedlink,
+                                s($field->cfgname),
+                                ['class' => 'btn btn-secondary booking-meetinglink-btn']
+                            ),
                     ];
                 } else {
                     return [];
@@ -4410,7 +4610,7 @@ class booking_option {
                 $link = $link->out(false);
                 return [
                         'name' => null,
-                        'value' => "$field->cfgname: $link",
+                        'value' => s($field->cfgname) . ": $link",
                 ];
             case MOD_BOOKING_DESCRIPTION_MAIL:
                 // For the mail placeholder {bookingdetails} no button but link only.
@@ -4426,14 +4626,43 @@ class booking_option {
                     ]
                 );
                 $link = $link->out(false);
-                $fieldname = get_string($field->cfgname, 'mod_booking');
+                // Preset names (zoommeeting, teamsmeeting, ...) are lang string keys, free-text names are shown as is.
+                $fieldname = get_string_manager()->string_exists($field->cfgname, 'mod_booking')
+                    ? get_string($field->cfgname, 'mod_booking')
+                    : $field->cfgname;
                 return [
                     'name' => null,
-                    'value' => "<a href='$link' target='_blank'>$fieldname</a>",
+                    'value' => html_writer::link($link, s($fieldname), ['target' => '_blank']),
                 ];
             default:
                 return [];
         }
+    }
+
+    /**
+     * Returns the conference link of this option that is stored for a session.
+     * The link is only looked up among the fields of this option and this session: the caller
+     * checks with show_conference_link() that the user may get the links of exactly these.
+     *
+     * @param int $sessionid id of the option date, 0 for a link of the option itself
+     * @param int $fieldid id of the field with the link; if empty, the field is found by its name
+     * @param string $meetingtype name of the field with the link
+     * @return string the stored link, empty if there is none for this option and session
+     */
+    public function get_conference_link(int $sessionid = 0, int $fieldid = 0, string $meetingtype = ''): string {
+        global $DB;
+
+        $conditions = ['optionid' => (int)$this->optionid, 'optiondateid' => $sessionid];
+        if (!empty($fieldid)) {
+            $conditions['id'] = $fieldid;
+        } else {
+            $conditions['cfgname'] = $meetingtype;
+        }
+
+        $customfields = $DB->get_records('booking_customfields', $conditions);
+        $customfield = array_pop($customfields);
+
+        return empty($customfield) ? '' : (string)$customfield->value;
     }
 
     /**
@@ -5745,7 +5974,9 @@ class booking_option {
             }
         }
         // Make sure, users are enroled to booking option when course is added after users already booked.
-        $bo = singleton_service::get_instance_of_booking_option($cmid, $newoption->id);
+        // When the option was moved to another instance, $cmid still is the one of the old instance.
+        $savedsettings = singleton_service::get_instance_of_booking_option_settings((int)$newoption->id);
+        $bo = singleton_service::get_instance_of_booking_option((int)($savedsettings->cmid ?: $cmid), (int)$newoption->id);
         $ba = singleton_service::get_instance_of_booking_answers($bo->settings);
         foreach ($ba->get_usersonlist() as $bookeduser) {
             $bo->enrol_user_coursestart($bookeduser->id);

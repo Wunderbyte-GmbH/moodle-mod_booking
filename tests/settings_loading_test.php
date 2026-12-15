@@ -333,6 +333,68 @@ final class settings_loading_test extends advanced_testcase {
     }
 
     /**
+     * Every page listed in the booking category starts with "Booking: ", pages of booking extensions with
+     * "Booking extension: ". The names are shown on the overview of all plugin settings (admin/search.php),
+     * where a page without the prefix cannot be told to belong to Booking.
+     *
+     * Hidden pages are not listed there and are left out.
+     */
+    public function test_every_page_of_the_category_carries_the_prefix(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+
+        wb_payment::override_pro_version_for_tests(true);
+        // The page of the certificate conditions is only registered with this setting.
+        set_config('certificateoptions', 1, 'booking');
+        $this->setAdminUser();
+
+        // The pages of mod_booking itself, from the isolated tree.
+        $adminroot = $this->load_settings_and_assert_clean(false);
+        $pages = $adminroot->locate('modbookingfolder')->get_children();
+        $this->assert_pages_start_with($pages, 'modbooking', 'Booking: ');
+        $this->assertSame(
+            'Booking: General settings',
+            (string) $adminroot->locate('modsettingbooking')->visiblename,
+            'The main settings page must not be named like the category.'
+        );
+        $names = $this->folder_page_names($adminroot);
+        foreach (['modbookinglicense', 'modbookingeditrules', 'modbookingeditcertificateconditions'] as $expected) {
+            $this->assertContains($expected, $names, "Precondition failed: the page {$expected} is not registered.");
+        }
+
+        // The pages of the booking extensions are added by the plugin manager, so they need the real tree.
+        $pages = admin_get_root(true, false)->locate('modbookingfolder')->get_children();
+        $checked = $this->assert_pages_start_with($pages, 'bookingextension_', 'Booking extension: ');
+        $this->assertGreaterThan(0, $checked, 'Precondition failed: no page of a booking extension is registered.');
+    }
+
+    /**
+     * Asserts that the visible pages whose node name starts with $nameprefix carry $expected at the start of
+     * their visible name.
+     *
+     * @param array $pages the children of the booking category
+     * @param string $nameprefix start of the node names to check, or "modbooking" for mod_booking itself
+     * @param string $expected the required start of the visible name
+     * @return int the number of pages checked
+     */
+    private function assert_pages_start_with(array $pages, string $nameprefix, string $expected): int {
+        $checked = 0;
+        foreach ($pages as $page) {
+            $own = strpos($page->name, $nameprefix) === 0 || ($nameprefix === 'modbooking' && $page->name === 'modsettingbooking');
+            if (!$own || !empty($page->hidden)) {
+                continue;
+            }
+            $this->assertStringStartsWith(
+                $expected,
+                (string) $page->visiblename,
+                "The page {$page->name} is listed as \"{$page->visiblename}\" without the prefix \"{$expected}\"."
+            );
+            $checked++;
+        }
+        return $checked;
+    }
+
+    /**
      * The names of the pages in the booking category, in their order.
      *
      * @param \admin_root $adminroot

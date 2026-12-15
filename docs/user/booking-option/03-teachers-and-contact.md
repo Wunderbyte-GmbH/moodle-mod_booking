@@ -76,6 +76,18 @@ If no responsible contact is set and the site setting to show the first teacher 
 
 > **Not affected:** lists of people with a sorting of their own keep it, for example the sign-in sheet (sorted by the field chosen for the download), the teachers of a single date in the teaching journal and the pages that list all teachers of the site.
 
+### Teachers in backups, restores and duplicated booking activities
+
+Teachers are part of a backup and of a duplicated booking activity when the site setting **Include teachers** (`duplicationrestoreteachers`) is on. A restored teacher always is a user of the site the backup is restored on:
+
+- **Same site** (for example duplicating a booking activity, or importing it into another course): the teachers are kept. A teacher whose user account no longer exists is left out.
+- **Another site, backup with users:** the teachers are part of the backup, also when they are not enrolled in the course. The restore matches them with the users of the site (or creates them, like every other user of the backup).
+- **Another site, backup without users:** the teachers are **not** restored. The backup only knows their user id on the original site, which on another site belongs to nobody or to a different person. Assign the teachers again after the restore. The restore log lists the teachers that were left out.
+
+### Teacher entries without a user account
+
+A booking option can hold a teacher entry whose user account does not exist any more, for example from a restore made with an older version of the plugin. In the option form such an entry shows up as an empty teacher. **Saving the booking option removes it** (from the option and from all of its dates), the other teachers are saved as usual.
+
 ### Teachers and the connected Moodle course
 
 If the option is linked to a Moodle course (see [Linked Moodle course](06-moodle-course.md)), teachers can optionally be given a role in that course automatically.

@@ -53,6 +53,13 @@ $cvpwd = optional_param('cvpwd', '', PARAM_TEXT);
 $cvfield = optional_param('cvfield', '', PARAM_TEXT);
 
 
+// The booking instance is the one of the option, whatever course module the link names: all rights
+// on this page are checked in the instance the option belongs to.
+$optioncmid = booking_option::get_cmid_from_optionid_before_login((int)$optionid);
+if (!empty($optioncmid)) {
+    $cmid = $optioncmid;
+}
+
 $modcontext = context_module::instance($cmid);
 $syscontext = context_system::instance();
 

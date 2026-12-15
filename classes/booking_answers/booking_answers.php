@@ -1154,26 +1154,36 @@ class booking_answers {
      * Uncached function to get booking status of user regarding the subbooking.
      *
      * @param int $subbookingid
-     * @param int $userid
+     * @param int $userid 0 for the current user
      * @return int
      */
     public function subbooking_user_status(int $subbookingid, int $userid = 0) {
-        global $DB;
+        global $DB, $USER;
 
+        if (empty($userid)) {
+            $userid = (int)$USER->id;
+        }
+
+        // Only the answers of this user: before, any other user's answer counted as well, so after the
+        // first user booked a subbooking, it showed as "booked" to everyone who had booked the option.
+        // Booked, waiting list and reserved. If there is more than one answer, the best status counts.
         $sql = "SELECT *
             FROM {booking_subbooking_answers}
             WHERE sboptionid=:subbookingid
             AND optionid=:optionid
-            AND status <= :statusparam"; // We get booked, waitinglist and reserved.
+            AND userid=:userid
+            AND status <= :statusparam
+            ORDER BY status ASC, id DESC";
 
         $params = [
             'subbookingid' => $subbookingid,
             'optionid' => $this->optionid,
+            'userid' => $userid,
             'statusparam' => MOD_BOOKING_STATUSPARAM_RESERVED,
         ];
 
-        if ($record = $DB->get_record_sql($sql, $params)) {
-            return $record->status;
+        if ($record = $DB->get_record_sql($sql, $params, IGNORE_MULTIPLE)) {
+            return (int)$record->status;
         } else {
             return MOD_BOOKING_STATUSPARAM_NOTBOOKED;
         }

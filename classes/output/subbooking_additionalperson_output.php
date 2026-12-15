@@ -27,6 +27,7 @@ namespace mod_booking\output;
 
 use mod_booking\booking_option_settings;
 use mod_booking\booking_subbookit;
+use mod_booking\singleton_service;
 use renderer_base;
 use renderable;
 use templatable;
@@ -48,10 +49,13 @@ class subbooking_additionalperson_output implements renderable, templatable {
      * Constructur for render timeslot class.
      *
      * @param booking_option_settings $settings
+     * @param int $userid the user who books (e.g. the user a cashier books for), 0 for the current user
      */
-    public function __construct(booking_option_settings $settings) {
+    public function __construct(booking_option_settings $settings, int $userid = 0) {
 
         $data = [];
+
+        $user = empty($userid) ? null : singleton_service::get_instance_of_user($userid);
 
         // There might be more than one relevant subbooking to handle.
         foreach ($settings->subbookings as $subbooking) {
@@ -60,9 +64,10 @@ class subbooking_additionalperson_output implements renderable, templatable {
                 continue;
             }
 
-            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id);
+            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id, $userid);
 
-            $subbookingdata = $settings->return_subbooking_option_information($subbooking->id);
+            // Also gives the template the user (userid) for the form of the persons.
+            $subbookingdata = $settings->return_subbooking_option_information($subbooking->id, $user);
 
             $subbookingdata['button'] = $html;
 

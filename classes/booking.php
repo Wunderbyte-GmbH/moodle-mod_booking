@@ -32,6 +32,8 @@ use html_writer;
 use local_entities\local\entities\entitydate;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\autocreateoption;
+use mod_booking\local\modechecker;
 use mod_booking\local\slotbooking\slot_availability;
 use mod_booking\teachers_handler;
 use mod_booking\utils\wb_payment;
@@ -1556,6 +1558,29 @@ class booking {
     }
 
     /**
+     * Returns the target of a link created with encode_moodle_url(), for bookingredirect.php.
+     * The value comes from the request, so only pages of this site are accepted as target:
+     * encode_moodle_url() never encodes anything else.
+     *
+     * @param string $encodedurl the base64 encoded url from the request
+     * @return string the url to redirect to, empty if the value is no page of this site
+     */
+    public static function decode_redirect_url(string $encodedurl): string {
+        global $CFG;
+
+        $link = (string)base64_decode($encodedurl);
+
+        if (
+            $link === ''
+            || !str_starts_with($link, $CFG->wwwroot . '/')
+            || clean_param($link, PARAM_LOCALURL) !== $link
+        ) {
+            return '';
+        }
+        return $link;
+    }
+
+    /**
      * This function is called by the entities callback service_provider class.
      * It's used to return all the booking dates of the given IDs in a special format.
      *
@@ -2118,6 +2143,8 @@ class booking {
         bool $destroysingleton = true
     ) {
         cache_helper::invalidate_by_event('setbackbookinginstances', [$cmid]);
+        // The category => instances map of the option auto-creation is a single key, so it is dropped explicitly.
+        autocreateoption::purge_map();
         cache_helper::purge_by_event('setbackoptionsettings');
         cache_helper::purge_by_event('setbackoptionstable');
         self::purge_eventlog_cache();

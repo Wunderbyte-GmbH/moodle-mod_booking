@@ -2223,3 +2223,7 @@ table[id*="bulkoperationstable"] th {
     min-width: 24px;
     min-height: 24px;
 }
+
+.path-mod-booking .bookingnote {
+    white-space: pre-wrap;
+}

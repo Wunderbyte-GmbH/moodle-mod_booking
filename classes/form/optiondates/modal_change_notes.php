@@ -39,6 +39,7 @@ use context;
 use context_system;
 use context_module;
 use core_form\dynamic_form;
+use mod_booking\booking_option;
 use mod_booking\local\bookingstracker\optiondate_level;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\local\optiondates\optiondate_answer;
@@ -86,6 +87,13 @@ class modal_change_notes extends dynamic_form {
         if (!empty($this->_ajaxformdata['checkedids'])) {
             $mform->addElement('textarea', 'notes', get_string('notes', 'mod_booking'));
             $mform->setType('notes', PARAM_TEXT);
+
+            if (count($this->get_checkedids_from_ajaxformdata()) > 1) {
+                // Several rows are selected: by default, their individual notes are kept and the text is appended.
+                $mform->addElement('advcheckbox', 'appendnotes', get_string('appendnotes', 'mod_booking'));
+                $mform->setDefault('appendnotes', 1);
+                $mform->addHelpButton('appendnotes', 'appendnotes', 'mod_booking');
+            }
         } else {
             $mform->addElement(
                 'html',
@@ -150,6 +158,13 @@ class modal_change_notes extends dynamic_form {
             return $data;
         }
 
+        // Bulk action: the text is added to the existing notes instead of replacing them.
+        $append = !empty($data->appendnotes);
+        if ($append && trim($data->notes) === '') {
+            // Nothing to append, the existing notes stay as they are.
+            return $data;
+        }
+
         /* IDs are passed in the following formats:
         For option scope: optionid-userid
         For optiondate scope: optionid-optiondateid-userid */
@@ -174,7 +189,12 @@ class modal_change_notes extends dynamic_form {
                         continue;
                     }
                     $optiondateanswer = new optiondate_answer($userid, $optiondateid, $optionid);
-                    $optiondateanswer->add_or_update_notes($data->notes);
+                    $notes = $data->notes;
+                    if ($append) {
+                        $existing = $optiondateanswer->get_record();
+                        $notes = booking_option::append_note($existing->notes ?? '', $notes);
+                    }
+                    $optiondateanswer->add_or_update_notes($notes);
                 }
                 break;
             case 'option':
@@ -194,7 +214,7 @@ class modal_change_notes extends dynamic_form {
                     $selectedusers[] = $answer->userid;
                 }
                 $option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
-                $option->edit_notes($selectedusers, $notes);
+                $option->edit_notes($selectedusers, $notes, $append);
                 break;
         }
         cache_helper::purge_by_event('setbackbookedusertable');
@@ -213,7 +233,69 @@ class modal_change_notes extends dynamic_form {
      */
     public function set_data_for_dynamic_submission(): void {
         $data = (object)$this->_ajaxformdata;
+        if (empty($data->notes)) {
+            // A single selected row is edited, not rewritten: show its existing note.
+            $existingnote = $this->get_existing_note_of_single_selection();
+            if ($existingnote !== '') {
+                $data->notes = $existingnote;
+            }
+        }
         $this->set_data($data);
+    }
+
+    /**
+     * The IDs of the selected rows as they were passed to the form (array or comma separated string).
+     *
+     * @return array
+     */
+    private function get_checkedids_from_ajaxformdata(): array {
+        $checkedids = $this->_ajaxformdata['checkedids'] ?? [];
+        if (!is_array($checkedids)) {
+            $checkedids = explode(',', (string) $checkedids);
+        }
+        return array_values(array_filter($checkedids, fn($checkedid) => !empty($checkedid)));
+    }
+
+    /**
+     * The stored note, if exactly one row is selected.
+     *
+     * @return string empty if there is no note or if more (or less) than one row is selected
+     */
+    private function get_existing_note_of_single_selection(): string {
+        global $DB;
+
+        $checkedids = $this->get_checkedids_from_ajaxformdata();
+        if (count($checkedids) !== 1) {
+            return '';
+        }
+        $checkedid = (string) reset($checkedids);
+        $context = $this->get_module_context();
+
+        switch ((string) ($this->_ajaxformdata['scope'] ?? '')) {
+            case 'option':
+                // In option scope, we have normal booking answer IDs.
+                $optionid = (int) ($this->_ajaxformdata['optionid'] ?? 0);
+                $notes = $DB->get_field('booking_answers', 'notes', ['id' => (int) $checkedid, 'optionid' => $optionid]);
+                return (string) ($notes ?: '');
+            case 'optiondate':
+                // Format: optionid-optiondateid-userid.
+                $parts = array_map('intval', explode('-', $checkedid));
+                if (count($parts) !== 3 || in_array(0, $parts, true)) {
+                    return '';
+                }
+                [$optionid, $optiondateid, $userid] = $parts;
+                // The same checks as for saving the notes.
+                if (
+                    !report2_access::option_belongs_to_context($optionid, $context)
+                    || !report2_access::optiondate_belongs_to_option($optiondateid, $optionid)
+                    || !report2_access::can_manage_option_answers($context, $optionid)
+                ) {
+                    return '';
+                }
+                $record = (new optiondate_answer($userid, $optiondateid, $optionid))->get_record();
+                return (string) ($record->notes ?? '');
+        }
+        return '';
     }
 
     /**

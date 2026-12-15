@@ -25,6 +25,7 @@
 
 namespace mod_booking\booking_answers;
 
+use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\local\bookingstracker\optiondate_level;
 
 /**
@@ -133,9 +134,38 @@ class scope_base_answers extends scope_base {
             'firstname' => get_string('firstname', 'core'),
             'lastname'  => get_string('lastname', 'core'),
             'email'     => get_string('email', 'core'),
+        ];
+        // All dates stand together at the end of the table: first what the row is about
+        // (booking option and user), then when it takes place and when it was booked.
+        return $columns + self::date_columns();
+    }
+
+    /**
+     * All date columns of an answers view ([columnkey => header]) in the order they are shown, at the
+     * end of the table: start and end of the booking option, then the three times of the booking answer.
+     *
+     * @return array
+     */
+    public static function date_columns(): array {
+        return self::option_time_columns() + self::time_columns();
+    }
+
+    /**
+     * The three time columns of a booking answer ([columnkey => header]), shown in every answers view:
+     * - timebooked: when the user got the status "booked". Empty as long as the user has never been booked.
+     * - timecreated: when the answer was created, i.e. the first contact of the user with the booking
+     *   option. This can be before the booking (waiting list, reservation, notification list).
+     * - timemodified: the last change of the answer (booking, moving up from the waiting list,
+     *   cancellation, completion...).
+     * The booking date comes first, as it is the time users look for most often.
+     *
+     * @return array
+     */
+    public static function time_columns(): array {
+        return [
             'timebooked' => get_string('bookingdate', 'mod_booking'),
+            'timecreated' => get_string('timecreated', 'mod_booking'),
             'timemodified' => get_string('timemodified', 'mod_booking'),
         ];
-        return $columns;
     }
 }

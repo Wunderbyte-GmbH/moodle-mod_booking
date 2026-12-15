@@ -233,7 +233,7 @@ final class backup_restore_test extends booking_advanced_testcase {
         $originalhistory->id = $DB->insert_record('booking_history', $originalhistory);
 
         // Validate booking history.
-        $oldhistory = $DB->get_records('booking_history', ['bookingid' => $bookings[0]->id]);
+        $oldhistory = $DB->get_records('booking_history', ['bookingid' => $bookings[0]->id], 'id ASC');
         $this->assertCount(2, $oldhistory);
 
         // Step 2: Backup the first course.
@@ -278,6 +278,28 @@ final class backup_restore_test extends booking_advanced_testcase {
         $originbookins = array_values($originbookins);
         $restoredbookings = array_values($restoredbookings);
         $this->assertCount(count($originbookins), $restoredbookings);
+
+        // Validate the restored booking history: the modifying user and the time of each entry are kept.
+        $restoredhistory = $DB->get_records(
+            'booking_history',
+            ['bookingid' => (int)$restoredbookings[0]->instance],
+            'id ASC'
+        );
+        $this->assertCount(count($oldhistory), $restoredhistory);
+        $oldhistory = array_values($oldhistory);
+        $restoredhistory = array_values($restoredhistory);
+        foreach ($oldhistory as $key => $olditem) {
+            $this->assertNotEmpty($olditem->usermodified);
+            $this->assertNotNull($restoredhistory[$key]->usermodified);
+            $this->assertEquals($olditem->usermodified, $restoredhistory[$key]->usermodified);
+            $this->assertEquals($olditem->timecreated, $restoredhistory[$key]->timecreated);
+            $this->assertEquals($olditem->userid, $restoredhistory[$key]->userid);
+            $this->assertEquals($olditem->status, $restoredhistory[$key]->status);
+        }
+        // The manually added entry was modified by the teacher.
+        $restoreddummy = array_values(array_filter($restoredhistory, fn($item) => $item->json === '{"info":"test"}'));
+        $this->assertCount(1, $restoreddummy);
+        $this->assertEquals($teacher->id, $restoreddummy[0]->usermodified);
 
         for ($i = 0; $i < count($restoredbookings); $i++) {
             // Validate booking settngs.

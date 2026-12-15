@@ -415,4 +415,12 @@ class campaign_blockbooking implements booking_campaign {
     public function user_specific_price(): bool {
         return $this->userspecificprice;
     }
+
+    /**
+     * A blocking campaign does not change prices, so it never changes the prices of subbookings.
+     * @return bool
+     */
+    public function applies_to_subbookings(): bool {
+        return false;
+    }
 }

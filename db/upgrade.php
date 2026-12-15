@@ -22,6 +22,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use mod_booking\local\bookingstracker\report2_access;
+
 /**
  * Xmldb booking upgrade
  *
@@ -6077,24 +6079,6 @@ function xmldb_booking_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026111800, 'booking');
     }
 
-    if ($oldversion < 2026111801) {
-        // Cancelled booking options kept their calendar events (course or site events, events of teachers).
-        $deleted = booking_delete_calendar_events_of_cancelled_options_2026111801();
-
-        // The step deletes calendar events, so it leaves a trace (table upgrade_log).
-        if (!empty($deleted)) {
-            upgrade_log(
-                UPGRADE_LOG_NORMAL,
-                'mod_booking',
-                array_sum($deleted) . ' calendar events of ' . count($deleted) . ' cancelled booking options deleted',
-                'Ids of the booking options: ' . implode(', ', array_keys($deleted))
-            );
-        }
-
-        // Booking savepoint reached.
-        upgrade_mod_savepoint(true, 2026111801, 'booking');
-    }
-
     if ($oldversion < 2026111900) {
         // The waiting list migration (step 2026090304) deleted all pending send_mail_by_rule_adhoc tasks,
         // also the reminders of rules that have nothing to do with the waiting list.
@@ -6118,6 +6102,65 @@ function xmldb_booking_upgrade($oldversion) {
 
         // Booking savepoint reached.
         upgrade_mod_savepoint(true, 2026112400, 'booking');
+    }
+
+    if ($oldversion < 2026112502) {
+        // Slot booking: minimum notice in minutes before each slot start for new bookings.
+        // NULL = inherit the booking instance / site default.
+        $table = new xmldb_table('booking_slot_config');
+        $field = new xmldb_field(
+            'booking_notice_minutes',
+            XMLDB_TYPE_INTEGER,
+            '10',
+            null,
+            null,
+            null,
+            null,
+            'change_deadline_minutes'
+        );
+
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026112502, 'booking');
+    }
+
+    if ($oldversion < 2026113000) {
+        // Data a user entered before booking (form values, slot selection) is kept for cart reservations,
+        // so a payment confirmed after the reservation expired still books with this data.
+        $table = new xmldb_table('booking_pending_data');
+
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('optionid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('area', XMLDB_TYPE_CHAR, '100', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('json', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+
+        $table->add_index('userid-optionid-area', XMLDB_INDEX_UNIQUE, ['userid', 'optionid', 'area']);
+        $table->add_index('timecreated', XMLDB_INDEX_NOTUNIQUE, ['timecreated']);
+
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026113000, 'booking');
+    }
+
+    if ($oldversion < 2026121000) {
+        // The sent messages and the booking history of the bookings tracker (report2.php) got capabilities
+        // of their own. Every role that could open the tracker so far gets both, so nobody loses a section.
+        // The capabilities have to exist before they can be assigned.
+        update_capabilities('mod_booking');
+        report2_access::grant_section_capabilities_to_report_roles();
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026121000, 'booking');
     }
 
     return true;

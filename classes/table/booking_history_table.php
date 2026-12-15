@@ -27,6 +27,7 @@ namespace mod_booking\table;
 
 use core_plugin_manager;
 use mod_booking\local\bookingstracker\bookingstracker_helper;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\singleton_service;
 use mod_booking\booking;
 
@@ -75,7 +76,8 @@ class booking_history_table extends wunderbyte_table {
      * @return string
      */
     public function col_timecreated(stdClass $values) {
-        return userdate($values->timecreated);
+        $timestamp = (int)($values->timecreated ?? 0);
+        return $this->is_downloading() ? date_format::download($timestamp) : date_format::datetime($timestamp);
     }
 
     /**
@@ -197,7 +199,14 @@ class booking_history_table extends wunderbyte_table {
      * @return string
      */
     public function col_usermodified(stdClass $values) {
-        $user = singleton_service::get_instance_of_user($values->usermodified);
+        // The user is unknown for entries that were restored from a backup without this value.
+        if (empty($values->usermodified)) {
+            return '';
+        }
+        $user = singleton_service::get_instance_of_user((int)$values->usermodified);
+        if (empty($user->id)) {
+            return '';
+        }
         return "$user->firstname $user->lastname";
     }
 }

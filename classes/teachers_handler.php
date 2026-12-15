@@ -267,13 +267,29 @@ class teachers_handler {
         }
 
         // Array of teacher ids.
-        $teacherids = $formdata->teachersforoption;
+        $teacherids = (array)$formdata->teachersforoption;
 
         $optionsettings = singleton_service::get_instance_of_booking_option_settings($this->optionid);
 
         $oldteacherids = [];
         foreach ($optionsettings->teachers as $oldteacher) {
             $oldteacherids[] = $oldteacher->userid;
+        }
+
+        // A teacher entry can point to a user that does not exist (any more), e.g. after a restore from another
+        // site or for users deleted before the user_deleted observer existed. The form loads such an entry like
+        // every other teacher and submits it again, but the user can neither be enrolled nor get a role.
+        // So these entries are no teachers: they are removed here and take no part in the comparison below.
+        $allteacherids = array_filter(array_unique(array_merge($teacherids, $oldteacherids)));
+        $orphanedteacherids = array_diff($allteacherids, self::get_existing_userids($allteacherids));
+        if (!empty($orphanedteacherids)) {
+            foreach (array_intersect($oldteacherids, $orphanedteacherids) as $orphanedteacherid) {
+                $this->remove_orphaned_teacher((int)$orphanedteacherid);
+            }
+            $teacherids = array_values(array_diff($teacherids, $orphanedteacherids));
+            $oldteacherids = array_values(array_diff($oldteacherids, $orphanedteacherids));
+            // Whoever reads the form data after this handler gets the teachers that were really saved.
+            $formdata->teachersforoption = $teacherids;
         }
 
         foreach ($teacherids as $newteacherid) {
@@ -353,6 +369,51 @@ class teachers_handler {
         if (isset($formdata->{self::FORM_TEACHERSORDER}) && wb_payment::pro_version_is_activated()) {
             $this->save_teachers_order(sortableselect::clean_values($formdata->{self::FORM_TEACHERSORDER}));
         }
+    }
+
+    /**
+     * Returns those of the given user ids that belong to an existing user account that is not deleted.
+     *
+     * Enrolling a user or assigning a role (role_assign()) throws a coding_exception for every other id,
+     * so code that works with stored teacher ids uses this to tell real teachers from orphaned entries.
+     *
+     * @param array $userids user ids to check
+     * @return int[] the ids of the existing users, in no particular order
+     */
+    public static function get_existing_userids(array $userids): array {
+        global $DB;
+
+        $userids = array_filter(array_unique(array_map('intval', $userids)));
+        if (empty($userids)) {
+            return [];
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
+        $existingids = $DB->get_fieldset_select('user', 'id', "id $insql AND deleted = 0", $params);
+
+        return array_map('intval', $existingids);
+    }
+
+    /**
+     * Removes a teacher entry of the booking option whose user does not exist or is deleted.
+     *
+     * Unlike unsubscribe_teacher_from_booking_option() this is a cleanup of broken data and no change of the
+     * teachers: no teacher_removed event is triggered (booking rules reacting to it would try to notify a user
+     * that does not exist) and nothing is unenrolled (a deleted user has no enrolments or roles left).
+     * Like the user_deleted observer, it removes the user from all dates of the option, also from past ones.
+     *
+     * @param int $userid the user id stored in the orphaned entry
+     * @return void
+     */
+    private function remove_orphaned_teacher(int $userid): void {
+        global $DB;
+
+        if (empty($this->optionid) || empty($userid)) {
+            return;
+        }
+
+        self::remove_teacher_from_all_optiondates($this->optionid, $userid);
+        $DB->delete_records('booking_teachers', ['userid' => $userid, 'optionid' => $this->optionid]);
     }
 
     /**
@@ -497,7 +558,7 @@ class teachers_handler {
      * @param mixed $groupid the group object or group id
      * @param bool $doenrol true if we want to enrol the teacher into the relevant course
      * @param int $courseid true if we want to enrol the teacher into the relevant course
-     * @return bool true if teacher was subscribed
+     * @return bool true if teacher was subscribed, false if not (also when the user does not exist or is deleted)
      */
     public function subscribe_teacher_to_booking_option(
         int $userid,
@@ -509,6 +570,12 @@ class teachers_handler {
     ) {
 
         global $DB, $USER, $COURSE;
+
+        // Only an existing user can be a teacher. Without this check, the enrolment below ends in a
+        // coding_exception of role_assign() and aborts whatever the caller is doing (e.g. saving the option).
+        if (empty(self::get_existing_userids([$userid]))) {
+            return false;
+        }
 
         // On template creation, we don't have a cmid, we don't want to enrol the user.
         if (!empty($cmid)) {

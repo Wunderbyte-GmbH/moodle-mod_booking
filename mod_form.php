@@ -27,6 +27,8 @@ use mod_booking\booking;
 use mod_booking\customfield\booking_handler;
 use mod_booking\elective;
 use mod_booking\form\element\sortableselect;
+use mod_booking\local\autocreateoption;
+use mod_booking\local\slotbooking\slot_notice_policy;
 use mod_booking\output\eventslist;
 use mod_booking\placeholders\placeholders_info;
 use mod_booking\semester;
@@ -1146,6 +1148,7 @@ class mod_booking_mod_form extends moodleform_mod {
         $mform->setDefault('disablecancel', (int) booking::get_value_of_json_by_key((int) $bookingid, "disablecancel"));
 
         $mform->addElement('advcheckbox', 'cancancelbook', get_string('cancancelbookallow', 'mod_booking'));
+        $mform->addHelpButton('cancancelbook', 'cancancelbookallow', 'mod_booking');
         $mform->disabledIf('cancancelbook', 'disablecancel', 'eq', 1);
 
         $cancancelbookdaysstring = get_string('cancancelbookdays', 'mod_booking');
@@ -1238,6 +1241,18 @@ class mod_booking_mod_form extends moodleform_mod {
         $mform->addHelpButton('slot_change_deadline_minutes', 'slot_change_deadline_minutes', 'mod_booking');
         $slotdeadlinedefault = booking::get_value_of_json_by_key((int) $bookingid, 'slot_change_deadline_minutes');
         $mform->setDefault('slot_change_deadline_minutes', $slotdeadlinedefault === null ? '' : $slotdeadlinedefault);
+
+        // Slot booking: instance default for the minimum notice before slot start for new bookings
+        // (minutes). '' = inherit the site default; options can override per option.
+        $mform->addElement(
+            'select',
+            'slot_booking_notice_minutes',
+            get_string('slot_booking_notice_minutes', 'mod_booking'),
+            slot_notice_policy::get_select_options()
+        );
+        $mform->addHelpButton('slot_booking_notice_minutes', 'slot_booking_notice_minutes', 'mod_booking');
+        $slotnoticedefault = booking::get_value_of_json_by_key((int) $bookingid, 'slot_booking_notice_minutes');
+        $mform->setDefault('slot_booking_notice_minutes', $slotnoticedefault === null ? '' : $slotnoticedefault);
 
         $mform->addElement('advcheckbox', 'disablebooking', get_string('disablebookingforinstance', 'mod_booking'));
         $mform->setType('disablebooking', PARAM_INT);
@@ -1364,6 +1379,106 @@ class mod_booking_mod_form extends moodleform_mod {
         $mform->addElement('advcheckbox', 'addtogroup', get_string('addtogroup', 'mod_booking'));
         $mform->addHelpButton('addtogroup', 'addtogroup', 'mod_booking');
         $mform->hideIf('addtogroup', 'autoenrol', 'notchecked');
+
+        if ($isproversion) {
+            // Course category sync.
+            $mform->addElement(
+                'header',
+                'coursecategorysynchdr',
+                get_string('coursecategorysync', 'mod_booking')
+            );
+
+            // Link a course category: every course created there gets a booking option in this instance.
+            // The category of the course this instance lives in is excluded: an option of this instance can create
+            // its own connected course there, which would trigger another option, and so on.
+            $categorylist = core_course_category::make_categories_list();
+            unset($categorylist[$COURSE->category]);
+            $categorylist = [0 => get_string('autocreateoptioncategoryid:disabled', 'mod_booking')] + $categorylist;
+            $mform->addElement(
+                'select',
+                'autocreateoptioncategoryid',
+                get_string('autocreateoptioncategoryid', 'mod_booking'),
+                $categorylist
+            );
+            $mform->setType('autocreateoptioncategoryid', PARAM_INT);
+            $mform->addHelpButton('autocreateoptioncategoryid', 'autocreateoptioncategoryid', 'mod_booking');
+            $mform->setDefault(
+                'autocreateoptioncategoryid',
+                (int)booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_CATEGORY)
+            );
+
+            // Same template list as the default template above, so no second query.
+            $mform->addElement(
+                'select',
+                'autocreateoptiontemplateid',
+                get_string('autocreateoptiontemplateid', 'mod_booking'),
+                $alloptiontemplates
+            );
+            $mform->setType('autocreateoptiontemplateid', PARAM_INT);
+            $mform->addHelpButton('autocreateoptiontemplateid', 'autocreateoptiontemplateid', 'mod_booking');
+            $mform->setDefault(
+                'autocreateoptiontemplateid',
+                (int)booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_TEMPLATE)
+            );
+            $mform->hideIf('autocreateoptiontemplateid', 'autocreateoptioncategoryid', 'eq', 0);
+
+            $mform->addElement(
+                'advcheckbox',
+                'autocreateoptionlinkcourse',
+                get_string('autocreateoptionlinkcourse', 'mod_booking')
+            );
+            $mform->setType('autocreateoptionlinkcourse', PARAM_INT);
+            $mform->addHelpButton('autocreateoptionlinkcourse', 'autocreateoptionlinkcourse', 'mod_booking');
+            $linkcourse = booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_LINKCOURSE);
+            $mform->setDefault('autocreateoptionlinkcourse', $linkcourse === null ? 1 : (int)$linkcourse);
+            $mform->hideIf('autocreateoptionlinkcourse', 'autocreateoptioncategoryid', 'eq', 0);
+
+            $mform->addElement(
+                'advcheckbox',
+                'autocreateoptionsyncenrolments',
+                get_string('autocreateoptionsyncenrolments', 'mod_booking')
+            );
+            $mform->setType('autocreateoptionsyncenrolments', PARAM_INT);
+            $mform->addHelpButton('autocreateoptionsyncenrolments', 'autocreateoptionsyncenrolments', 'mod_booking');
+            $mform->setDefault(
+                'autocreateoptionsyncenrolments',
+                (int)booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_SYNCENROLMENTS)
+            );
+            $mform->hideIf('autocreateoptionsyncenrolments', 'autocreateoptioncategoryid', 'eq', 0);
+
+            $mform->addElement(
+                'advcheckbox',
+                'autocreateoptionsynccompletion',
+                get_string('autocreateoptionsynccompletion', 'mod_booking')
+            );
+            $mform->setType('autocreateoptionsynccompletion', PARAM_INT);
+            $mform->addHelpButton('autocreateoptionsynccompletion', 'autocreateoptionsynccompletion', 'mod_booking');
+            $mform->setDefault(
+                'autocreateoptionsynccompletion',
+                (int)booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_SYNCCOMPLETION)
+            );
+            $mform->hideIf('autocreateoptionsynccompletion', 'autocreateoptioncategoryid', 'eq', 0);
+
+            // The courses already in the linked category are synced by hand: the observers only cover courses
+            // created after the category was linked. A link, not a form button, as this form is saved by
+            // course/modedit.php; the page uses the stored settings, so unsaved changes have no effect.
+            $storedcategoryid = (int)booking::get_value_of_json_by_key($bookingid, autocreateoption::JSONKEY_CATEGORY);
+            if ($storedcategoryid > 0 && !empty($this->_cm->id)) {
+                $syncurl = new moodle_url('/mod/booking/syncautocreatecategory.php', ['id' => $this->_cm->id]);
+                $synclink = html_writer::link(
+                    $syncurl,
+                    get_string('autocreateoption:syncnow', 'mod_booking'),
+                    ['class' => 'btn btn-secondary']
+                );
+                $synclink .= html_writer::tag(
+                    'div',
+                    get_string('autocreateoption:syncnow_desc', 'mod_booking'),
+                    ['class' => 'form-text text-muted']
+                );
+                $mform->addElement('static', 'autocreateoptionsyncnow', '', $synclink);
+                $mform->hideIf('autocreateoptionsyncnow', 'autocreateoptioncategoryid', 'eq', 0);
+            }
+        }
 
         // Miscellaneous settings.
         $mform->addElement(
@@ -1716,7 +1831,14 @@ class mod_booking_mod_form extends moodleform_mod {
                 ['\mod_booking\event\bookinginstance_updated'],
                 '',
                 [],
-                eventslist::get_timecreatedfrom()
+                eventslist::get_timecreatedfrom(),
+                '',
+                [],
+                // The form is for users who may edit the activity.
+                \mod_booking\local\table_access::any_capability(
+                    context_module::instance($this->_cm->id),
+                    ['moodle/course:manageactivities']
+                )
             );
 
             $html = $OUTPUT->render_from_template('mod_booking/eventslist', $data);
@@ -1923,8 +2045,16 @@ class mod_booking_mod_form extends moodleform_mod {
      *
      */
     public function validation($data, $files) {
-        global $DB;
+        global $DB, $COURSE;
         $errors = parent::validation($data, $files);
+
+        // Loop prevention: the category of the course this instance lives in can not be linked.
+        if (
+            !empty($data['autocreateoptioncategoryid'])
+            && (int)$data['autocreateoptioncategoryid'] === (int)$COURSE->category
+        ) {
+            $errors['autocreateoptioncategoryid'] = get_string('autocreateoptioncategoryid:owncategory', 'mod_booking');
+        }
 
         if (empty($data['semesterid']) && (get_config('booking', 'canceldependenton') == "semesterstart")) {
             $errors['semesterid'] = get_string('error:semestermissingbutcanceldependentonsemester', 'mod_booking');

@@ -594,6 +594,32 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+    /* Bookings tracker (report2.php): see the sent messages. Teachers of a booking option need it, too.
+       The upgrade gave it to every role that could open the tracker before, see
+       report2_access::grant_section_capabilities_to_report_roles(). */
+    'mod/booking:viewsentmessages' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'coursecreator' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
+    // Bookings tracker (report2.php): see the booking history. Same rules as for the sent messages.
+    'mod/booking:viewbookinghistory' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'coursecreator' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
     // Entry tickets: scan/verify entry tickets and check participants in (assignable to door/entry staff).
     'mod/booking:scanticket' => [
         'captype' => 'write',
@@ -791,6 +817,16 @@ $capabilities = [
         'archetypes' => [
             'manager' => CAP_ALLOW,
         ],
+    ],
+    /* Capability to see and to change the booking actions of a booking option (e.g. calling an
+       external script when a user books). An action can send booking data to an address chosen
+       by the person who configures it, so no role gets this capability by default: it has to be
+       granted on purpose. */
+    'mod/booking:managebookingactions' => [
+        'captype' => 'write',
+        'riskbitmask' => RISK_CONFIG | RISK_PERSONAL,
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [],
     ],
     /* Capability to see, send or delete the rule mails that the bulk send checker parked, and to
        receive its alerts. Site wide, because booking rules can live in the system context. */

@@ -17,8 +17,9 @@
  * Inline editing of a booking note.
  *
  * Included from the template mod_booking/edit_bookingnotes. A click (or Enter) on a note replaces it
- * with a textarea; Enter saves through the web service mod_booking_update_bookingnotes, Escape or
- * leaving the field cancels. Any exception thrown by the web service is displayed as an error popup.
+ * with a textarea that contains the existing note. The save button or Ctrl+Enter saves through the web
+ * service mod_booking_update_bookingnotes, the cancel button or Escape cancels. Enter adds a line break.
+ * Any exception thrown by the web service is displayed as an error popup.
  *
  * @module     mod_booking/edit_note
  * @copyright  2018 David Bogner
@@ -28,8 +29,7 @@
 import Ajax from 'core/ajax';
 import Templates from 'core/templates';
 import Notification from 'core/notification';
-import {getString} from 'core/str';
-import Config from 'core/config';
+import {getStrings} from 'core/str';
 import Url from 'core/url';
 
 const SELECTOR = '[data-inplaceeditable]';
@@ -136,7 +136,11 @@ const turnEditingOn = async(el) => {
     const currentnote = el.querySelector('.bookingnote');
     const notetext = currentnote ? currentnote.textContent : '';
 
-    const instructionstext = await getString('edittitleinstructions');
+    const [instructionstext, savetext, canceltext] = await getStrings([
+        {key: 'editnoteinstructions', component: 'mod_booking'},
+        {key: 'save', component: 'core'},
+        {key: 'cancel', component: 'core'},
+    ]);
 
     const instructions = document.createElement('span');
     instructions.className = 'editinstructions';
@@ -156,36 +160,61 @@ const turnEditingOn = async(el) => {
     label.textContent = el.getAttribute('data-editlabel') || '';
     label.setAttribute('for', input.id);
 
+    // The buttons must not submit the form around the table of report.php.
+    const createButton = (text, classname, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm ' + classname;
+        button.textContent = text;
+        button.setAttribute('data-action', action);
+        return button;
+    };
+    const savebutton = createButton(savetext, 'btn-primary me-1', 'savenote');
+    const cancelbutton = createButton(canceltext, 'btn-secondary', 'cancelnote');
+    const buttons = document.createElement('div');
+    buttons.className = 'mt-1';
+    buttons.append(savebutton, cancelbutton);
+
     el.innerHTML = '';
-    el.append(instructions, label, input);
+    el.append(instructions, label, input, buttons);
     input.focus();
-    input.select();
+    // The existing note is edited, not replaced: put the cursor behind the text instead of selecting it.
+    input.setSelectionRange(input.value.length, input.value.length);
 
     let finished = false;
-    const handler = (e) => {
+    const save = () => {
         if (finished) {
             return;
         }
-        if (Config.behatsiterunning && e.type === 'focusout') {
-            // Behat triggers focusout too often.
-            return;
-        }
-        if (e.type === 'keypress' && e.key === 'Enter') {
-            // We need 'keypress' for Enter because keyup/keydown would catch Enter that was
-            // pressed in other fields.
-            finished = true;
-            const value = input.value;
-            turnEditingOff(el);
+        finished = true;
+        const value = input.value;
+        turnEditingOff(el);
+        // Nothing to store if the note was not changed.
+        if (value !== notetext) {
             updateValue(el, value);
-            return;
-        }
-        if ((e.type === 'keyup' && e.key === 'Escape') || e.type === 'focusout') {
-            // We need 'keyup' for Escape because keypress does not work with Escape.
-            finished = true;
-            turnEditingOff(el);
         }
     };
-    ['keyup', 'keypress', 'focusout'].forEach((type) => input.addEventListener(type, handler));
+    const cancel = () => {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        turnEditingOff(el);
+    };
+
+    // A plain Enter adds a line break, leaving the field keeps the draft.
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            save();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            cancel();
+        }
+    });
+    savebutton.addEventListener('click', save);
+    cancelbutton.addEventListener('click', cancel);
 };
 
 const start = (e) => {

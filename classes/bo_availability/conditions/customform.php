@@ -32,7 +32,10 @@ use mod_booking\bo_availability\bo_condition;
 use mod_booking\bo_availability\freezable_condition;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_option_settings;
+use mod_booking\local\customform\customform_places;
+use mod_booking\local\customform\customformelements;
 use mod_booking\local\customform_prefill;
+use mod_booking\local\interfaces\bookingextension\customformelement_users_interface;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\singleton_service;
 use mod_booking\utils\wb_payment;
@@ -270,7 +273,7 @@ class customform implements bo_condition, freezable_condition {
      * @return void
      */
     public function add_condition_to_mform(MoodleQuickForm &$mform, int $optionid = 0, ?\moodleform $moodleform = null) {
-        global $DB, $CFG, $PAGE;
+        global $DB, $PAGE;
 
         // Check if PRO version is activated.
         if (wb_payment::pro_version_is_activated()) {
@@ -281,17 +284,15 @@ class customform implements bo_condition, freezable_condition {
                 get_string('bocondcustomformrestrict', 'mod_booking')
             );
 
-            $formelementsarray = [
-                0 => get_string('noelement', 'mod_booking'),
-                'advcheckbox' => get_string('checkbox', 'mod_booking'),
-                'static' => get_string('displaytext', 'mod_booking'),
-                'shorttext' => get_string('shorttext', 'mod_booking'),
-                'select' => get_string('select', 'mod_booking'),
-                'url' => get_string('bocondcustomformurl', 'mod_booking'),
-                'mail' => get_string('bocondcustomformmail', 'mod_booking'),
-                'deleteinfoscheckboxuser' => get_string('bocondcustomformdeleteinfoscheckboxuser', 'mod_booking'),
-                'enrolusersaction' => get_string('enrolmultipleusers', 'mod_booking'),
-            ];
+            // The built-in types, those of the booking extensions, and the types this option
+            // already uses, so that an element of a disabled extension survives saving.
+            $storedtypes = [];
+            foreach ((array)($this->customsettings->formsarray ?? []) as $storedelement) {
+                if (!empty($storedelement->formtype)) {
+                    $storedtypes[] = (string)$storedelement->formtype;
+                }
+            }
+            $formelementsarray = customformelements::get_select_options($storedtypes);
 
             // We add four potential elements.
             $counter = 1;
@@ -396,6 +397,7 @@ class customform implements bo_condition, freezable_condition {
                     get_string('bocondcustomformvalue', 'mod_booking'),
                     []
                 );
+                // The value means something different for every form type, the help text lists them all.
                 $mform->addHelpButton('bo_cond_customform_value_1_' . $counter, 'bocondcustomformvalue', 'mod_booking');
                 // We need a few rules. We don't show label...
                 // ... when no element is chosen, when upper button is not checked, when form element is static.
@@ -432,27 +434,25 @@ class customform implements bo_condition, freezable_condition {
                     'enrolusersaction'
                 );
 
-                if ($CFG->version >= 2023100900) {
-                    $mform->addElement(
-                        'static',
-                        'info_about_select_options_' . $counter,
-                        '',
-                        get_string('customformselectoptions', 'mod_booking')
-                    );
+                $mform->addElement(
+                    'static',
+                    'info_about_select_options_' . $counter,
+                    '',
+                    get_string('customformselectoptions', 'mod_booking')
+                );
 
-                    $mform->addElement(
-                        'static',
-                        'info_about_enrolusersaction' . $counter,
-                        '',
-                        get_string('enrolusersaction:alert', 'mod_booking'),
-                    );
-                    $mform->hideIf(
-                        'info_about_enrolusersaction' . $counter,
-                        'bo_cond_customform_select_1_' . $counter,
-                        'neq',
-                        'enrolusersaction'
-                    );
-                }
+                $mform->addElement(
+                    'static',
+                    'info_about_enrolusersaction' . $counter,
+                    '',
+                    get_string('enrolusersaction:alert', 'mod_booking'),
+                );
+                $mform->hideIf(
+                    'info_about_enrolusersaction' . $counter,
+                    'bo_cond_customform_select_1_' . $counter,
+                    'neq',
+                    'enrolusersaction'
+                );
 
                 $mform->hideIf('info_about_select_options_' . $counter, 'bo_cond_customform_restrict', 'notchecked');
                 $mform->hideIf(
@@ -521,33 +521,31 @@ class customform implements bo_condition, freezable_condition {
                 'eq',
                 0
             );
-            if ($CFG->version >= 2023100900) {
-                $rulesmoodleurl = new moodle_url('/mod/booking/edit_rules.php');
-                $rulesurl = $rulesmoodleurl->out(true);
-                $mform->addElement(
-                    'static',
-                    'deleteinfoscheckboxadminwarning',
-                    '',
-                    get_string('deleteinfoscheckboxadminwarning', 'mod_booking', $rulesurl)
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_restrict',
-                    'notchecked'
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_select_1_1',
-                    'eq',
-                    0
-                );
-                $mform->hideIf(
-                    'deleteinfoscheckboxadminwarning',
-                    'bo_cond_customform_deleteinfoscheckboxadmin',
-                    'eq',
-                    0
-                );
-            }
+            $rulesmoodleurl = new moodle_url('/mod/booking/edit_rules.php');
+            $rulesurl = $rulesmoodleurl->out(true);
+            $mform->addElement(
+                'static',
+                'deleteinfoscheckboxadminwarning',
+                '',
+                get_string('deleteinfoscheckboxadminwarning', 'mod_booking', $rulesurl)
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_restrict',
+                'notchecked'
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_select_1_1',
+                'eq',
+                0
+            );
+            $mform->hideIf(
+                'deleteinfoscheckboxadminwarning',
+                'bo_cond_customform_deleteinfoscheckboxadmin',
+                'eq',
+                0
+            );
         } else {
             // No PRO license is active.
             $mform->addElement(
@@ -606,6 +604,29 @@ class customform implements bo_condition, freezable_condition {
             return 'customform_deleteinfoscheckboxuser';
         }
         return 'customform_' . $formtype . '_' . ($formelement->elementid ?? $fallbackkey);
+    }
+
+    /**
+     * The name of one form element for column headers (Bookings tracker, report.php, downloads).
+     *
+     * This is the label of the element. The checkbox to delete answers has no label (the label
+     * field is hidden for it in the option form), so it gets a fixed short name. Any other
+     * element without a label keeps the technical name "label_<elementid>".
+     *
+     * The label is returned as stored, the caller formats it like every other label.
+     *
+     * @param stdClass $formelement
+     * @param int $elementid the stable elementid of the element or its position
+     * @return string
+     */
+    public static function get_element_label(stdClass $formelement, int $elementid): string {
+        if (!empty($formelement->label)) {
+            return (string)$formelement->label;
+        }
+        if (($formelement->formtype ?? '') === 'deleteinfoscheckboxuser') {
+            return get_string('bocondcustomformdeleteinfoscolumn', 'mod_booking');
+        }
+        return 'label_' . $elementid;
     }
 
     /**
@@ -925,9 +946,18 @@ class customform implements bo_condition, freezable_condition {
         }
 
         $customformstore = new customformstore($userid, $settings->id);
-        $data = $customformstore->get_customform_data();
+        if ((int) $newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_RESERVED) {
+            // A new reservation carries the values just entered. Values kept from an earlier, removed reservation
+            // must not come back at its checkout (e.g. after the number of places was changed in the cart).
+            $customformstore->delete_kept_data();
+            $data = $customformstore->get_customform_data();
+        } else {
+            // The values come from the cache. When the payment of a reservation is confirmed after the
+            // reservation was removed (e.g. expired), they come from the values kept from that reservation.
+            $data = $customformstore->get_customform_data_for_answer();
+        }
 
-        // Only if we find the form in cache, we save it to the answer.
+        // Only if we find the form data, we save it to the answer.
         // We can just overwrite any preivous answer.
         if ($data) {
             $data = (object)[
@@ -938,13 +968,35 @@ class customform implements bo_condition, freezable_condition {
         }
 
         // We only delete the json when it's booked.
-        if ($newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_BOOKED) {
+        if ((int) $newanswer->waitinglist === MOD_BOOKING_STATUSPARAM_BOOKED) {
             $customformstore->delete_customform_data();
+            $customformstore->delete_kept_data();
         }
     }
 
     /**
-     * Update places column in case there is a enrolusersaction field.
+     * Keep the form values of a reservation that is removed (e.g. expired in the cart), so a payment confirmed
+     * afterwards books the user with them. The values are taken from the answer as it is at removal, so changes
+     * made in the cart (e.g. the number of places) are kept as well.
+     *
+     * @param stdClass $reservedanswer the reserved booking answer that is removed
+     * @return void
+     */
+    public static function keep_values_of_removed_reservation(stdClass $reservedanswer): void {
+        if ((int) ($reservedanswer->waitinglist ?? -1) !== MOD_BOOKING_STATUSPARAM_RESERVED || empty($reservedanswer->json)) {
+            return;
+        }
+        $json = json_decode((string) $reservedanswer->json);
+        if (empty($json->condition_customform) || !is_object($json->condition_customform)) {
+            return;
+        }
+        $customformstore = new customformstore((int) $reservedanswer->userid, (int) $reservedanswer->optionid);
+        $customformstore->keep_for_reservation($json->condition_customform);
+    }
+
+    /**
+     * Update places column in case there is an element that defines places
+     * ("Enrol multiple users" or an element of a booking extension).
      *
      * @param mixed $data
      * @param mixed $newanswer
@@ -958,14 +1010,13 @@ class customform implements bo_condition, freezable_condition {
         if (!isset($data->condition_customform)) {
             return false;
         }
-        foreach ($data->condition_customform as $key => $value) {
-            // For the moment, we only support 1 enrolusersaction field.
-            if (strpos($key, 'customform_enrolusersaction_') === 0) {
-                $newanswer->places = $value;
-                return true;
-            }
+        // Only one element per form defines places; the first one counts.
+        $places = customform_places::get_places($data->condition_customform);
+        if ($places === null) {
+            return false;
         }
-        return false;
+        $newanswer->places = $places;
+        return true;
     }
 
     /**
@@ -1093,6 +1144,20 @@ class customform implements bo_condition, freezable_condition {
         }
 
         $uservalue = $answerjson->condition_customform->{$answerkey};
+
+        // An element that names users stores their ids: show their names, read through the singleton.
+        $classname = customformelements::get_class((string)($field->formtype ?? ''));
+        if ($classname !== null && is_subclass_of($classname, customformelement_users_interface::class)) {
+            $names = [];
+            foreach ($classname::get_users($uservalue, $field) as $userid) {
+                $user = singleton_service::get_instance_of_user((int)$userid);
+                if (!empty($user->id)) {
+                    $names[] = fullname($user);
+                }
+            }
+            return implode(', ', $names);
+        }
+
         if ($field->formtype !== 'select' || !isset($field->value)) {
             return (string)$uservalue;
         }

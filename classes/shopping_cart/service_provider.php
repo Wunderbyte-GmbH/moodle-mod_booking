@@ -35,7 +35,9 @@ use mod_booking\booking_bookit;
 use mod_booking\booking_option;
 use mod_booking\enrollink;
 use mod_booking\event\booking_failed;
+use mod_booking\local\customform\customform_places;
 use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\local\slotbooking\slot_change_policy;
 use mod_booking\local\slotbooking\slot_move_store;
 use mod_booking\local\slotbooking\slot_mover;
 use mod_booking\local\slotbooking\slot_price;
@@ -141,9 +143,11 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             $answer = $users[$effectiveuserid] ?? [];
             $bookinginformation = $ba->return_all_booking_information($effectiveuserid);
             $nritems = enrollink::return_number_of_booked_licenses_from_booking_answer((object)$answer);
+            $customformdata = json_decode((string)(((object)$answer)->json ?? ''))->condition_customform ?? [];
 
             $numberofitems = empty($nritems) ? 1 : $nritems;
-            $multipliable = empty($nritems) ? 0 : 1;
+            // The places of an element of a booking extension follow its selection and cannot be changed in the cart.
+            $multipliable = (!empty($nritems) && customform_places::is_adjustable_in_cart($customformdata)) ? 1 : 0;
 
             // Slot options have no course dates, so the service period spans the reserved slots.
             [$serviceperiodstart, $serviceperiodend] = self::apply_slotbooking_service_period(
@@ -1018,11 +1022,13 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
      * @param int $itemid An identifier that is known to the plugin
      * @param int $userid the user whose purchase would be cancelled, defaults to the current user
      *                    (local_shopping_cart only asks for non-cashiers, who can only cancel their own purchases)
+     * @param int $identifier the purchase identifier (local_shopping_cart_history.identifier) when a concrete
+     *                        purchase is checked, 0 otherwise
      *
      * @return bool true if cancelling is allowed, else false
      */
-    public static function allowed_to_cancel(string $area, int $itemid, int $userid = 0): bool {
-        global $USER;
+    public static function allowed_to_cancel(string $area, int $itemid, int $userid = 0, int $identifier = 0): bool {
+        global $DB, $USER;
 
         $allowedtocancel = true;
         // Currently, we only check this for options.
@@ -1033,7 +1039,7 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             }
 
             // Somebody else is booked via the enrollink of this purchase: the booker cannot cancel anymore.
-            if (enrollink::cancellation_blocked_by_used_enrollink($userid ?: (int)$USER->id, $itemid)) {
+            if (enrollink::cancellation_blocked($userid ?: (int)$USER->id, $itemid)) {
                 return false;
             }
 
@@ -1055,6 +1061,28 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             ) {
                 $allowedtocancel = false;
             }
+
+            // Slot booking: a whole purchase can only be cancelled while every slot of THIS purchase is
+            // still outside its move/cancel deadline - the same rule as the cancel button on the option
+            // (cancelmyself). The purchase identifier links the purchase to its booking answer. Without
+            // it (e.g. the per-slot release check in slot_mover) this check does not apply, so single
+            // free slots can still be released.
+            if (
+                $allowedtocancel
+                && !empty($identifier)
+                && (int)($optionsettings->type ?? MOD_BOOKING_OPTIONTYPE_DEFAULT) === MOD_BOOKING_OPTIONTYPE_SLOTBOOKING
+            ) {
+                $answer = $DB->get_record('booking_answers', [
+                    'optionid' => $itemid,
+                    'userid' => $userid ?: (int)$USER->id,
+                    'purchaseidentifier' => $identifier,
+                    'waitinglist' => MOD_BOOKING_STATUSPARAM_BOOKED,
+                ], '*', IGNORE_MULTIPLE);
+                if (!empty($answer) && !slot_change_policy::answer_all_slots_actionable($answer)) {
+                    $allowedtocancel = false;
+                }
+            }
+
             /* IMPORTANT: We had to remove this check as it has to be possible to override this
             by setting a canceluntil date in shopping_cart_history table directly. */
             // Check if the option has its own canceluntil date and if it has already passed.
@@ -1186,17 +1214,27 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
             ];
 
             if ($id > 0 && !in_array($id, $allowedconditions)) {
+                // A user who holds a booking is "already booked", whatever blocks first. For slot
+                // options the condition alreadybooked does not block (more slots may be booked), so
+                // a booked user got "cannot be booked" (from cancelmyself) - and the booking dialog,
+                // which asks this before it opens (e.g. "Booked - Move or cancel slot"), showed a
+                // shopping cart error. "Already booked" lets the dialog open.
+                $bookinganswers = singleton_service::get_instance_of_booking_answers($settings);
+                if (
+                    in_array($id, MOD_BOOKING_BO_COND_BOOKED_STATES, true)
+                    || $bookinganswers->user_status($userid) === MOD_BOOKING_STATUSPARAM_BOOKED
+                ) {
+                    return [
+                        'allow' => false,
+                        'info' => 'alreadybooked',
+                        'itemname' => $settings->get_title_with_prefix() ?? '',
+                    ];
+                }
                 switch ($id) {
                     case MOD_BOOKING_BO_COND_FULLYBOOKED:
                         return [
                             'allow' => false,
                             'info' => 'fullybooked',
-                            'itemname' => $settings->get_title_with_prefix() ?? '',
-                        ];
-                    case MOD_BOOKING_BO_COND_ALREADYBOOKED:
-                        return [
-                            'allow' => false,
-                            'info' => 'alreadybooked',
                             'itemname' => $settings->get_title_with_prefix() ?? '',
                         ];
                     default:
@@ -1270,11 +1308,30 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
 
             $users = $ba->get_usersreserved();
             if ($answer = $users[$userid] ?? null) {
+                // The places of an element of a booking extension follow its selection and cannot be changed here.
+                $customformdata = json_decode((string)(((object)$answer)->json ?? ''))->condition_customform ?? [];
+                if (
+                    customform_places::find_key($customformdata) !== null
+                    && !customform_places::is_adjustable_in_cart($customformdata)
+                ) {
+                    return false;
+                }
                 if (!empty($settings->maxanswers)) {
                     $currentlybooked = enrollink::return_number_of_booked_licenses_from_booking_answer((object)$answer);
                     $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());
                     // User may adjust up to what's free plus what they already hold.
                     if ($nritems > $freeonlist + $currentlybooked) {
+                        return false;
+                    }
+                }
+                // On a slot booking option the places also have to fit on the reserved slots.
+                if (!empty($settings->slotconfig)) {
+                    $ranges = [];
+                    foreach (slot_answer::get_slot_data((object)$answer)['slots'] ?? [] as $slot) {
+                        $ranges[] = [(int)$slot['start'], (int)$slot['end']];
+                    }
+                    $answerid = (int)(((object)$answer)->baid ?? 0);
+                    if (!empty($ranges) && $nritems > slot_availability::get_free_seats($itemid, $ranges, [$answerid])) {
                         return false;
                     }
                 }

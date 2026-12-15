@@ -25,6 +25,8 @@
 namespace mod_booking\local;
 
 use context_module;
+use local_wunderbyte_table\wunderbyte_table;
+use mod_booking\singleton_service;
 use moodle_exception;
 
 /**
@@ -138,5 +140,47 @@ class option_edit_access {
         if (!self::can_edit_option($cmid, $optionid, $copyoptionid)) {
             throw new moodle_exception('nopermissions');
         }
+    }
+
+    /**
+     * The audience "users who may edit this booking option", for tables that are shown in the
+     * option form and reloaded by their hash afterwards (e.g. the list of recent updates).
+     *
+     * @param int $optionid
+     * @return array with the keys callback and args, for wunderbyte_table::declare_access_by_callback()
+     */
+    public static function get_table_access(int $optionid): array {
+        return [
+            'callback' => [self::class, 'table_access_callback'],
+            'args' => ['optionid' => $optionid],
+        ];
+    }
+
+    /**
+     * Access check of the tables of the option form, called by the table for the current user.
+     * The booking instance is taken from the option, so the right to edit is checked where the option lives.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args optionid, see get_table_access()
+     * @return bool
+     */
+    public static function table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/booking/lib.php');
+
+        $optionid = (int)($args['optionid'] ?? 0);
+        if ($optionid <= 0) {
+            return false;
+        }
+        $cmid = (int)(singleton_service::get_instance_of_booking_option_settings($optionid)->cmid ?? 0);
+        if (empty($cmid)) {
+            // The option does not exist any more, or it is a template without a booking instance.
+            return false;
+        }
+        $context = context_module::instance($cmid, IGNORE_MISSING);
+        if (empty($context)) {
+            return false;
+        }
+        return self::can_edit_option_in_context($context, $optionid);
     }
 }

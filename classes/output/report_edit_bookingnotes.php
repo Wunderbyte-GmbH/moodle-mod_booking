@@ -57,10 +57,8 @@ class report_edit_bookingnotes implements renderable, templatable {
      * @param array $data
      */
     public function __construct(array $data) {
-        $this->note = $data['note'];
-        if (empty($data['note'])) {
-            $this->note = " ";
-        }
+        // An empty note stays empty: the template shows a placeholder to add one.
+        $this->note = (string) ($data['note'] ?? '');
         $this->displayvalue = $data['note'];
         $this->baid = $data['baid'];
         $this->editable = $data['editable'];
@@ -79,7 +77,10 @@ class report_edit_bookingnotes implements renderable, templatable {
             return ['displayvalue' => (string) $this->displayvalue];
         }
 
-        return ['note' => $this->note, 'baid' => $this->baid,
+        return [
+            'editable' => true,
+            'note' => $this->note,
+            'baid' => $this->baid,
         ];
     }
 }

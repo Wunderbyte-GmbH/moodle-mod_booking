@@ -38,6 +38,7 @@ use mod_booking\elective;
 use mod_booking\event\booking_debug;
 use mod_booking\event\bookinganswer_presencechanged;
 use mod_booking\event\bookinganswer_notesedited;
+use mod_booking\local\autocreateoption;
 use mod_booking\local\calendar\calendar_helper;
 use mod_booking\local\certificateclass;
 use mod_booking\local\certificate_conditions\certificate_conditions;
@@ -46,6 +47,9 @@ use mod_booking\local\user_course_state;
 use mod_booking\local\checkanswers\checkanswers;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\local\search\reindex;
+use mod_booking\local\sync\completionsync;
+use mod_booking\local\sync\enrolmentsync;
+use mod_booking\local\slotbooking\slot_calendar;
 use mod_booking\option\fields\certificate;
 use mod_booking\output\view;
 use mod_booking\singleton_service;
@@ -186,6 +190,10 @@ class mod_booking_observer {
                 $DB->delete_records('event', ['id' => $record->eventid]);
                 $DB->delete_records('booking_userevents', ['id' => $record->id]);
             }
+
+            // A user can hold more than one booking of a slot option. The events of the bookings that
+            // are still active were just deleted as well, so they are created again.
+            slot_calendar::sync_user_events((int)$optionid, (int)$userid);
         };
 
         $optionid = $event->objectid;
@@ -195,6 +203,27 @@ class mod_booking_observer {
         // Not gated on is_enabled() so tickets created earlier are still invalidated after the feature is turned off.
         // cancel_ticket() is a safe no-op when the user holds no valid ticket.
         ticket_manager::cancel_ticket((int) $event->objectid, (int) $event->relateduserid);
+    }
+
+    /**
+     * Slots of a booking were booked, moved or released: rebuild the user's calendar events of the slot option.
+     *
+     * The booked times of a slot option live in its booking answers, so every change of them has to reach
+     * the user's calendar. All three slot events carry the option (other['optionid']) and the booked user.
+     * A moved slot also needs its reminders (rules with the date field "Start of every booked slot") at the
+     * new time, so the time-based rules run again for this user. The reminder of the old time is not sent,
+     * because the rule checks again before sending. Booking runs the rules anyway, releasing needs no new one.
+     *
+     * @param \core\event\base $event bookinganswer_slotbooked, bookinganswer_slotmoved or bookinganswer_slotcancelled
+     * @return void
+     */
+    public static function bookinganswer_slots_changed(\core\event\base $event) {
+        $optionid = (int)($event->other['optionid'] ?? 0);
+        slot_calendar::sync_user_events($optionid, (int)$event->relateduserid);
+
+        if ($event instanceof \mod_booking\event\bookinganswer_slotmoved && !empty($optionid)) {
+            rules_info::execute_rules_for_option($optionid, (int)$event->relateduserid);
+        }
     }
 
     /**
@@ -333,8 +362,10 @@ class mod_booking_observer {
             $event->objectid
         );
 
-        $cmid = $event->contextinstanceid;
-        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        // The event can come from the context of another instance (e.g. while an option is moved),
+        // so the course module comes from the option.
+        $cmid = (int)($settings->cmid ?: $event->contextinstanceid);
+        $bookingoption = singleton_service::get_instance_of_booking_option($cmid, (int)$optionid);
 
         $users = $bookingoption->get_all_users_booked();
         foreach ($users as $user) {
@@ -526,6 +557,16 @@ class mod_booking_observer {
 
         self::user_course_state_changed($event);
 
+        // Booking instances that link the course's category with the completion sync on: the booking in the option
+        // of the course is completed with the completion date of the course. Runs before the site-wide setting
+        // below, which would complete the same answer with the current date.
+        $timecompleted = (int)$DB->get_field('course_completions', 'timecompleted', ['id' => $event->objectid]);
+        $syncedanswerids = completionsync::handle_course_completed(
+            (int) $event->courseid,
+            (int) $event->relateduserid,
+            $timecompleted
+        );
+
         // Check if there is an associated booking_answer with status 'booked' for the userid and courseid.
         $sql = 'SELECT ba.id, ba.userid, bo.courseid, ba.optionid, ba.completed
                 FROM {booking_answers} ba
@@ -563,6 +604,9 @@ class mod_booking_observer {
         if (!empty($bookedanswers) && get_config('booking', 'automaticbookingoptioncompletion')) {
             require_once($CFG->dirroot . '/mod/booking/lib.php');
             foreach ($bookedanswers as $bookedanswer) {
+                if (in_array((int) $bookedanswer->id, $syncedanswerids, true)) {
+                    continue;
+                }
                 $settings = singleton_service::get_instance_of_booking_option_settings($bookedanswer->optionid);
                 $bookingoption = singleton_service::get_instance_of_booking_option($settings->cmid, $settings->id);
                 if (empty($bookedanswer->completed)) {
@@ -641,49 +685,9 @@ class mod_booking_observer {
      * @param template_switched $event
      */
     public static function template_switched(template_switched $event) {
-        $data = $event->get_data();
-        $encodedtable = $data["other"]["tablecachehash"];
-        $template = $data["other"]["template"];
-        $viewparam = $data["other"]["viewparam"];
-        // Only apply this for Booking templates!
-        if (
-            !empty($encodedtable)
-            && in_array($template, [
-                'mod_booking/table_list',
-                'mod_booking/table_cards',
-            ])
-        ) {
-            $table = wunderbyte_table::instantiate_from_tablecache_hash($encodedtable);
-            $columns = array_keys($table->columns);
-            unset($columns['id']);
-
-            // Important: Unset old template data, before switching!
-            $table->unset_template_data();
-
-            switch ($viewparam) {
-                case 1: // MOD_BOOKING_VIEW_PARAM_CARDS.
-                    view::generate_table_for_cards($table, $columns);
-                    break;
-                case 2: // MOD_BOOKING_VIEW_PARAM_LIST_IMG_LEFT.
-                    $table->set_template_data('showheaderimageleft', true);
-                    view::generate_table_for_list($table, $columns);
-                    break;
-                case 3: // MOD_BOOKING_VIEW_PARAM_LIST_IMG_RIGHT.
-                    $table->set_template_data('showheaderimageright', true);
-                    view::generate_table_for_list($table, $columns);
-                    break;
-                case 4: // MOD_BOOKING_VIEW_PARAM_LIST_IMG_LEFT_HALF.
-                    $table->set_template_data('showheaderimagelefthalf', true);
-                    view::generate_table_for_list($table, $columns);
-                    break;
-                case 0: // MOD_BOOKING_VIEW_PARAM_LIST.
-                default:
-                    $table->set_template_data('noheaderimage', true);
-                    view::generate_table_for_list($table, $columns);
-                    break;
-            }
-            $table->return_encoded_table(true);
-        }
+        // Nothing to do. The choice is stored for the user by the table itself, and the columns are
+        // arranged for the chosen view on every request, see bookingoptions_wbtable::apply_template_layout().
+        // The cached table definition is shared by all users and must not be changed here.
     }
 
     /**
@@ -834,5 +838,58 @@ class mod_booking_observer {
      */
     public static function course_updated(\core\event\course_updated $event): void {
         reindex::mark_options_of_connected_course_modified((int) $event->objectid);
+    }
+
+    /**
+     * Observer for the course_created event.
+     *
+     * A booking instance can link a course category: every course created there gets a booking option. The
+     * observer only checks a cached map and queues an adhoc task, see \mod_booking\local\autocreateoption.
+     *
+     * @param \core\event\course_created $event
+     * @return void
+     */
+    public static function course_created(\core\event\course_created $event): void {
+        autocreateoption::handle_new_course((int) $event->objectid);
+    }
+
+    /**
+     * Observer for the course_restored event.
+     *
+     * Restoring, duplicating and copying into a new course does not fire course_created, only this event.
+     * Restores into an existing course (e.g. the upload course tool) are ignored.
+     *
+     * @param \core\event\course_restored $event
+     * @return void
+     */
+    public static function course_restored(\core\event\course_restored $event): void {
+        global $CFG;
+
+        if (!class_exists('backup')) {
+            require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
+        }
+        if ((int) ($event->other['target'] ?? -1) !== backup::TARGET_NEW_COURSE) {
+            return;
+        }
+        $iscopy = (int) ($event->other['mode'] ?? -1) === backup::MODE_COPY;
+        autocreateoption::handle_new_course(
+            (int) $event->objectid,
+            (int) ($event->other['originalcourseid'] ?? 0),
+            $iscopy
+        );
+    }
+
+    /**
+     * Observer for the user_enrolment_created, _updated and _deleted events.
+     *
+     * Users enrolled in a course are booked into the option that was auto-created for it, and removed again when
+     * they have no enrolment left. The observer only checks a cached set of courses and queues one task per
+     * course, see \mod_booking\local\sync\enrolmentsync.
+     *
+     * @param \core\event\base $event
+     * @return void
+     */
+    public static function course_enrolment_sync(\core\event\base $event): void {
+        enrolmentsync::handle_enrolment_event((int) $event->courseid);
     }
 }

@@ -25,6 +25,7 @@ use mod_booking\booking_rules\booking_rule;
 use mod_booking\booking_rules\conditions_info;
 use mod_booking\booking_rules\optionfield_filter;
 use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\local\slotbooking\slot_rule_times;
 use mod_booking\option\fields\applybookingrules;
 use mod_booking\singleton_service;
 use MoodleQuickForm;
@@ -110,6 +111,7 @@ class rule_daysbefore implements booking_rule {
             'coursestarttime' => get_string('ruleoptionfieldcoursestarttime', 'mod_booking'),
             'courseendtime' => get_string('ruleoptionfieldcourseendtime', 'mod_booking'),
             'optiondatestarttime' => get_string('ruleoptionfieldoptiondatestarttime', 'mod_booking'),
+            slot_rule_times::DATEFIELD => get_string('ruleoptionfieldslotstarttime', 'mod_booking'),
             'bookingopeningtime' => get_string('ruleoptionfieldbookingopeningtime', 'mod_booking'),
             'bookingclosingtime' => get_string('ruleoptionfieldbookingclosingtime', 'mod_booking'),
             'selflearningcourseenddate' => get_string('ruleoptionfieldselflearningcourseenddate', 'mod_booking'),
@@ -473,6 +475,10 @@ class rule_daysbefore implements booking_rule {
 
                 $joinoptiondates = "JOIN {booking_optiondates} bod ON bo.id = bod.optionid";
                 break;
+            case slot_rule_times::DATEFIELD:
+                // Start of every booked slot: the slot options here, the slots of each user below.
+                slot_rule_times::apply_to_sql($sql, $params);
+                break;
             default:
                 $sql->select = "bo.id optionid, cm.id cmid, bo." . $ruledata->datefield . " datefield";
 
@@ -509,6 +515,13 @@ class rule_daysbefore implements booking_rule {
         $sqlstring = "SELECT $sql->select FROM $sql->from WHERE $sql->where";
 
         $records = $DB->get_records_sql($sqlstring, $params);
+
+        // Start of every booked slot: one record per booked slot of each user. Same time filter
+        // as the SQL of the other date fields (one hour of tolerance), not in testmode.
+        if ($ruledata->datefield === slot_rule_times::DATEFIELD) {
+            $earlieststart = $testmode ? 0 : time() - 3600 + DAYSECS * (int)$ruledata->days;
+            return slot_rule_times::expand_records($records, $earlieststart);
+        }
 
         // Session slot options: a user is only reminded of the sessions (slots) they booked.
         return slot_answer::filter_session_records($records);

@@ -26,6 +26,7 @@ namespace mod_booking\booking_answers;
 
 use context_system;
 use core\exception\moodle_exception;
+use local_wunderbyte_table\filters\types\datepicker;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\booking_option_settings;
 use mod_booking\customfield\booking_handler;
@@ -65,6 +66,86 @@ class scope_base {
     public function return_cols_for_tables(int $statusparam, int $scopeid = 0): array {
         // Actual implementation in subclasses.
         return [];
+    }
+
+    /**
+     * Start and end of a booking option ([columnkey => header]), shown for every row in the scopes
+     * that list several booking options (system, course and instance scope, both views):
+     * - coursestarttime: the start of the first date of the booking option.
+     * - courseendtime: the end of the last date of the booking option.
+     * Both are empty for booking options without dates (e.g. self-paced courses).
+     *
+     * @return array
+     */
+    public static function option_time_columns(): array {
+        return [
+            'coursestarttime' => get_string('coursestarttime', 'mod_booking'),
+            'courseendtime' => get_string('courseendtime', 'mod_booking'),
+        ];
+    }
+
+    /**
+     * All columns of the Bookings tracker that hold a moment and can be filtered by a period
+     * ([columnkey => header]). Every one of them is a timestamp in the query of the scopes that show it.
+     * Not part of it: start and end of a booked slot and date fields of the user profile, which are
+     * read from a JSON or a text and therefore cannot be compared in the database.
+     *
+     * @return array
+     */
+    public static function date_filter_columns(): array {
+        return self::option_time_columns() + [
+            'timebooked' => get_string('bookingdate', 'mod_booking'),
+            'timecreated' => get_string('timecreated', 'mod_booking'),
+            'timemodified' => get_string('timemodified', 'mod_booking'),
+            'completeddate' => get_string('completeddate', 'mod_booking'),
+        ];
+    }
+
+    /**
+     * Adds a "from - to" date filter for every date column the table shows, in the order of the
+     * columns, so a (potentially very long) table can be narrowed down to a period. Tables without
+     * a date column stay as they are.
+     *
+     * The datepicker filter of local_wunderbyte_table compares two columns with a time span. We name the
+     * same column twice, so both ends of the span apply to it; with "within" as the only operation this
+     * is: column >= start AND column <= end. Rows without a value in the column (e.g. no booking date
+     * on the waiting list, a booking option without dates) are not part of any period.
+     *
+     * The second column must not be left out: the JavaScript of the filter then clears all other
+     * filters of the table whenever the span changes, so two date filters could not be combined.
+     *
+     * @param wunderbyte_table $table
+     * @param array $columns the keys of the columns of the table
+     * @param array $headers the headers of these columns, in the same order; they name the filters
+     * @return void
+     */
+    protected function add_date_filters(wunderbyte_table $table, array $columns, array $headers = []): void {
+        $columns = array_values($columns);
+        $headers = array_values($headers);
+        $datecolumns = self::date_filter_columns();
+
+        $added = false;
+        foreach ($columns as $index => $column) {
+            if (!isset($datecolumns[$column])) {
+                continue;
+            }
+            // The filter has the name of its column, so users find it under the header they see.
+            $label = (string)($headers[$index] ?? $datecolumns[$column]);
+            $datepicker = new datepicker($column, $label, $column, $label);
+            $datepicker->add_options(
+                'in between',
+                '<',
+                get_string('apply_filter', 'local_wunderbyte_table'),
+                'now - 1 month',
+                'now',
+                ['within']
+            );
+            $table->add_filter($datepicker);
+            $added = true;
+        }
+        if ($added) {
+            $table->showfilterontop = true;
+        }
     }
 
     /**
@@ -176,6 +257,96 @@ class scope_base {
      */
     public function has_capability_in_scope($scopeid, $capability) {
         return has_capability($capability, context_system::instance());
+    }
+
+    /**
+     * Whether the current user may load the table with the booked users of this scope.
+     * This is the rule of the pages that show the table. The default is the capability to
+     * manage booked users in the context of the scope.
+     *
+     * @param int $scopeid optionid | optiondateid | cmid | courseid | 0
+     * @return bool
+     */
+    public function user_can_load_users_table(int $scopeid): bool {
+        return (bool)$this->has_capability_in_scope($scopeid, 'mod/booking:managebookedusers');
+    }
+
+    /**
+     * Declares on the table who may load it. The table is cached and reloaded by its hash
+     * (paging, filters, lazy loading), so the table itself has to know its audience.
+     *
+     * @param wunderbyte_table $table
+     * @param int $scopeid optionid | optiondateid | cmid | courseid | 0
+     * @return void
+     */
+    public function declare_users_table_access(wunderbyte_table $table, int $scopeid): void {
+        $access = $this->get_users_table_access($scopeid);
+        $table->declare_access_by_callback($access['callback'], $access['args']);
+    }
+
+    /**
+     * The audience of the tables of this scope, built for the current user.
+     *
+     * @param int $scopeid optionid | optiondateid | cmid | courseid | 0
+     * @return array with the keys callback and args, for wunderbyte_table::declare_access_by_callback()
+     */
+    public function get_users_table_access(int $scopeid): array {
+        return [
+            'callback' => [self::class, 'users_table_access_callback'],
+            'args' => [
+                'scope' => static::return_classname(),
+                'scopeid' => $scopeid,
+                // The rows can be limited to the users the current user may see (e.g. the own team).
+                // A table is only delivered to users with the same limit as the user it was built for.
+                'restriction' => $this->get_answers_restriction_fingerprint($scopeid),
+            ],
+        ];
+    }
+
+    /**
+     * Access check of the tables with the booked users, called by the table for the current user.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args scope, scopeid and restriction, see declare_users_table_access()
+     * @return bool
+     */
+    public static function users_table_access_callback(wunderbyte_table $table, array $args): bool {
+        $class = __NAMESPACE__ . '\\scopes\\' . (string)($args['scope'] ?? '');
+        if (!class_exists($class) || !is_subclass_of($class, self::class)) {
+            return false;
+        }
+        $scopeid = (int)($args['scopeid'] ?? 0);
+
+        try {
+            /** @var scope_base $scopeclass */
+            $scopeclass = new $class();
+            if (!$scopeclass->user_can_load_users_table($scopeid)) {
+                return false;
+            }
+            return hash_equals(
+                (string)($args['restriction'] ?? ''),
+                $scopeclass->get_answers_restriction_fingerprint($scopeid)
+            );
+        } catch (\Throwable $e) {
+            // The option, instance or course of the table does not exist any more.
+            return false;
+        }
+    }
+
+    /**
+     * Identifies the limit of the visible booking answers for the current user, see
+     * get_answers_restriction_sql(). Empty when the current user is not restricted.
+     *
+     * @param int $scopeid optionid | optiondateid | cmid | courseid | 0
+     * @return string
+     */
+    public function get_answers_restriction_fingerprint(int $scopeid): string {
+        $userids = answersrestriction::get_visible_user_ids($this, $scopeid);
+        if ($userids === null) {
+            return '';
+        }
+        sort($userids);
+        return sha1(implode(',', $userids));
     }
 
     /**

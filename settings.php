@@ -62,11 +62,15 @@ $ADMIN->add(
     )
 );
 
+// Naming: every page of the category starts with "Booking: " (pages of booking extensions with
+// "Booking extension: "), so the pages are recognised on the overview of all plugin settings
+// (admin/search.php) and in the search. Strings that are also used as headings or link texts do not
+// carry the prefix themselves, they get it here through the string "adminpagename".
 // The PRO activation has a page of its own, so that it opens the category, followed by the links to
 // the other booking pages and only then by the general settings.
 $licensesettings = new admin_settingpage(
     'modbookinglicense',
-    get_string('licensekeycfg', 'mod_booking')
+    get_string('adminpagename', 'mod_booking', get_string('licensekeycfg', 'mod_booking'))
 );
 $ADMIN->add('modbookingfolder', $licensesettings);
 
@@ -86,11 +90,7 @@ $ADMIN->add(
     'modbookingfolder',
     new admin_externalpage(
         'modbookingoptionformconfig',
-        get_string(
-            'booking',
-            'mod_booking'
-        ) . ": " .
-        get_string('optionformconfig', 'mod_booking'),
+        get_string('adminpagename', 'mod_booking', get_string('optionformconfig', 'mod_booking')),
         new moodle_url('/mod/booking/optionformconfig.php', [
             'cmid' => 0,
         ])
@@ -137,7 +137,7 @@ $ADMIN->add(
     'modbookingfolder',
     new admin_externalpage(
         'modbookingmanagecustomfieldoptions',
-        get_string('managecustomfieldoptions', 'mod_booking'),
+        get_string('adminpagename', 'mod_booking', get_string('managecustomfieldoptions', 'mod_booking')),
         new moodle_url('/mod/booking/managecustomfieldoptions.php'),
         'mod/booking:managecustomfieldoptions'
     )
@@ -156,7 +156,7 @@ $ADMIN->add(
     'modbookingfolder',
     new admin_externalpage(
         'modbookingeditrules',
-        get_string('bookingrules', 'mod_booking'),
+        get_string('adminpagename', 'mod_booking', get_string('bookingrules', 'mod_booking')),
         new moodle_url('/mod/booking/edit_rules.php')
     )
 );
@@ -165,7 +165,7 @@ $ADMIN->add(
     'modbookingfolder',
     new admin_externalpage(
         'modbookingbulkcheck',
-        get_string('bulkcheckparked', 'mod_booking'),
+        get_string('adminpagename', 'mod_booking', get_string('bulkcheckparked', 'mod_booking')),
         new moodle_url('/mod/booking/bulkcheck.php'),
         'mod/booking:managebulkcheck'
     )
@@ -175,7 +175,7 @@ $ADMIN->add(
     'modbookingfolder',
     new admin_externalpage(
         'modbookingbulkoperations',
-        get_string('bulkoperationspro', 'mod_booking'),
+        get_string('adminpagename', 'mod_booking', get_string('bulkoperationspro', 'mod_booking')),
         new moodle_url('/mod/booking/bulkoperations.php'),
         'mod/booking:executebulkoperations'
     )
@@ -186,7 +186,7 @@ if (!empty(get_config('booking', 'certificateoptions'))) {
         'modbookingfolder',
         new admin_externalpage(
             'modbookingeditcertificateconditions',
-            get_string('certificateconditions', 'mod_booking'),
+            get_string('adminpagename', 'mod_booking', get_string('certificateconditions', 'mod_booking')),
             new moodle_url('/mod/booking/edit_certificateconditions.php')
         )
     );
@@ -218,6 +218,9 @@ $conditionssettings = new admin_settingpage(
 );
 $ADMIN->add('modbookingfolder', $conditionssettings);
 
+// Core names the main settings page after the plugin ("Booking"), like the category it is listed in.
+// Every page of the category starts with "Booking: ", so this one says what it holds.
+$settings->visiblename = get_string('adminpagename', 'mod_booking', get_string('generalsettings', 'mod_booking'));
 $ADMIN->add('modbookingfolder', $settings);
 
 if ($ADMIN->fulltree) {
@@ -598,6 +601,18 @@ if ($ADMIN->fulltree) {
             'generalsettings',
             get_string('generalsettings', 'mod_booking'),
             ''
+        )
+    );
+
+    // Whether the attachments of booking options are public material of the catalogue. Until this
+    // setting existed they were delivered to everybody, so a site that already has booking options
+    // keeps this behaviour by default. A new installation starts with the safe value.
+    $settings->add(
+        new admin_setting_configcheckbox(
+            'booking/optionattachmentspublic',
+            get_string('optionattachmentspublic', 'mod_booking'),
+            get_string('optionattachmentspublic_desc', 'mod_booking'),
+            $DB->record_exists('booking_options', []) ? 1 : 0
         )
     );
 
@@ -1872,6 +1887,17 @@ if ($ADMIN->fulltree) {
                 PARAM_INT
             )
         );
+        // Slot booking: site default for the minimum notice before slot start for new bookings
+        // (minutes, 0 = none). Booking instances and options can override this.
+        $settings->add(
+            new admin_setting_configtext(
+                'booking/slot_booking_notice_minutes',
+                get_string('slot_booking_notice_minutes', 'mod_booking'),
+                get_string('slot_booking_notice_minutes_desc', 'mod_booking'),
+                0,
+                PARAM_INT
+            )
+        );
     } else {
         $settings->add(
             new admin_setting_heading(
@@ -2119,6 +2145,18 @@ if ($ADMIN->fulltree) {
         cache_helper::purge_by_event('changesinwunderbytetable');
     });
     $settings->add($waitinglistshowplaceonwaitinglist);
+
+    $waitinglistsortonlyinoption = new admin_setting_configcheckbox(
+        'booking/waitinglistsortonlyinoption',
+        get_string('waitinglistsortonlyinoption', 'mod_booking'),
+        get_string('waitinglistsortonlyinoption_desc', 'mod_booking'),
+        0
+    );
+    $waitinglistsortonlyinoption->set_updatedcallback(function () {
+        cache_helper::purge_by_event('setbackencodedtables');
+        cache_helper::purge_by_event('changesinwunderbytetable');
+    });
+    $settings->add($waitinglistsortonlyinoption);
 
     $settings->add(
         new admin_setting_configcheckbox(
@@ -2800,6 +2838,18 @@ if ($ADMIN->fulltree) {
                 get_string('showsubbookings', 'mod_booking'),
                 '',
                 0
+            )
+        );
+
+        // Maximum number of persons for every additional person subbooking without its own maximum.
+        $settings->add(
+            new admin_setting_configtext(
+                'booking/subbookingadditionalpersonmaxpersons',
+                get_string('subbookingadditionalpersonmaxpersonssetting', 'mod_booking'),
+                get_string('subbookingadditionalpersonmaxpersonssetting_desc', 'mod_booking'),
+                \mod_booking\subbookings\sb_types\subbooking_additionalperson::DEFAULT_MAXPERSONS,
+                '/^[1-9][0-9]*$/',
+                5
             )
         );
     } else {

@@ -30,6 +30,7 @@ use mod_booking\booking_option_settings;
 use mod_booking\semester;
 use mod_booking\singleton_service;
 use mod_booking\local\slotbooking\buffer_math;
+use mod_booking\local\slotbooking\slot_notice_policy;
 use mod_booking\local\slotbooking\slot_validity;
 use mod_booking\option\field_base;
 use mod_booking\option\type_resolver;
@@ -372,6 +373,25 @@ class slotbooking extends field_base {
         $mform->addHelpButton('slot_allow_self_rebooking', 'slot_allow_self_rebooking', 'mod_booking');
         $mform->hideIf('slot_allow_self_rebooking', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
 
+        // Hint when the booking instance lets participants cancel, but this option does not allow rebooking:
+        // then participants can only cancel the whole booking, not single slots, and cannot move slots.
+        // Easy to miss, because the buttons are simply not shown. Hidden as soon as the box is ticked.
+        $bookingid = (int)($formdata['bookingid'] ?? 0);
+        if (empty($bookingid) && $currentoptionid > 0) {
+            $bookingid = (int)($settings->bookingid ?? 0);
+        }
+        $bookingsettings = !empty($bookingid) ? singleton_service::get_instance_of_booking_settings_by_bookingid($bookingid) : null;
+        if (!empty($bookingsettings) && (int)($bookingsettings->cancancelbook ?? 0) === 1) {
+            $mform->addElement(
+                'static',
+                'slot_allow_self_rebooking_hint',
+                '',
+                '<div class="alert alert-info">' . get_string('slot_allow_self_rebooking_hint', 'mod_booking') . '</div>'
+            );
+            $mform->hideIf('slot_allow_self_rebooking_hint', 'slot_allow_self_rebooking', 'checked');
+            $mform->hideIf('slot_allow_self_rebooking_hint', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
+        }
+
         // Relative per-slot deadline (minutes, signed) governing both move and cancel.
         // '' = inherit the instance/plugin default. Applies to slot booking regardless of the
         // rebooking opt-in, because it also gates self-cancellation.
@@ -395,6 +415,18 @@ class slotbooking extends field_base {
         $mform->setDefault('slot_change_deadline_minutes', '');
         $mform->addHelpButton('slot_change_deadline_minutes', 'slot_change_deadline_minutes', 'mod_booking');
         $mform->hideIf('slot_change_deadline_minutes', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
+
+        // Minimum notice before slot start for new bookings (minutes). '' = inherit the
+        // instance/plugin default.
+        $mform->addElement(
+            'select',
+            'slot_booking_notice_minutes',
+            get_string('slot_booking_notice_minutes', 'mod_booking'),
+            slot_notice_policy::get_select_options()
+        );
+        $mform->setDefault('slot_booking_notice_minutes', '');
+        $mform->addHelpButton('slot_booking_notice_minutes', 'slot_booking_notice_minutes', 'mod_booking');
+        $mform->hideIf('slot_booking_notice_minutes', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
 
         // Warmup/cooldown buffer: blocks time before/after a slot's core time for
         // preparation/follow-up. 0 (the default) disables the respective buffer.
@@ -624,6 +656,11 @@ class slotbooking extends field_base {
         $record->change_deadline_minutes = ($deadlineraw === '' || $deadlineraw === null)
             ? null
             : (int)$deadlineraw;
+        // Minimum notice before slot start. '' (empty) means inherit and is stored as NULL.
+        $noticeraw = $formdata->slot_booking_notice_minutes ?? '';
+        $record->booking_notice_minutes = ($noticeraw === '' || $noticeraw === null)
+            ? null
+            : max(0, (int)$noticeraw);
         $record->buffer_warmup_minutes = max(0, (int)($formdata->slot_buffer_warmup_minutes ?? 0));
         $record->buffer_cooldown_minutes = max(0, (int)($formdata->slot_buffer_cooldown_minutes ?? 0));
         $combinationmode = (string)($formdata->slot_buffer_combination_mode ?? buffer_math::MODE_SUMMED);
@@ -687,6 +724,7 @@ class slotbooking extends field_base {
             $setifmissing('slot_teachers_required', 0);
             $setifmissing('slot_allow_self_rebooking', 0);
             $setifmissing('slot_change_deadline_minutes', '');
+            $setifmissing('slot_booking_notice_minutes', '');
             $setifmissing('slot_buffer_warmup_minutes', 0);
             $setifmissing('slot_buffer_cooldown_minutes', 0);
             $setifmissing('slot_buffer_combination_mode', buffer_math::MODE_SUMMED);
@@ -726,6 +764,10 @@ class slotbooking extends field_base {
                     $setifmissing(
                         'slot_change_deadline_minutes',
                         $config->change_deadline_minutes === null ? '' : (int)$config->change_deadline_minutes
+                    );
+                    $setifmissing(
+                        'slot_booking_notice_minutes',
+                        ($config->booking_notice_minutes ?? null) === null ? '' : (int)$config->booking_notice_minutes
                     );
                     $setifmissing('slot_buffer_warmup_minutes', (int)($config->buffer_warmup_minutes ?? 0));
                     $setifmissing('slot_buffer_cooldown_minutes', (int)($config->buffer_cooldown_minutes ?? 0));
@@ -788,6 +830,7 @@ class slotbooking extends field_base {
         $data->slot_teachers_required = 0;
         $data->slot_allow_self_rebooking = 0;
         $data->slot_change_deadline_minutes = '';
+        $data->slot_booking_notice_minutes = '';
         $data->slot_buffer_warmup_minutes = 0;
         $data->slot_buffer_cooldown_minutes = 0;
         $data->slot_buffer_combination_mode = buffer_math::MODE_SUMMED;
@@ -832,6 +875,9 @@ class slotbooking extends field_base {
                 $data->slot_change_deadline_minutes = $config->change_deadline_minutes === null
                     ? ''
                     : (int)$config->change_deadline_minutes;
+                $data->slot_booking_notice_minutes = ($config->booking_notice_minutes ?? null) === null
+                    ? ''
+                    : (int)$config->booking_notice_minutes;
                 $data->slot_buffer_warmup_minutes = (int)($config->buffer_warmup_minutes ?? 0);
                 $data->slot_buffer_cooldown_minutes = (int)($config->buffer_cooldown_minutes ?? 0);
                 $data->slot_buffer_combination_mode = (string)($config->buffer_combination_mode ?? buffer_math::MODE_SUMMED);

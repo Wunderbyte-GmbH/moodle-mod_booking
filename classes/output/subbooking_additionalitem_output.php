@@ -27,6 +27,7 @@ namespace mod_booking\output;
 
 use mod_booking\booking_option_settings;
 use mod_booking\booking_subbookit;
+use mod_booking\singleton_service;
 use mod_booking\price;
 use renderer_base;
 use renderable;
@@ -55,6 +56,8 @@ class subbooking_additionalitem_output implements renderable, templatable {
 
         $data = [];
 
+        $user = empty($userid) ? null : singleton_service::get_instance_of_user($userid);
+
         // There might be more than one relevant subbooking to handle.
         foreach ($settings->subbookings as $subbooking) {
             // We only treat our kind of subbookings here.
@@ -66,9 +69,10 @@ class subbooking_additionalitem_output implements renderable, templatable {
                 continue;
             }
 
-            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id);
+            // The button and the price are for the user who books (e.g. the user a cashier books for).
+            $html = booking_subbookit::render_bookit_button($settings, $subbooking->id, $userid);
 
-            $subbookingdata = $settings->return_subbooking_option_information($subbooking->id);
+            $subbookingdata = $settings->return_subbooking_option_information($subbooking->id, $user);
 
             $subbookingdata['button'] = $html;
             $data['items'][] = $subbookingdata;

@@ -25,11 +25,15 @@
 namespace mod_booking\local\mobile;
 
 use cache;
+use mod_booking\local\pending_prebooking_data;
 
 /**
  * Cache helper for selected slot booking data.
  */
 class slotbookingstore {
+    /** @var string area of the slot selection in the data kept for reservations */
+    public const PENDINGAREA = 'slotbooking';
+
     /** @var int */
     protected $userid = 0;
 
@@ -89,6 +93,39 @@ class slotbookingstore {
      */
     public function delete_slotbooking_data(): void {
         $this->cache->delete($this->cachekey);
+    }
+
+    /**
+     * Slot selection to be written into a booking answer: from the cache or, if the cache entry is gone,
+     * from the data kept for a reservation (payment confirmed after the reservation expired).
+     *
+     * @return object|false
+     */
+    public function get_slotbooking_data_for_answer() {
+        $data = $this->get_slotbooking_data();
+        if (!empty($data)) {
+            return $data;
+        }
+        return pending_prebooking_data::get($this->userid, $this->optionid, self::PENDINGAREA);
+    }
+
+    /**
+     * Keep the slot selection of a reservation until the user is booked.
+     *
+     * @param object $data
+     * @return void
+     */
+    public function keep_for_reservation(object $data): void {
+        pending_prebooking_data::save($this->userid, $this->optionid, self::PENDINGAREA, $data);
+    }
+
+    /**
+     * Remove the slot selection kept for a reservation.
+     *
+     * @return void
+     */
+    public function delete_kept_data(): void {
+        pending_prebooking_data::delete($this->userid, $this->optionid, self::PENDINGAREA);
     }
 
     /**

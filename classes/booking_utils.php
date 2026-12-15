@@ -268,7 +268,9 @@ class booking_utils {
             return;
         }
 
-        $bo = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        // The option can have been moved to another instance in the meantime, so the course module comes from the option.
+        $optionsettings = singleton_service::get_instance_of_booking_option_settings((int)$optionid);
+        $bo = singleton_service::get_instance_of_booking_option((int)($optionsettings->cmid ?: $cmid), (int)$optionid);
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_cmid($cmid);
         $sendmail = $bookingsettings->sendmail ?? false;
 

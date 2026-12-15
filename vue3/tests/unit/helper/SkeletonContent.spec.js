@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Unit tests for the SkeletonContent Vue component.
+ * Unit tests for the FilterSearchbar Vue component.
  *
  * @package    mod_booking
  * @copyright  2024 Wunderbyte GmbH <info@wunderbyte.at>
@@ -22,22 +22,34 @@
  */
 
 import { mount } from '@vue/test-utils';
+import { createStore } from 'vuex';
 import SkeletonContent from '../../../components/helper/SkeletonContent.vue';
 
 describe('SkeletonContent', () => {
   it('renders with a random width and correct classes', () => {
-    const wrapper = mount(SkeletonContent);
+    const store = createStore({
+      state: {
+        strings: {
+          vuedashboardname: 'name',
+          vuedashboardcoursecount: 'coursecount',
+          vuedashboardpath: 'path',
+        },
+      },
+    });
+    const wrapper = mount(SkeletonContent, {
+      global: {
+        plugins: [store],
+      },
+    });
 
-    // Get the loading animation spans
+    // There is one loading animation for each of the three data items.
     const loadingAnimations = wrapper.findAll('.loading-animation');
+    expect(loadingAnimations.length).toBe(3);
 
-    // Check if there is a loading animation for each data item
-    expect(loadingAnimations.length).toBe(3); // Assuming there are three loading animations in the template
-
-    // Check if each loading animation has a valid random width
+    // Each loading animation has a valid random width like '10rem'.
     loadingAnimations.forEach((loadingAnimation) => {
       const width = loadingAnimation.element.style.width;
-      expect(width).toMatch(/^\d+\.?\d*rem$/); // Matches a valid width value like '10rem' or '5.5rem'
+      expect(width).toMatch(/^\d+\.?\d*rem$/);
     });
   });
 });

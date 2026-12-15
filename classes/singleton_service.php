@@ -25,6 +25,7 @@ use mod_booking\booking_option;
 use mod_booking\booking_option_settings;
 use mod_booking\booking_settings;
 use mod_booking\placeholders\placeholders_info;
+use moodle_exception;
 use stdClass;
 
 /**
@@ -463,6 +464,8 @@ class singleton_service {
 
         $instance = self::get_instance();
 
+        self::require_option_of_cm($cmid, $optionid);
+
         if (isset($instance->bookingoptions[$optionid])) {
             return $instance->bookingoptions[$optionid];
         } else {
@@ -474,6 +477,41 @@ class singleton_service {
                 return null;
             }
         }
+    }
+
+    /**
+     * A booking option belongs to exactly one booking instance. Callers that ask for an option
+     * together with the course module of another instance most probably took both ids from a
+     * request without checking that they belong together, and then check rights in the wrong
+     * instance. Such a call is refused: the option is neither built nor cached. Internal callers
+     * that only hold an option id take the course module from booking_option_settings->cmid.
+     *
+     * This is the one place that decides whether an option id and a course module id belong together.
+     * Pages and web services that receive both ids call it after they checked the rights in the course
+     * module, and before they do anything with the option. An option without a booking instance
+     * (a template, or an id that does not exist) passes, as there is no other instance it could belong to.
+     *
+     * @param int $cmid course module id the caller asks with
+     * @param int $optionid
+     * @return void
+     * @throws moodle_exception
+     */
+    public static function require_option_of_cm(int $cmid, int $optionid): void {
+        if (empty($cmid) || empty($optionid)) {
+            return;
+        }
+        $optioncmid = (int)(self::get_instance_of_booking_option_settings($optionid)->cmid ?? 0);
+        if (empty($optioncmid) || $optioncmid === $cmid) {
+            return;
+        }
+        throw new moodle_exception(
+            'invalidcoursemodule',
+            'error',
+            '',
+            null,
+            "The booking option $optionid belongs to the course module $optioncmid, but was requested with the "
+            . "course module $cmid. Rights that were checked in the course module $cmid do not count for this option."
+        );
     }
 
     /**

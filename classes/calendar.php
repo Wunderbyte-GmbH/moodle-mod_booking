@@ -436,7 +436,8 @@ class calendar {
             $user = singleton_service::get_instance_of_user($userid);
             $currentlang = force_current_language($user->lang);
 
-            $bookingoption = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+            // The course module comes from the option, as callers can pass on the one of another instance.
+            $bookingoption = singleton_service::get_instance_of_booking_option((int)($settings->cmid ?: $cmid), $optionid);
             // If the user is booked, we have a different kind of description.
             $bookedusers = $bookingoption->get_all_users_booked();
             $forbookeduser = isset($bookedusers[$userid]);

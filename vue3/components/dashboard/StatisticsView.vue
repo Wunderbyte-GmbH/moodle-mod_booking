@@ -31,8 +31,6 @@ ChartJS.register(
   Legend,
   Filler
 )
-import VueDatePicker from '@vuepic/vue-datepicker';
-import '@vuepic/vue-datepicker/dist/main.css';
 import "vue-select/dist/vue-select.css";
 import { useStore } from 'vuex'
 

@@ -901,13 +901,18 @@ class price {
      * Price class caches once determined prices and returns them quickly.
      * If no category identifier has been set, it will return the default price.
      *
+     * The price of an option includes what the booking form of the user adds to it (surcharges
+     * of a select, the number of places). Slot booking options apply their slot price rules to
+     * the plain price first and the booking form afterwards, so they ask for the plain price.
+     *
      * @param string $area
      * @param int $itemid
      * @param object|null $user
+     * @param bool $withcustomform false: the price without what the booking form adds to it
      *
      * @return array
      */
-    public static function get_price(string $area, int $itemid, ?object $user = null): array {
+    public static function get_price(string $area, int $itemid, ?object $user = null, bool $withcustomform = true): array {
 
         global $USER;
 
@@ -993,7 +998,7 @@ class price {
         }
 
         if (
-            $area === "option" && isset($price['price'])
+            $withcustomform && $area === "option" && isset($price['price'])
         ) {
             $customformstore = new customformstore($user->id, $itemid);
             $price['price'] = $customformstore->modify_price((float)$price['price'], $categoryidentifier);
@@ -1194,7 +1199,10 @@ class price {
                 // At this point, we have the general prices, but we might have a user specific camapaign override.
                 // Save the user specific prices.
                 if ($userid > 0) {
-                    self::apply_campaigns($itemid, $prices, $userid);
+                    // Like below (no cache), campaigns only apply to booking options and subbookings.
+                    if (self::campaigns_apply_to_area($area)) {
+                        self::apply_campaigns($itemid, $prices, $userid, $area);
+                    }
                     $cache->set($usercachekey, $cachedprices);
                 }
             } else {
@@ -1218,16 +1226,16 @@ class price {
                 }
 
                 // Here, we can first add the prices to campaigns that have no user specific data.
-                // Currently, we only have campaigns for booking options.
-                if ($area === 'option') {
+                // Campaigns apply to booking options and, if the campaign is set so, to subbookings.
+                if (self::campaigns_apply_to_area($area)) {
                     // Check if there are active campaigns.
                     // If yes, we need to apply the price factor.
                     // Save the general prices.
-                    self::apply_campaigns($itemid, $prices, 0);
+                    self::apply_campaigns($itemid, $prices, 0, $area);
                     $cache->set($cachekey, $prices);
 
                     if (isloggedin() && !isguestuser()) {
-                        self::apply_campaigns($itemid, $prices, $userid);
+                        self::apply_campaigns($itemid, $prices, $userid, $area);
                         $cache->set($usercachekey, $prices);
                     }
                 } else {
@@ -1362,16 +1370,45 @@ class price {
     }
 
     /**
+     * Returns true if campaigns can change the prices of this area.
+     * @param string $area
+     * @return bool
+     */
+    private static function campaigns_apply_to_area(string $area): bool {
+        return in_array($area, ['option', 'subbooking'], true);
+    }
+
+    /**
      * Apply the campaigns to the prices.
-     * @param int $itemid
+     * @param int $itemid the id of the booking option, or of the subbooking if the area is 'subbooking'
      * @param array $prices
      * @param int $userid
+     * @param string $area 'option' or 'subbooking'
      * @return void
      */
-    public static function apply_campaigns(int $itemid, array &$prices, $userid = 0) {
+    public static function apply_campaigns(int $itemid, array &$prices, $userid = 0, string $area = 'option') {
+        global $DB;
 
         $campaigns = campaigns_info::get_all_campaigns();
-        $settings = singleton_service::get_instance_of_booking_option_settings($itemid);
+        $optionid = $itemid;
+
+        if ($area === 'subbooking') {
+            // Only campaigns which are set to apply to subbookings change the price of a subbooking.
+            $campaigns = array_filter(
+                $campaigns,
+                fn(booking_campaign $campaign) => $campaign->applies_to_subbookings()
+            );
+            if (empty($campaigns)) {
+                return;
+            }
+            // The campaign conditions (e.g. the booking option field) are checked on the option of the subbooking.
+            $optionid = (int)$DB->get_field('booking_subbooking_options', 'optionid', ['id' => $itemid]);
+            if (empty($optionid)) {
+                return;
+            }
+        }
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         // First we run through all campaigns with no user specific prices.
         foreach ($campaigns as $camp) {
             /** @var booking_campaign $campaign */
@@ -1382,7 +1419,7 @@ class price {
             if ($campaign->user_specific_price() !== $userspecificprice) {
                 continue;
             }
-            if ($campaign->campaign_is_active($itemid, $settings)) {
+            if ($campaign->campaign_is_active($optionid, $settings)) {
                 foreach ($prices as &$price) {
                     $price->price = $campaign->get_campaign_price((float)$price->price, $userid);
                     // Render all prices to 2 fixed decimals.

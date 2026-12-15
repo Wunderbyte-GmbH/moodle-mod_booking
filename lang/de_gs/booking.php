@@ -70,6 +70,20 @@ $string['allusersbooked'] = 'Alle {$a} Nutzer/innen wurden erfolgreich für dies
 $string['alwaysbookanyonealert'] = 'Sie haben Buchung mit der Einstellung <a href="{$a}" target="_blank">booking | alwaysbookanyone</a> so konfiguriert, dass immer alle Nutzer/innen aller Kurse gebucht werden können.';
 $string['approvalsettings_desc'] = 'Booking unterstützt verschiedene Bestätigungsprozesse, wenn Nutzer/innen sich ihre Buchungen bestätigen lassen müssen. Im Standardprozess können Trainer/innen die Anfragen über die Warteliste bestätigen. Andere Prozesse können über Bookingextension Subplugins nachgeladen werden.';
 $string['assignteachers'] = 'Lehrer/innen zuweisen:';
+$string['autocreateoption:connectedcourselocked'] = 'Diese Buchungsoption wurde automatisch für den Kurs "{$a}" erstellt. Sie kann nur mit diesem Kurs oder mit keinem Kurs verknüpft werden, sonst könnte die Synchronisation der Kurseinschreibungen Nutzer/innen dauerhaft gebucht und eingeschrieben lassen. Um einen anderen Kurs zu verwenden, duplizieren Sie die Buchungsoption.';
+$string['autocreateoption:syncnow:confirmnousers'] = 'Die in die Kurse eingeschriebenen Nutzer/innen werden nicht gebucht, weil "In den Kurs eingeschriebene Nutzer/innen in die erstellte Buchungsoption buchen" in den <a href="{$a}">Einstellungen der Buchungsinstanz</a> deaktiviert ist.';
+$string['autocreateoption:syncnow:confirmusers'] = 'Die in diese Kurse eingeschriebenen Nutzer/innen werden in die Buchungsoptionen gebucht, auch in die bereits zuvor automatisch erstellten Buchungsoptionen.';
+$string['autocreateoption:syncnow_desc'] = 'Erstellt die fehlenden Buchungsoptionen für die Kurse, die bereits im verknüpften Kursbereich liegen, und bucht, wenn oben aktiviert, die in diese Kurse eingeschriebenen Nutzer/innen. Es werden die gespeicherten Einstellungen verwendet, speichern Sie Ihre Änderungen also zuerst.';
+$string['autocreateoptionlinkcourse_help'] = 'Wenn aktiviert, wird die erstellte Buchungsoption mit dem neuen Kurs verknüpft, sodass Nutzer/innen, die die Option buchen, in den Kurs eingeschrieben werden. Wenn nicht aktiviert, wird die Buchungsoption ohne verknüpften Kurs erstellt.';
+$string['autocreateoptionsynccompletion_help'] = 'Schließt ein/e Nutzer/in einen Kurs des verknüpften Kursbereichs ab, wird die Buchung in der Buchungsoption dieses Kurses als abgeschlossen markiert - mit dem Abschlussdatum des Kurses. Das gilt für die Buchungsoption, die für den Kurs erstellt wurde (mit oder ohne verknüpften Kurs), und für jede andere Buchungsoption dieser Buchungsinstanz, die mit dem Kurs verknüpft ist. Eine bereits abgeschlossene Buchung wird nicht verändert. Nutzer/innen, die den Kurs schon vor ihrer Buchung abgeschlossen haben, erhalten den Abschluss durch die Synchronisation der Einschreibungen und durch "Verknüpften Kursbereich jetzt synchronisieren".';
+$string['autocreateoptionsyncenrolments'] = 'In den Kurs eingeschriebene Nutzer/innen in die erstellte Buchungsoption buchen';
+$string['autocreateoptionsyncenrolments_help'] = 'Nutzer/innen, die in einen Kurs der verknüpften Kategorie eingeschrieben sind, werden in die Buchungsoption gebucht, die für diesen Kurs erstellt wurde - egal über welche Einschreibemethode (manuell, Selbsteinschreibung, Kohortensynchronisation, Metalink, ...). Kurs-Bearbeiter/innen und Trainer/innen der Buchungsoption werden nicht gebucht. Die Buchungen ignorieren Limits, Bedingungen und Preise der Option und versenden keine Bestätigungsmail; die Buchungsregeln werden ausgeführt.
+
+Sobald eine Nutzerin oder ein Nutzer keine Einschreibung im Kurs mehr hat, wird die Buchung wieder entfernt, ohne Stornierungsmail. Eine gesperrte Einschreibung behält die Buchung. Buchungen, die Nutzer/innen selbst vorgenommen haben, werden nie entfernt. Wer die Buchung storniert hat, wird erst nach einer neuen Einschreibung wieder gebucht.
+
+Bei einem Selbstlernkurs (einer Option mit Dauer) endet der Zugang einer synchronisierten Nutzerin oder eines Nutzers nach Ablauf der Dauer, gerechnet ab der Buchung: Das Enddatum wird auf der bereits vorhandenen Einschreibung gesetzt. Das ist nur bei bearbeitbaren Einschreibemethoden möglich (manuell, Selbsteinschreibung). Wer über Kohortensynchronisation, Metalink oder eine andere synchronisierte Methode eingeschrieben wurde, behält den Zugang, den diese Methode gewährt.
+
+Die Buchung erfolgt kurz nach der Einschreibung durch einen Hintergrund-Task. Wird diese Einstellung später aktiviert, werden auch die bereits eingeschriebenen Nutzer/innen der Kurse bestehender, automatisch erstellter Optionen gebucht.';
 $string['autoenrol'] = 'Nutzer/innen automatisch in verknüpften Kurs einschreiben';
 $string['autoenrol_help'] = 'Falls ausgewählt werden Nutzer/innen automatisch in den Kurs eingeschrieben sobald sie die Buchung durchgeführt haben und wieder ausgetragen, wenn die Buchung storniert wird.';
 $string['availabilityconditionsstatecolumn_help'] = 'Wählen Sie aus, wie sich jede Verfügbarkeitsbedingung verhalten soll:<br><br>
@@ -80,6 +94,13 @@ $string['banusernames'] = 'Nutzer/innennamen ausschließen';
 $string['bocondallowedtobookininstanceanyways'] = 'Benutzer/innen dürfen auch ohne die Berechtigung \'<b>mod/booking:choose</b>\' buchen.<br>
 <div class=\'text-danger\'>Hinweis: Sowohl dieses als auch das darüberliegende Kästchen müssen angehakt sein, um dies zu aktivieren.</div>';
 $string['bocondalreadybookedfullavailable'] = 'Nutzer/in hat noch nicht gebucht';
+$string['bocondcustomformvalue_help'] = 'Was hier einzutragen ist, hängt vom Formulartyp ab:
+
+* **Text anzeigen**: Der Text, der im Buchungsformular angezeigt wird.
+* **Kurztext**, **Url**, **E-Mail**: Optional. Der Wert wird im Feld vorausgefüllt und kann beim Buchen überschrieben werden.
+* **Dropdown-Menü**: Eine Auswahlmöglichkeit pro Zeile, siehe Infobox unter dem Feld.
+* **Mehrere Nutzer/innen einschreiben**: Die voreingestellte Anzahl an Nutzer/innen. Sie kann beim Buchen geändert werden.
+* **Formulartypen von Booking-Erweiterungen**: Siehe Beschreibung der jeweiligen Erweiterung.';
 $string['bocondcustomuserprofilefieldfullnotavailable'] = 'Nur Benutzer/innen, bei denen das benutzerdefinierte Profilfeld
  {$a->profilefield} auf den Wert {$a->value} gesetzt ist, dürfen buchen.<br>Sie haben aber das Recht dennoch zu buchen.';
 $string['bocondenrolledincohorts'] = 'Benutzer/in ist in bestimmte(n) globale(n) Gruppe(n) eingeschrieben';
@@ -178,6 +199,7 @@ $string['bookingoptionbookedsameuserwaitinglistdesc'] = 'Nutzer/in mit ID {$a->u
 $string['bookingoptionbookedviaautoenroldesc'] = 'Nutzer/in mit ID {$a->userid} wurde in die Buchungsoption Nr. {$a->objectid} via Einschreibelink angemeldet';
 $string['bookingoptionconfirmed:description'] = 'Nutzer/in mit ID {$a->userid} hat Nutzer/in mit ID {$a->relateduserid} für die Buchung der Option Nr. {$a->objectid} freigeschaltet.';
 $string['bookingoptiondenied:description'] = 'Nutzer/in mit ID {$a->userid} hat Nutzer/in mit ID {$a->relateduserid} für die Buchung der Option Nr. {$a->objectid} verweigert.';
+$string['bookingoptionsfromconditionlist'] = 'Shortcode um alle abgeschlossenen Kurse einer Zertifikatsbedingung als Liste (type=ul, Standard) oder als Tabelle (type=table) zu rendern. Das Argument "fields" legt fest, was pro Buchungsoption in welcher Reihenfolge angezeigt wird: title, date (Abschlussdatum), teachers und die Kurznamen von benutzerdefinierten Feldern der Buchungsoption, z.B. fields=date,title,meinfeld,teachers. Mit headings=1 erhält die Tabelle eine Überschriftenzeile: benutzerdefinierte Felder mit ihrem Namen, die übrigen Felder mit „Buchungsoption“, „Abschlussdatum“ und „Referent/innen“. Die Spaltenbreiten der Tabelle richten sich nach der Länge der Texte; mit "widths" können sie in Prozent festgelegt werden, eine pro angezeigter Spalte, z.B. widths=30,50,20.';
 $string['bookingoptionupdateddesc'] = 'Nutzer/in mit ID "{$a->userid}" hat Buchungsoption "{$a->objectid}" aktualisiert.';
 $string['bookingplacesinfotextsinfo'] = 'Wählen Sie aus, wie die Platzverfügbarkeit für Nutzer/innen angezeigt werden soll.';
 $string['bookingpollurlteachers'] = 'Link zur Trainer/innen-Umfrage';
@@ -219,6 +241,9 @@ $string['cacheturnoffforbookinganswers'] = 'Caching der Antworten (der Buchungen
 $string['caladdascourseevent'] = 'Zum Kalender hinzufügen (nur für Teilnehmer/innen des Moodle-Kurses sichtbar)';
 $string['caladdassiteevent'] = 'Als Website-Termin hinzufügen (für alle Nutzer/innen der Website sichtbar)';
 $string['cancancelbookallow'] = 'Teilnehmer/innen dürfen Buchungen selbst stornieren';
+$string['cancancelbookallow_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre Buchung selbst stornieren, im Rahmen der Stornobedingungen unten.
+
+Slot-Buchungsoptionen: Um einzelne Slots zu stornieren (nicht nur die ganze Buchung), muss in der Buchungsoption auch „Umbuchen erlauben“ aktiviert sein.';
 $string['cancancelbookdays'] = 'Nutzer/innen können nur bis n Tage vor Kursstart stornieren. Negative Werte meinen n Tage NACH Kursstart.';
 $string['cancancelbookdays:bookingclosingtime'] = 'Nutzer/innen können nur bis n Tage vor <b>Anmeldeschluss (Buchungsende)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldeschluss.';
 $string['cancancelbookdays:bookingopeningtime'] = 'Nutzer/innen können nur bis n Tage vor <b>Anmeldebeginn (Buchungsbeginn)</b> stornieren. Negative Werte meinen n Tage NACH Anmeldebeginn.';
@@ -289,6 +314,8 @@ $string['customformselectoptions'] = '<div class="alert alert-info" role="alert"
     doubleroom => Doppelzimmer => 5 => student:100,expert:200,default:150 => 1,2,3,4,5
     </span>
     </div>';
+$string['custommessagerecipientsall'] = 'Alle gebuchten Nutzer/innen dieser Buchungsoption ({$a})';
+$string['custommessagerecipientsshow'] = 'Empfänger/innen anzeigen';
 $string['customuserprofilefield_help'] = 'Wenn Sie ein Benutzerdefiniertes User Profilfeld auswählen, ist der Preis-Teil der Kampagne nur für Nutzer/innen wirksam, die auch einen bestimmten Wert in einem bestimmten Profilfeld haben.';
 $string['daystonotifyteachers'] = 'Wie viele Tage vor Kursbeginn soll an die Trainer/innen eine Benachrichtigung gesendet werden?';
 $string['deductionnotpossible'] = 'Da alle Trainer/innen bei diesem Termin anwesend waren kann kein Abzug eingetragen werden.';
@@ -412,6 +439,9 @@ Der Zweck dieses Verhaltens ist es, "gemischte" Buchungen mit und ohne Warenkorb
 $string['nosubscribers'] = 'Keine Trainer/innen zugewiesen!';
 $string['notallbooked'] = 'Folgende Nutzer/innen konnten aufgrund nicht mehr verfügbarer Plätze oder durch das Überschreiten des vorgegebenen Buchungslimits pro Nutzer/in nicht gebucht werden: {$a}';
 $string['noteacherset'] = 'Kein/e Trainer/in';
+$string['notificationlistdesc'] = 'Wenn es bei einer Buchungsoption keine verfügbaren Plätze mehr gibt,
+ können sich Teilnehmer/innen registrieren lassen, um eine Benachrichtigung zu erhalten, sobald wieder
+ Plätze verfügbar sind.';
 $string['notifyemail'] = 'Teilnehmer/innen-Benachrichtigung vor dem Beginn';
 $string['notifyemailteachers'] = 'Trainer/innen-Benachrichtigung vor dem Beginn';
 $string['notifyemailteachersmessage'] = 'Ihre Buchung startet demnächst:
@@ -427,6 +457,7 @@ $string['nouserfound'] = 'Kein/e Benutzer/in gefunden: ';
 $string['nousers'] = 'Keine Benutzer/innen!';
 $string['onecompetencymustbefound'] = 'Nutzer/in muss mind. eine dieser Kompetenzen haben';
 $string['openbookingdetailinsametab_desc'] = 'Wählen Sie, wie die Detailansicht geöffnet wird, wenn eine/ein Nutzer/in in der Kursliste auf den Titel einer Buchungsoption klickt.';
+$string['optionattachmentspublic_desc'] = 'Wenn diese Einstellung aktiv ist, können die Dateianhänge von Buchungsoptionen von allen heruntergeladen werden, die den Link kennen, auch ohne Anmeldung. Verwenden Sie das, wenn die Anhänge öffentliches Material Ihres Katalogs sind. Ist die Einstellung nicht aktiv, werden die Anhänge nur an angemeldete Nutzer/innen ausgeliefert, die die Buchungsinstanz ansehen dürfen. Bilder von Buchungsoptionen sind immer öffentlich.';
 $string['optiondatesteacheradded'] = 'Trainer/in wurde zu Einzeltermin hinzugefügt';
 $string['optiondatesteacherdeleted'] = 'Trainer/in wurde von Einzeltermin entfernt';
 $string['optiondatesteachersreport_desc'] = 'In diesem Report erhalten Sie eine Übersicht, welche/r Trainer/in an welchem Termin geleitet hat.<br>
@@ -515,6 +546,7 @@ $string['rulesendmailcpf_desc'] = 'Wählen Sie ein Event aus, auf das reagiert w
 (Sie können auch Platzhalter wie {bookingdetails} verwenden) und legen Sie fest, an welche Nutzer/innen die E-Mail versendet werden soll.
 Beispiel: Alle Nutzer/innen, die im benutzerdefinierten Feld "Studienzentrumsleitung" den Wert "SZL Wien" stehen haben.';
 $string['ruletemplateselectusersuseradded'] = 'Template - Benutzer/in zu "Nur bestimmte Benutzer/in(nen) dürfen buchen" hinzugefügt';
+$string['ruletemplateslotmovedteacher'] = 'Template - Slot verschoben - Mail an Trainer/innen';
 $string['ruletemplatetrainerreminderbody'] = 'Ihre Kurs startet in einigen Tagen:<br>{bookingdetails}<br>Sie haben {numberparticipants} gebuchte Teilnehmer/innen und {numberwaitinglist} Personen auf der Warteliste.<br>Um eine Übersicht über alle Buchungen zu erhalten, klicken Sie auf den folgenden Link:<br>{bookinglink}<br>Hier geht\'s zum Kurs: {courselink}';
 $string['ruleuserprofilefieldchanged_help'] = 'Die Regel reagiert, wenn sich dieses benutzerdefinierte Nutzerprofilfeld einer Person auf einen Wert ändert, der dem Operator und dem unten eingegebenen Wert entspricht (z.B. "ist größer als 3": Die Regel reagiert bei einer Änderung von 2 auf 5, aber nicht von 4 auf 5). Zahlen werden als Zahlen verglichen, alles andere als Text. Sie wird einmal für jede Buchungsoption ausgeführt, in der diese Person bereits gebucht oder auf der Warteliste ist. Änderungen anderer Felder oder auf andere Werte werden ignoriert. Es werden nur Änderungen erkannt, die nach dem Speichern dieser Regel erfolgen: Beim Speichern der Regel wird der aktuelle Wert des Felds für alle Nutzer/innen gemerkt.';
 $string['screstoreitemfromreserved_desc'] = 'Dadurch werden Artikel nach dem Löschen des Caches wieder automatisch in den Warenkorb der Nutzer/innen gelegt';
@@ -547,12 +579,22 @@ $string['showbookingdetailstoall_desc'] = 'Auch Gäste und ausgeloggte Nutzer/in
 $string['showpriceifnotloggedin'] = 'Preis(e) anzeigen, wenn Nutzer/innen nicht eingeloggt sind';
 $string['showteachersmailinglist'] = 'E-Mail-Liste für alle Trainer/innen anzeigen...';
 $string['slot_add_examiners_to_slots'] = 'Pruefer/innen zu Slots hinzufuegen';
-$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre eigenen gebuchten Slots selbst auf einen anderen freien Slot umbuchen. Es können nur Slots abgegeben werden, die noch nicht begonnen haben, und es können nur Slots in der Zukunft als Ziel gewählt werden. In dieser ersten Version ist das Umbuchen auf preisgleiche Slots beschränkt.';
+$string['slot_allow_self_rebooking_help'] = 'Wenn aktiviert, können Teilnehmer/innen ihre eigenen gebuchten Slots ändern:
+
+* Einen Slot auf eine andere freie Zeit verschieben (Button „Slot verschieben oder stornieren“).
+* Einen einzelnen Slot stornieren (Papierkorb-Button neben jedem gebuchten Slot). Dafür muss in der Buchungsinstanz auch „Teilnehmer/innen dürfen Buchungen selbst stornieren“ aktiviert sein.
+
+Ohne diese Einstellung können Teilnehmer/innen nur ihre ganze Buchung stornieren.
+
+Nur Slots vor der „Frist zum Umbuchen/Stornieren“ können geändert werden. Wird auf einen teureren Slot verschoben, kommt die Differenz in den Warenkorb. Bei einem günstigeren Slot wird die Differenz als Guthaben erstattet.';
+$string['slot_allow_self_rebooking_hint'] = 'Teilnehmer/innen können ihre ganze Buchung stornieren, aber keine einzelnen Slots stornieren oder verschieben. Aktivieren Sie dafür „Umbuchen erlauben“.';
 $string['slot_booked_event_description'] = 'Benutzer/in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} mit {$a->slotcount} Slot(s) erstellt.';
 $string['slot_booked_examiners'] = 'Prüfer/innen';
 $string['slot_calendar_teachers'] = 'Gebuchte Pruefer/innen';
 $string['slot_cancelled_event_description'] = 'Benutzer/in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} mit {$a->slotcount} Slot(s) storniert.';
-$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer/innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.';
+$string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer/innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.
+
+Wenn alle gebuchten Slots einer Person diese Frist überschritten haben, sieht sie keinen Button „Slot verschieben oder stornieren“ und keine Papierkorb-Buttons.';
 $string['slot_custom_duration_step_minutes_help'] = 'Granularität der wählbaren Slot-Länge zwischen minimaler und maximaler Slot-Dauer. Beispiel: Bei einem Minimum von 15 Minuten, einem Maximum von 30 Minuten und einer Schrittweite von 5 Minuten können Nutzer/innen eine Dauer von 15, 20, 25 oder 30 Minuten wählen.';
 $string['slot_error_teacher_required'] = 'Bitte wählen Sie eine Prüfer/in aus.';
 $string['slot_examiners_per_slot'] = 'Pruefer/innen pro Slot';
@@ -562,8 +604,6 @@ $string['slot_move_event_description_multi'] = 'Benutzer/in mit ID {$a->adminid}
 $string['slot_move_event_description_single'] = 'Benutzer/in mit ID {$a->adminid} hat die Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer/in {$a->userid} verschoben. Verschobener Slot von {$a->oldslots} auf {$a->newslots}. Grund: {$a->reason}';
 $string['slot_nosubscribe'] = 'Da für diese Option die Slot-Buchung aktiviert ist, können hier keine Nutzer/innen gebucht werden.';
 $string['slot_nosubscribe_unenrol'] = 'Nutzer/innen können in der Liste auf der Buchungen-Seite von dieser Option abgemeldet werden.';
-$string['slot_rebook_notification_teacher_body'] = 'Teilnehmer/in {$a->participant} hat von {$a->oldtime} auf {$a->newtime} umgebucht.';
-$string['slot_rebook_notification_teacher_subject'] = 'Eine/r Teilnehmer/in hat einen Termin umgebucht';
 $string['slot_report_teachers'] = 'Zugewiesene Pruefer/innen';
 $string['slot_student_teacher_assignments'] = 'Pruefer/innen-Zuweisung pro Teilnehmer/in';
 $string['slot_student_teacher_assignments_desc'] = 'Weisen Sie jeder eingeschriebenen Person eine oder mehrere Pruefer/innen aus dem Pruefer/innen-Pool dieser Option zu.';
@@ -603,6 +643,7 @@ die innerhalb der letzten X Tage (die Anzahl können Sie hier angeben) auf sicht
 <span class="text-danger">Denken Sie daran, den Tab in den Einstellungen Ihrer Buchungsinstanz hinzuzufügen, nachdem Sie ihn aktiviert haben.</span>';
 $string['taskupdateteachercalendarentries'] = 'Booking: Kalendereinträge der Trainer/innen aktualisieren (Adhoc-Task)';
 $string['teacher'] = 'Trainer/in';
+$string['teachernames'] = 'Alle Trainer/innen der Buchungsoption, durch Kommas getrennt (nur die Namen, ohne Überschrift).';
 $string['teachernotfound'] = 'Trainer/in konnte nicht gefunden werden oder existiert nicht.';
 $string['teacherpageshiddenbookingids'] = 'Buchungsinstanzen, die auf Trainer/innen-Seiten nicht angezeigt werden sollen';
 $string['teacherpagevisibilitymode'] = 'Sichtbarkeit versteckter Optionen für zugewiesene Trainer/innen auf dem eigenen Trainerprofil';
@@ -617,6 +658,7 @@ mit ihrem eigenen Mail-Programm an gebuchte Nutzer/innen senden - die E-Mail-Adr
 <span class="text-danger"><b>Achtung:</b> Dies könnte ein Datenschutz-Problem darstellen. Aktivieren Sie dies nur,
 wenn es die Datenschutzbestimmungen Ihrer Organisation erlauben.</span>';
 $string['teachersbookingoptionsfromcondition'] = 'Referent/innen: ';
+$string['teacherscertificate'] = 'Referent/innen';
 $string['teacherscommaseparated'] = 'Trainer/innen (durch Komma getrennt)';
 $string['teachersettings'] = 'Trainer/innen <span class="badge bg-success text-light"><i class="fa fa-cogs" aria-hidden="true"></i> PRO</span>';
 $string['teachersettings_desc'] = 'Trainer/innen-spezifische Einstellungen.';

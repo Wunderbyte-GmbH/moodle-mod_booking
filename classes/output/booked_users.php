@@ -35,6 +35,7 @@ use mod_booking\booking;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_answers\scope_base;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\singleton_service;
 use mod_booking\table\booking_history_table;
 use moodle_exception;
@@ -196,7 +197,7 @@ class booked_users implements renderable, templatable {
                 array_keys($columns),
                 array_values($columns),
                 // Sorting of waiting list only possible if setting to show place is enabled.
-                (bool)get_config('booking', 'waitinglistshowplaceonwaitinglist'),
+                self::waitinglist_rows_sortable($scope),
                 true,
                 $customfields
             ) : null;
@@ -250,7 +251,7 @@ class booked_users implements renderable, templatable {
                 array_keys($columns),
                 array_values($columns),
                 // Sorting of waiting list only possible if setting to show place is enabled.
-                (bool)get_config('booking', 'waitinglistshowplaceonwaitinglist'),
+                self::waitinglist_rows_sortable($scope),
                 true,
                 $customfields,
             ) : null;
@@ -274,6 +275,27 @@ class booked_users implements renderable, templatable {
             // Sent messages table (message_sent events, like "Show messages" on report.php).
             $this->sentmessages = $showsentmessages ? $this->render_sentmessages_table($scope, $scopeid) : null;
         }
+    }
+
+    /**
+     * Whether the rows of the waiting list can be put into a new order by hand in a scope.
+     *
+     * The order of a waiting list is the order of the times of its booking answers. In scopes
+     * that list the answers of more than one booking option, a new order of the rows changes
+     * the places on the waiting lists of the single options. A site can therefore limit the
+     * manual order to the scope of a single booking option.
+     *
+     * @param string $scope
+     * @return bool
+     */
+    public static function waitinglist_rows_sortable(string $scope): bool {
+        if (empty(get_config('booking', 'waitinglistshowplaceonwaitinglist'))) {
+            return false;
+        }
+        if (!empty(get_config('booking', 'waitinglistsortonlyinoption'))) {
+            return $scope === 'option';
+        }
+        return true;
     }
 
     /**
@@ -406,6 +428,11 @@ class booked_users implements renderable, templatable {
      * @return string|null the rendered booking history table
      */
     private function render_bookinghistory_table(string $scope = 'system', int $scopeid = 0): ?string {
+        // The booking history has a capability of its own, checked in addition to the access to the scope.
+        if (!report2_access::can_view_booking_history($scope, $scopeid)) {
+            return null;
+        }
+
         $table = new booking_history_table("bookinghistorytable_{$scope}_{$scopeid}");
         $table->tabletemplate = 'local_wunderbyte_table/twtable_list';
 
@@ -480,13 +507,21 @@ class booked_users implements renderable, templatable {
         // A booking extension can limit the answers the current user may see (e.g. their team).
         // The history of an answer must never show more than the answer itself.
         $ba = new booking_answers();
-        $where .= $ba->return_class_for_scope($scope)->get_answers_restriction_sql('userid', $scopeid, $params);
+        $scopeclass = $ba->return_class_for_scope($scope);
+        $where .= $scopeclass->get_answers_restriction_sql('userid', $scopeid, $params);
 
         $table->set_sql($fields, $from, $where, $params);
         $table->define_cache('mod_booking', 'bookinghistorytable');
         // The table is reloaded via web service (paging, filters, lazy loading), which validates the
         // context of the table with require_login(). See booking_report_validation_context().
         $table->context = booking_report_validation_context($table->context);
+        // The history is for the users who may see the booked users of the scope and have the capability
+        // of the history. The login is validated in the context above, the access on every request.
+        $table->declare_access_by_callback(
+            [report2_access::class, 'scope_table_access_booking_history'],
+            $scopeclass->get_users_table_access($scopeid)['args'],
+            $table->context
+        );
         $table->use_pages = true;
 
         $columns1 = [];
@@ -539,17 +574,22 @@ class booked_users implements renderable, templatable {
         $lastnamefilter = new standardfilter('lastname', get_string('lastname'));
         $table->add_filter($lastnamefilter);
 
+        // A "from - to" filter like the date filters of the other tables of the tracker
+        // (see scope_base::add_date_filters()): the column is named twice, so both ends of the
+        // period apply to it, and "within" is the only operation.
         $datepicker = new datepicker(
             'timecreated',
             get_string('timecreated', 'mod_booking'),
+            'timecreated',
+            get_string('timecreated', 'mod_booking')
         );
-        // For the datepicker, we need to add special options.
         $datepicker->add_options(
             'in between',
             '<',
             get_string('apply_filter', 'local_wunderbyte_table'),
+            'now - 1 month',
             'now',
-            'now + 1 year'
+            ['within']
         );
         $table->add_filter($datepicker);
         $table->showfilterontop = true;
@@ -605,6 +645,11 @@ class booked_users implements renderable, templatable {
     private function render_sentmessages_table(string $scope = 'system', int $scopeid = 0): ?string {
         global $DB;
 
+        // The sent messages have a capability of their own, checked in addition to the access to the scope.
+        if (!report2_access::can_view_sent_messages($scope, $scopeid)) {
+            return null;
+        }
+
         $optionid = 0;
         $extrawhere = '';
         $extraparams = [];
@@ -642,7 +687,8 @@ class booked_users implements renderable, templatable {
         // Messages are restricted by their recipient, so no message to a user outside of the
         // team of a supervisor is shown.
         $ba = new booking_answers();
-        $extrawhere .= $ba->return_class_for_scope($scope)->get_answers_restriction_sql(
+        $scopeclass = $ba->return_class_for_scope($scope);
+        $extrawhere .= $scopeclass->get_answers_restriction_sql(
             'relateduserid',
             $scopeid,
             $extraparams
@@ -663,7 +709,13 @@ class booked_users implements renderable, templatable {
             $messagecolumns,
             0,
             $extrawhere,
-            $extraparams
+            $extraparams,
+            // The messages are for the users who may see the booked users of the scope and have the
+            // capability of the sent messages.
+            [
+                'callback' => [report2_access::class, 'scope_table_access_sent_messages'],
+                'args' => $scopeclass->get_users_table_access($scopeid)['args'],
+            ]
         );
 
         return $eventslist->eventstable;

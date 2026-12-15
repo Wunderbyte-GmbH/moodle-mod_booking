@@ -27,27 +27,32 @@
     * data-note
 
     Context variables required for this template:
-    * none
+    * editable - bool, renders the inline editor (also for an empty note)
+    * baid - id of the booking answer
+    * note - the note as plain text
+    * displayvalue - html that is shown when the note is not editable
 
     Example context (json):
     {
+        "editable" : true,
         "baid" : "1",
         "note" : "This user has booked",
         "displayvalue" : "<span>This user has booked</span>"
     }
 }}
-{{#note}}
-<span class="inplaceeditable inplaceeditingon" data-inplaceeditable="1" data-note="bookinganswer_note" data-type="text" data-baid="{{baid}}">
-        <span class="bookingnote">{{{displayvalue}}}{{note}}</span>
-        <a href="#" class="quickeditlink" data-inplaceeditablelink="1" title="{{# str }} edit {{/ str }}">
-            <span class="quickediticon visibleifjs">{{#pix}}t/editstring,core,{{# str }} edit {{/ str }}{{/pix}}</span>
-        </a>
+{{#editable}}
+<span class="inplaceeditable" data-inplaceeditable="1" data-note="bookinganswer_note" data-type="text" data-baid="{{baid}}" data-editlabel="{{#str}} notes, mod_booking {{/str}}">
+    <span class="bookingnote">{{note}}</span>
+    <a href="#" class="quickeditlink" data-inplaceeditablelink="1" title="{{#note}}{{#str}} edit {{/str}}{{/note}}{{^note}}{{#str}} addnote, mod_booking {{/str}}{{/note}}">
+        {{^note}}<span class="bookingnoteplaceholder text-muted small">{{#str}} addnote, mod_booking {{/str}}</span>{{/note}}
+        <span class="quickediticon visibleifjs">{{#pix}}t/editstring,core,{{#str}} edit {{/str}}{{/pix}}</span>
+    </a>
 </span>
 {{#js}}
     require(['mod_booking/edit_note']);
 {{/js}}
-{{/note}}
-{{^note}}
+{{/editable}}
+{{^editable}}
     {{{displayvalue}}}
-{{/note}}
+{{/editable}}
 

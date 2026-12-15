@@ -16,8 +16,10 @@
 
 namespace mod_booking\importer;
 
+use mod_booking\booking_option;
 use mod_booking\import\csvsettings;
 use mod_booking\import\fileparser;
+use mod_booking\option\fields\json;
 use stdClass;
 
 /**
@@ -110,7 +112,25 @@ class bookingoptionsimporter {
      *
      */
     private static function get_callbackfunction() {
-        return "mod_booking\booking_option::update";
+        return self::class . '::import_option';
+    }
+
+    /**
+     * Saves one row of the CSV file as booking option.
+     *
+     * A column "json" sets the internal json of the option as a whole. Some of its keys need a right
+     * of their own, so the column is passed on under another name: the json field class then only
+     * takes over the keys the importing user may set, see json::merge_imported_json().
+     *
+     * @param array $data
+     * @return int the id of the booking option
+     */
+    public static function import_option(array $data): int {
+        if (array_key_exists('json', $data)) {
+            $data[json::IMPORTEDJSON] = $data['json'];
+            unset($data['json']);
+        }
+        return (int)booking_option::update($data);
     }
 
     /**
