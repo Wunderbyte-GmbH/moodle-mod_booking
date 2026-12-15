@@ -524,7 +524,7 @@ class view implements renderable, templatable {
             'bookingid' => (int)$booking->id,
             'status' => 0, // Active. Not cancelled.
         ];
-        $additionalwhere = '(courseendtime > :timenow OR courseendtime = 0)';
+        $additionalwhere = '(COALESCE(courseendtime, 0) = 0 OR courseendtime > :timenow)';
 
         // Initialize the default columnes, headers, settings and layout for the table.
         // In the future, we can parametrize this function so we can use it on many different places.

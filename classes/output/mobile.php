@@ -584,7 +584,7 @@ class mobile {
      */
     public static function get_rendered_active_options_table($booking): array {
         $wherearray = ['bookingid' => (int)$booking->id];
-        $additionalwhere = '((courseendtime > :timenow OR courseendtime = 0) AND status = 0)';
+        $additionalwhere = '((COALESCE(courseendtime, 0) = 0 OR courseendtime > :timenow) AND status = 0)';
         return [
             'wherearray' => $wherearray,
             'additionalwhere' => $additionalwhere,
