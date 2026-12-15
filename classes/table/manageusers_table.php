@@ -40,6 +40,7 @@ use mod_booking\event\bookingoption_completed;
 use mod_booking\event\bookinganswer_confirmed;
 use mod_booking\event\bookinganswer_denied;
 use mod_booking\local\bookingstracker\bookingstracker_helper;
+use mod_booking\local\bookingstracker\cashier_column;
 use mod_booking\local\bookingstracker\date_format;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\local\confirmationworkflow\confirmation;
@@ -287,6 +288,21 @@ class manageusers_table extends wunderbyte_table {
      */
     public function col_lastname(stdClass $values) {
         return $this->user_profile_link($values, (string)($values->lastname ?? ''));
+    }
+
+    /**
+     * Return the cashier column: a shopping cart icon that opens the cashier's desk of
+     * local_shopping_cart with the user of the row preselected (empty in downloads).
+     *
+     * @param stdClass $values
+     * @return string
+     */
+    public function col_action_cashier(stdClass $values): string {
+        // The table is reloaded and downloaded from its cached definition, so the check is repeated here.
+        if ($this->is_downloading() || !cashier_column::is_available()) {
+            return '';
+        }
+        return cashier_column::render((int)($values->userid ?? 0));
     }
 
     /**

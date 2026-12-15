@@ -44,6 +44,14 @@ In the options view they stand right after the booking option (and its instance)
 
 Wherever a table of the Bookings Tracker shows the **first name** and the **last name** of a user, both are links to the Moodle profile of this user, like the name on the legacy `report.php`. The profile opens in a new tab, so the table keeps its page, its filters and the checked rows. Downloads contain the plain names.
 
+## Link to the cashier's desk (shopping cart)
+
+When the plugin **Shopping cart** (`local_shopping_cart`) is installed, the tables of the Bookings Tracker that list users have a column with a shopping cart icon right after the **last name**. A click on the icon of a row opens the cashier's desk (`/local/shopping_cart/cashier.php`) with this user already selected, so a cashier can sell to or pay for the user right away. The cashier's desk opens in a new tab, so the table keeps its page, its filters and the checked rows.
+
+- The column is only shown to users who are allowed to open the cashier's desk (capability `local/shopping_cart:cashier` in the system context).
+- It follows the last name: tables without a last name column (the options view, or an instance whose configured columns contain neither "Full name" nor the last name) do not have it.
+- The column cannot be sorted and is not part of the download.
+
 ## Times of a booking
 
 The answers view ("View all bookings separately") of the system, course and instance scope shows three times for every booking. All three can be sorted.

@@ -585,7 +585,8 @@ $data = new booked_users(
     $cmid,
     false, // Reduced buttons.
     [], // Customfields.
-    true // Sent messages.
+    true, // Sent messages.
+    cashiercolumn: true // Shopping cart icon next to the last name, opens the cashier's desk for the user.
 );
 /** @var renderer $renderer */
 $renderer = $PAGE->get_renderer('mod_booking');

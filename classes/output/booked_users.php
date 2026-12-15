@@ -35,6 +35,7 @@ use mod_booking\booking;
 use mod_booking\booking_answers\booking_answers;
 use mod_booking\booking_answers\scope_base;
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\bookingstracker\cashier_column;
 use mod_booking\local\bookingstracker\report2_access;
 use mod_booking\singleton_service;
 use mod_booking\table\booking_history_table;
@@ -106,6 +107,9 @@ class booked_users implements renderable, templatable {
     /** @var array $customfieldexclude Hide answers of booking options with these customfield values (shortname => value) */
     private $customfieldexclude;
 
+    /** @var bool $cashiercolumn Add the column with the link to the cashier's desk of local_shopping_cart */
+    private $cashiercolumn;
+
     /**
      * Constructor
      *
@@ -128,6 +132,8 @@ class booked_users implements renderable, templatable {
      * @param bool $futureonly only show answers of booking options which have not ended yet (supervisorteam scopes)
      * @param array $customfieldexclude hide answers of booking options having these customfield values, as
      *     shortname => value (supervisorteam scopes)
+     * @param bool $cashiercolumn add a column with a link to the cashier's desk of local_shopping_cart next to
+     *     the last name, if the plugin is installed and the user is a cashier (Bookings tracker)
      */
     public function __construct(
         string $scope = 'system',
@@ -147,12 +153,15 @@ class booked_users implements renderable, templatable {
         int $perpage = 100,
         bool $lazyload = false,
         bool $futureonly = false,
-        array $customfieldexclude = []
+        array $customfieldexclude = [],
+        bool $cashiercolumn = false
     ) {
         $this->perpage = $perpage > 0 ? $perpage : 100;
         $this->lazyload = $lazyload;
         $this->futureonly = $futureonly;
         $this->customfieldexclude = $customfieldexclude;
+        // Checked once for all tables of the page, not once per table.
+        $this->cashiercolumn = $cashiercolumn && cashier_column::is_available();
 
         $ba = new booking_answers();
         /** @var scope_base $class */
@@ -173,7 +182,7 @@ class booked_users implements renderable, templatable {
         // Resolving the columns can be expensive (e.g. the certificate column checks
         // the issued certificates), so it is only done for tables that are shown.
         if ($showbooked) {
-            $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_BOOKED, $scopeid);
+            $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_BOOKED, $scopeid);
         }
         $this->bookedusers = $showbooked ?
             $this->render_users_table(
@@ -194,7 +203,7 @@ class booked_users implements renderable, templatable {
             || $scope != 'supervisorteamreduced'
         ) {
             if ($showwaiting) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_WAITINGLIST, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_WAITINGLIST, $scopeid);
             }
             $this->waitinglist = $showwaiting ? $this->render_users_table(
                 $scope,
@@ -210,7 +219,7 @@ class booked_users implements renderable, templatable {
             ) : null;
 
             if ($showreserved) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_RESERVED, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_RESERVED, $scopeid);
             }
             $this->reservedusers = $showreserved ? $this->render_users_table(
                 $scope,
@@ -222,7 +231,7 @@ class booked_users implements renderable, templatable {
             ) : null;
 
             if ($showtonotify) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_NOTIFYMELIST, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_NOTIFYMELIST, $scopeid);
             }
             $this->userstonotify = $showtonotify ? $this->render_users_table(
                 $scope,
@@ -234,7 +243,7 @@ class booked_users implements renderable, templatable {
             ) : null;
 
             if ($showdeleted) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_DELETED, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_DELETED, $scopeid);
             }
             $this->deletedusers = $showdeleted ? $this->render_users_table(
                 $scope,
@@ -248,7 +257,7 @@ class booked_users implements renderable, templatable {
             ) : null;
 
             if ($showoptionstoconfirm) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_WAITINGLIST, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_WAITINGLIST, $scopeid);
             }
             $this->optionstoconfirm = $showoptionstoconfirm ? $this->render_users_table(
                 $scope,
@@ -264,7 +273,7 @@ class booked_users implements renderable, templatable {
             ) : null;
 
             if ($showpreviouslybooked) {
-                $columns = $class->return_cols_for_tables(MOD_BOOKING_STATUSPARAM_PREVIOUSLYBOOKED, $scopeid);
+                $columns = $this->columns_for_table($class, MOD_BOOKING_STATUSPARAM_PREVIOUSLYBOOKED, $scopeid);
             }
             $this->previouslybooked = $showpreviouslybooked ? $this->render_users_table(
                 $scope,
@@ -282,6 +291,21 @@ class booked_users implements renderable, templatable {
             // Sent messages table (message_sent events, like "Show messages" on report.php).
             $this->sentmessages = $showsentmessages ? $this->render_sentmessages_table($scope, $scopeid) : null;
         }
+    }
+
+    /**
+     * The columns of a displayed users table: the columns of the scope, plus the cashier column
+     * when it was requested. The download does not use this function (see download_report2.php),
+     * so the cashier column never ends up in a downloaded file.
+     *
+     * @param scope_base $class
+     * @param int $statusparam
+     * @param int $scopeid
+     * @return array [columnkey => header]
+     */
+    private function columns_for_table(scope_base $class, int $statusparam, int $scopeid): array {
+        $columns = $class->return_cols_for_tables($statusparam, $scopeid);
+        return $this->cashiercolumn ? cashier_column::add_to_columns($columns) : $columns;
     }
 
     /**
