@@ -185,6 +185,48 @@ final class ownoption_capabilities_test extends capability_testcase {
     }
 
     /**
+     * Splitting an option into one option per date ("For each option date create a new option")
+     * needs updatebooking: no capability for own options opens it, neither the menu entry nor
+     * the page - also not for an option with two dates, which can be split.
+     *
+     * @covers \mod_booking\local\option_edit_access::can_split_option
+     * @covers \mod_booking\table\bookingoptions_wbtable::col_action
+     */
+    public function test_split_into_optiondates_needs_updatebooking(): void {
+        global $PAGE;
+
+        $PAGE->set_url('/mod/booking/view.php');
+        $start = strtotime('2050-05-21 10:00');
+        $own = $this->create_option([], [
+            'optiondateid_1' => 0,
+            'daystonotify_1' => 0,
+            'coursestarttime_1' => $start,
+            'courseendtime_1' => $start + HOURSECS,
+            'optiondateid_2' => 0,
+            'daystonotify_2' => 0,
+            'coursestarttime_2' => $start + DAYSECS,
+            'courseendtime_2' => $start + DAYSECS + HOURSECS,
+        ]);
+        $cmid = (int)$own->cmid;
+        $entry = self::MENU_ENTRIES['createfromdates'];
+
+        foreach (ownoption_capabilities::NEW_CAPABILITIES as $capability) {
+            $user = $this->user_with([$capability]);
+            $this->make_teacher_of((int)$own->id, (int)$user->id);
+            $this->setUser($user);
+
+            $this->assertFalse(option_edit_access::can_split_option($cmid), "$capability must not split the option.");
+            $menu = (new bookingoptions_wbtable('ownoptionsplit'))->col_action((object)['id' => (int)$own->id, 'status' => 0]);
+            $this->assertStringNotContainsString($entry, $menu, "$capability must not open 'createfromdates'.");
+        }
+
+        $this->user_with(['mod/booking:updatebooking']);
+        $this->assertTrue(option_edit_access::can_split_option($cmid));
+        $menu = (new bookingoptions_wbtable('ownoptionsplit'))->col_action((object)['id' => (int)$own->id, 'status' => 0]);
+        $this->assertStringContainsString($entry, $menu, "updatebooking opens 'createfromdates'.");
+    }
+
+    /**
      * The search webservices of the forms are open for the capabilities whose
      * forms use them: edit, duplicate and change teachers.
      *
