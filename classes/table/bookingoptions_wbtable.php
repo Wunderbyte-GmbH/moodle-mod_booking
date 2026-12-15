@@ -1646,11 +1646,6 @@ class bookingoptions_wbtable extends wunderbyte_table {
                     ) . '</div>';
             }
 
-            // Create booking option from each option date.
-            $createfromoptiondateurl = new moodle_url(
-                '/mod/booking/editoptions.php',
-                ['id' => $cmid, 'optionid' => $optionid, 'createfromoptiondates' => 1]
-            );
             if ($canupdate || $isteacherandcanmanagebookings) {
                 $override = new override_user_field($cmid);
                 $link = $override->get_circumvent_link($optionid);
@@ -1671,7 +1666,17 @@ class bookingoptions_wbtable extends wunderbyte_table {
                 }
             }
 
-            if ($canupdate) {
+            // Create booking option from each option date. Only options with at least two dates can be split.
+            if ($canupdate && booking_option::can_be_split_into_optiondates($settings)) {
+                $createfromoptiondateurl = new moodle_url(
+                    '/mod/booking/editoptions.php',
+                    [
+                        'id' => $cmid,
+                        'optionid' => $optionid,
+                        'createfromoptiondates' => 1,
+                        'returnurl' => $returnurl,
+                    ]
+                );
                 $ddoptions[] = '<div class="dropdown-item">' .
                     html_writer::link(
                         $createfromoptiondateurl,

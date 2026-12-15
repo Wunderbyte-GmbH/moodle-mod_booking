@@ -1889,6 +1889,8 @@ $string['confirmoptioncompletionbody'] = 'Der Abschlussstatus der ausgewählten 
  Buchungen, die noch nicht abgeschlossen sind, werden als abgeschlossen markiert und umgekehrt.';
 $string['confirmoptioncreation'] = 'Wollen Sie diese Buchungsoption splitten sodass aus jedem Einzeltermin eine eigene
  Buchungsoption erstellt wird?';
+$string['confirmoptioncreationbookings'] = 'Diese Buchungsoption hat bereits Buchungen ({$a}, inklusive Warteliste und Reservierungen). Die Buchungen bleiben bei dieser Buchungsoption, die nur ihren ersten Termin behält. Die neuen Buchungsoptionen starten ohne Buchungen.';
+$string['confirmoptioncreationinfo'] = 'Die Buchungsoption "{$a->title}" behält ihren ersten Termin ({$a->firstdate}). Für jeden der anderen {$a->count} Termine wird eine neue Buchungsoption erstellt, mit denselben Einstellungen und nur diesem einen Termin.';
 $string['confirmpresence'] = 'Anwesenheit bestätigen';
 $string['confirmrecurringoption'] = 'Diese Änderungen auch für alle abgeleiteten Buchungsoptionen anwenden?';
 $string['confirmrecurringoptionapplychanges'] = 'Aktuelle Änderungen übernehmen';
@@ -1976,6 +1978,8 @@ moodle/question:add
 $string['createnewmoodlecoursefromtemplateinfo'] = '<div class="alert alert-warning" role="alert">Der Moodle-Kurs wird beim Speichern sofort erstellt. Die Inhalte werden jedoch im Hintergrund aus der Vorlage kopiert und es kann einen Moment dauern, bis sie sichtbar sind.</div>';
 $string['createnewmoodlecoursefromtemplatewithusers'] = 'Übernehme die Nutzer:innen des Vorlagenkurses in den neuen Kurs';
 $string['createoptionsfromoptiondate'] = 'Für jeden Einzeltermin eine neue Buchungsoption erstellen';
+$string['createoptionsfromoptiondatedone'] = 'Die Buchungsoption wurde in {$a} Buchungsoptionen aufgeteilt.';
+$string['createoptionsfromoptiondatenotpossible'] = 'Diese Buchungsoption kann nicht aufgeteilt werden. Nur Buchungsoptionen mit mindestens zwei Terminen können aufgeteilt werden (keine Slot-Buchungsoptionen).';
 $string['credits'] = 'Credits';
 $string['credits_help'] = 'Wie viele Credits bei der Buchung dieser Option verbraucht werden.<br>
 <b>Slot-Buchung:</b> Die Credits gelten pro Slot. 3 Slots kosten 3-mal diese Zahl.
