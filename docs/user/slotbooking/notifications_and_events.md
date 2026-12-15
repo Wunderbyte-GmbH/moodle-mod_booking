@@ -17,13 +17,6 @@ Until version 10.2.1 a moved slot sent a fixed mail to the participant, the exam
 
 Create a booking rule, choose the template, adapt subject and text and save it. The mails then follow the message preferences of the recipients like every other rule mail.
 
------------|-----------------|----------------|
-| A participant moves their own slot | the participant | *"Your appointment has been moved"* — *"You have moved your appointment. New time: …"* |
-| | the examiners of that slot | *"A participant has rebooked an appointment"* — *"Participant … has rebooked from … to …"* |
-| Staff move a participant's slot | the participant and the examiners | *"Your booking slot has been moved"* — *"Your booking slot has been moved. New time: … Reason: …"* |
-
-Everything else — booking confirmations, reminders, cancellation notices — is configured as usual with [booking rules](../booking_rules/README.md).
-
 ---
 
 ## Events

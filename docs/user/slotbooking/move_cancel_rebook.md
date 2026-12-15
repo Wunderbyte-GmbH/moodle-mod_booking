@@ -51,6 +51,20 @@ Pressing **Update my booking** opens a summary dialog, **Confirm booking update*
 
 Depending on the price difference, the change is applied immediately, refunded as credit, or sent to the shopping cart. See [Prices and shopping cart](prices_and_cart.md).
 
+### User-defined slots: edit and extend in the timeline
+
+User-defined slots in the standard calendar have **no** *Move/Cancel your slot(s)* tab. The update editor only knows fixed slots. The own booking is shown in the day timeline instead, and a click on it opens **Edit booking** (change or delete). The compact calendar keeps the tab.
+
+An own booking can also be **extended**: the start stays, the end moves later.
+
+- Extending is allowed **until the slot has ended**, so also after the move/cancel deadline and while the slot is running. Moving or shortening a running slot is still refused.
+- The dialog **Extend booking** offers the possible new ends up to the next booking or the end of the bookable time (*"Free until 16:00, booked after that."*), with quick buttons such as *+30 min* or *+1 h*, the old and the new end and the new duration. With a small duration step, every duration is offered up to two added hours and only full hours beyond that.
+- A running own booking opens the dialog with a click in the timeline. Choosing a range that continues the own booking turns the booking bar into **Extend**.
+- When nothing is free right after the booking: *"Right after your booking the time is already booked or closed. It cannot be extended."*
+- If the option is paid and the price changes, the change has to be confirmed in the dialog, like in *Edit booking*.
+
+Saving the update editor without a change shows *"Nothing was changed."*
+
 ### Full cancellation
 
 Cancelling the entire booking via **Undo my booking** is offered only while **all** booked slots are still within their deadline. If any slot is already locked, the participant releases the remaining slots individually in the update editor instead.
@@ -82,21 +96,13 @@ Staff moves use the same editor, but with two differences:
 - **Deadlines and locked slots do not apply** — staff can move a slot that a participant could no longer touch.
 - The move is **price-neutral**: no shopping cart, no refund, whatever the price difference is. Removing all slots cancels the booking.
 
-A free-text **Reason (optional)** can be entered and is included in the notification and in the log.
+A free-text **Reason (optional)** can be entered. It is written to the log and is available in rule mails with the placeholder `{slotmovereason}`.
 
 ---
 
 ## Who is informed
 
-Notifications are sent automatically, independently of booking rules:
-
-| Situation | Recipient | Message |
-|-----------|-----------|---------|
-| Participant moves their own slot | the participant | *"Your appointment has been moved"* — *"You have moved your appointment. New time: …"* |
-| Participant moves their own slot | assigned examiners | *"A participant has rebooked an appointment"* — *"Participant … has rebooked from … to …"* |
-| Staff move a slot | the participant (and examiners) | *"Your booking slot has been moved"* — *"Your booking slot has been moved. New time: … Reason: …"* |
-
-In addition, the events *Booking slot moved* and *Booking slot cancelled* are fired, which can trigger your own booking rules — see [Notifications and events](notifications_and_events.md). Note that a rule on those events produces a **second** message on top of the built-in one.
+Moving or cancelling a slot sends no mail on its own. The mails come from [booking rules](../booking_rules/README.md) on the events *Booking slot moved* and *Booking slot cancelled*. For a moved slot there are two rule templates, **Template - Slot moved - Mail to the participant** and **Template - Slot moved - Mail to teachers**. Without such a rule nobody is informed. See [Notifications and events](notifications_and_events.md).
 
 ---
 

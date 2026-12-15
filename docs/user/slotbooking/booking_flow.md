@@ -61,6 +61,23 @@ Clicking a day draws that day's slots as blocks on a shared, proportional time a
 
 Slots that are **full or otherwise unavailable are not displayed at all** — only the participant's own bookings stay visible, marked as booked. This is deliberate: a schedule should show what can still be taken, not a wall of blocked entries.
 
+### User-defined slots: choosing the time
+
+For the **user-defined** slot type the timeline shows the free and the taken times of the day, and the participant chooses the range:
+
+- **Nothing is preselected.** The selection appears only after a click or tap in the timeline or after a start is chosen. Until then the start menu shows *"Choose..."* with the hint *"Click or tap the timeline, or choose a start time."* The chosen duration is kept when the day is changed and after a validation error.
+- **Booking bar:** the button that books sticks to the bottom of the picker, together with the chosen range (e.g. *"Sat, 19.12. · 10:00–16:00"*, *"6 hours"*). It is called **Book** and stays disabled until a start is chosen.
+- **Own bookings** are part of the timeline. A choice that continues an own booking turns the button into **Extend** (the booking gets a later end, no second booking is made). A choice that overlaps an own booking is refused: *"This overlaps your own booking. Tap your booking to change or extend it."* See [Moving, cancelling and rebooking](move_cancel_rebook.md).
+
+The site setting **Time input for user-defined slots** decides how the time is entered:
+
+| Value | What the participant sees |
+|-------|---------------------------|
+| *Duration and start* (default) | A *Duration* and a *Start* menu |
+| *Start and end (date and time)* | Day and time of start and end as buttons. Each opens a picker (a sheet from the bottom on phones, a dialog on wider screens): first the hour, then the minute on the start interval. Taken and past times are greyed out. The end only offers ends that are bookable and do not run into another booking. |
+
+In the *Start and end* mode a new start sets the end to the start plus the shortest bookable duration, and an end between two bookable durations is rounded up with a note (*"End set to ... to match the bookable durations."*). For slots over several days the month calendar is a from-to picker: the first click sets the first day, the second click the last day.
+
 ---
 
 ## Times and time zones
@@ -103,7 +120,11 @@ If the participant has been assigned specific examiners (see [Reporting](reporti
 
 ## Confirming
 
-Pressing **Continue** validates the selection on the server and then proceeds with the remaining steps of the booking flow. For a free option the participant ends on the confirmation:
+Pressing **Continue** (user-defined slots: **Book**) validates the selection on the server and then proceeds with the remaining steps of the booking flow.
+
+When the booking option has a booking policy, its step is called **Review booking** for slot bookings: above the policy it lists start, end, booking option, location, duration and price. The button is **Confirm booking**. When the calendar is shown inline, **Cancel** closes the step and keeps the choice. Plugins can add rows to this list, see [Reference](reference.md#hooks).
+
+For a free option the participant ends on the confirmation:
 
 > **"Thank you! You have successfully booked …"**
 
@@ -125,7 +146,7 @@ The option row in the booking list changes:
 
 If the participant may cancel, the row offers **Undo my booking**; a second click confirms (*"Click again to confirm cancellation"*). Cancelling frees the slot immediately for everybody, including for the same participant.
 
-Participants who are allowed to move their own slots get a second tab inside the picker — **Book another slot** and **Move/Cancel your slot(s)** — described in [Moving, cancelling and rebooking](move_cancel_rebook.md).
+Participants who are allowed to move their own slots get a second tab inside the picker — **Book another slot** and **Move/Cancel your slot(s)** (not for user-defined slots in the standard calendar, where the own booking is changed in the day timeline) — described in [Moving, cancelling and rebooking](move_cancel_rebook.md).
 
 ---
 

@@ -13,8 +13,22 @@ Found under *Site administration → Plugins → Activity modules → Booking*.
 | **Enable slot booking** (`slotbookingactive`) | Switches slot booking on for the whole site. When off, it is unavailable in the option type list, the booking flow and the AI skill, even with a PRO licence. | on |
 | **Slot booking count display in option list** (`slot_bookings_display_mode`) | *Show only slots available to the current user* or *Show booked / available places (legacy)* | available to the user |
 | **Move/cancel deadline (relative to slot start)** (`slot_change_deadline_minutes`) | Site-wide default deadline in minutes, relative to each slot start. Positive = before start, 0 = until start, negative = after start. Booking instances and options can override it. | 0 |
+| **Time input for user-defined slots** (`slot_custom_time_input`) | How participants choose the time of a user-defined slot: *Duration and start* (two menus) or *Start and end (date and time)* (own date and time pickers). See [The booking flow](booking_flow.md). | Duration and start |
 
-All three require a PRO licence; without one, the settings page shows the PRO teaser instead.
+All of them require a PRO licence; without one, the settings page shows the PRO teaser instead.
+
+---
+
+## Hooks
+
+Plugins can add rows to the summaries of a slot booking with two hooks (register a callback in `db/hooks.php` of the plugin):
+
+| Hook | When | Data |
+|------|------|------|
+| `mod_booking\hook\booking_review` | Step *Review booking* before a slot booking is confirmed | `optionid`, `userid`, `ranges` (selected time ranges, each `['start' => int, 'end' => int]`), `get_duration()`, `get_start()` |
+| `mod_booking\hook\booking_extension_review` | Dialog *Extend booking*, for one possible new end | `optionid`, `userid`, `start`, `oldend`, `newend` |
+
+Both have `add_row(string $label, string $value, bool $total = false, bool $warning = false)`: `$total` emphasises the row (e.g. the amount to pay), `$warning` shows the value as a warning (e.g. a cancellation fee). The value is plain text and is escaped by the template. mod_booking fills its own rows (start, end, duration, booking option, location, price); a plugin adds what only it knows, e.g. a price from its own tariff or its cancellation terms.
 
 ---
 

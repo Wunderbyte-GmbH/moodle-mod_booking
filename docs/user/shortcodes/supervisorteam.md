@@ -14,6 +14,7 @@ The shortcode renders the `booked_users` UI in `supervisorteam` or `supervisorte
 [supervisorteam]
 [supervisorteam reduced="1" cfinclude="department,costcenter"]
 [supervisorteam futureonly="1"]
+[supervisorteam format-not="elearning"]
 ```
 
 ---
@@ -25,6 +26,7 @@ The shortcode renders the `booked_users` UI in `supervisorteam` or `supervisorte
 | `reduced="1"` | Use the reduced supervisor-team view. |
 | `cfinclude="shortname1,shortname2"` | Include these custom fields in the output. |
 | `futureonly="1"` | Only show bookings of booking options that have not ended yet. Booking options without dates are still shown. |
+| `shortname-not="value"` | Leave out bookings of booking options that have this value in the custom booking option field with this shortname, e.g. `format-not="elearning"`. Booking options with another value or without a value are still shown. Several such parameters can be combined. A shortname that is not a custom booking option field is ignored. |
 | `perpage="10"` | Number of rows per page (default: 100). The tables are loaded via AJAX after the page is displayed. |
 
 ---
