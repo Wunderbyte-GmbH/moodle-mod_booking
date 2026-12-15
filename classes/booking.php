@@ -627,7 +627,7 @@ class booking {
 
         return $DB->get_records_sql(
             "SELECT bo.id FROM {booking_options} bo " .
-            "WHERE bo.bookingid = :bookingid AND (bo.courseendtime > :time OR bo.courseendtime = 0)" .
+            "WHERE bo.bookingid = :bookingid AND (COALESCE(bo.courseendtime, 0) = 0 OR bo.courseendtime > :time)" .
             " {$search} {$limit}",
             $params
         );
@@ -654,7 +654,7 @@ class booking {
 
         return $DB->count_records_sql(
             "SELECT COUNT(*) FROM {booking_options} bo " .
-            "WHERE bo.bookingid = :bookingid AND (bo.courseendtime > :time OR bo.courseendtime = 0)" .
+            "WHERE bo.bookingid = :bookingid AND (COALESCE(bo.courseendtime, 0) = 0 OR bo.courseendtime > :time)" .
             " {$search}",
             $params
         );
@@ -792,7 +792,7 @@ class booking {
             WHERE ba.bookingid = ?
             AND ba.userid = ?
             AND ba.waitinglist <= ?
-            AND (bo.courseendtime = 0 OR bo.courseendtime > ?)",
+            AND (COALESCE(bo.courseendtime, 0) = 0 OR bo.courseendtime > ?)",
             [$this->id, $user->id, MOD_BOOKING_STATUSPARAM_BOOKED, time()]
         );
 
