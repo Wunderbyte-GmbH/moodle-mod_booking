@@ -16,6 +16,7 @@
 
 namespace mod_booking\local\customform;
 
+use context_system;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking_option_settings;
 use mod_booking\local\interfaces\bookingextension\customformelement_places_interface;
@@ -134,6 +135,21 @@ class customform_places {
     public static function is_adjustable_in_cart($data): bool {
         $key = self::find_key($data);
         return $key !== null && self::type_of_key($key) === self::BUILTIN_TYPE;
+    }
+
+    /**
+     * Whether the acting user may ask for more places than the option has free.
+     *
+     * Same rule as for the "Book" button of a fully booked option: overbooking is allowed on the site
+     * and the logged-in user (who may book for someone else, e.g. at the cashier's desk) has the
+     * capability to overbook. This only lifts the limit of places of the option, not the free seats
+     * of slots.
+     *
+     * @return bool
+     */
+    public static function acting_user_may_overbook(): bool {
+        return !empty(get_config('booking', 'allowoverbooking'))
+            && has_capability('mod/booking:canoverbook', context_system::instance());
     }
 
     /**

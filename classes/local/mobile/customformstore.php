@@ -444,7 +444,8 @@ class customformstore {
      */
     private function places_capacity_error(int $nritems, int $optionid): string {
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
-        if (!empty($settings->maxanswers)) {
+        // A user who may overbook (e.g. a cashier) can ask for more places than are free.
+        if (!empty($settings->maxanswers) && !customform_places::acting_user_may_overbook()) {
             $ba = singleton_service::get_instance_of_booking_answers($settings);
             // Usersonlist already contains both booked and reserved users.
             $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());

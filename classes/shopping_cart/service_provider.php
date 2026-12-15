@@ -1316,7 +1316,8 @@ class service_provider implements \local_shopping_cart\local\callback\service_pr
                 ) {
                     return false;
                 }
-                if (!empty($settings->maxanswers)) {
+                // A user who may overbook (e.g. a cashier) can raise the places above the free ones.
+                if (!empty($settings->maxanswers) && !customform_places::acting_user_may_overbook()) {
                     $currentlybooked = enrollink::return_number_of_booked_licenses_from_booking_answer((object)$answer);
                     $freeonlist = $settings->maxanswers - booking_answers::count_places($ba->get_usersonlist());
                     // User may adjust up to what's free plus what they already hold.
