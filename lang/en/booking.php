@@ -1889,6 +1889,8 @@ $string['confirmoptioncompletionbody'] = 'The completion status of the selected 
  bookings that are not yet completed will be marked as completed and vice versa.';
 $string['confirmoptioncreation'] = 'Do you want to split this booking option so that a separate booking option is created
  from each individual date of this booking option?';
+$string['confirmoptioncreationbookings'] = 'This booking option already has bookings ({$a}, including the waiting list and reservations). The bookings stay on this booking option, which keeps only its first date. The new booking options start without bookings.';
+$string['confirmoptioncreationinfo'] = 'The booking option "{$a->title}" keeps its first date ({$a->firstdate}). For each of the other {$a->count} dates a new booking option is created, with the same settings and only this one date.';
 $string['confirmpresence'] = "Confirm presence";
 $string['confirmrecurringoption'] = 'Apply these changes to all children of this bookingoptions as well?';
 $string['confirmrecurringoptionapplychanges'] = 'Apply current changes';
@@ -1976,6 +1978,8 @@ moodle/question:add
 $string['createnewmoodlecoursefromtemplateinfo'] = '<div class="alert alert-warning" role="alert">The Moodle course is created immediately when you save, but its content is copied from the template in the background and may take a little while to appear.</div>';
 $string['createnewmoodlecoursefromtemplatewithusers'] = 'Transfer the users from the template course to the new course.';
 $string['createoptionsfromoptiondate'] = 'For each option date create a new option';
+$string['createoptionsfromoptiondatedone'] = 'The booking option was split into {$a} booking options.';
+$string['createoptionsfromoptiondatenotpossible'] = 'This booking option cannot be split. Only booking options with at least two dates can be split (no slot booking options).';
 $string['credits'] = 'Credits';
 $string['credits_help'] = 'The number of credits which will be used by booking this option.<br>
 <b>Slot booking:</b> the credits are per slot. Booking 3 slots costs 3 times this number.

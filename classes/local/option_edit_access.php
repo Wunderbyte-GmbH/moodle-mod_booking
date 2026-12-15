@@ -143,6 +143,32 @@ class option_edit_access {
     }
 
     /**
+     * Whether the current user may split a booking option into one option per date
+     * ("For each option date create a new option" in the options menu).
+     *
+     * Splitting creates new options, so it needs the general right to update booking
+     * options - the rights for own options are not enough. The options menu shows the
+     * entry under the same condition.
+     *
+     * @param int $cmid
+     * @return bool
+     */
+    public static function can_split_option(int $cmid): bool {
+        return has_capability('mod/booking:updatebooking', context_module::instance($cmid));
+    }
+
+    /**
+     * Require the right to split a booking option into one option per date.
+     *
+     * @param int $cmid
+     * @return void
+     * @throws \required_capability_exception
+     */
+    public static function require_split_option(int $cmid): void {
+        require_capability('mod/booking:updatebooking', context_module::instance($cmid));
+    }
+
+    /**
      * The audience "users who may edit this booking option", for tables that are shown in the
      * option form and reloaded by their hash afterwards (e.g. the list of recent updates).
      *

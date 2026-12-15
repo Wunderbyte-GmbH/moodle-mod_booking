@@ -26,7 +26,9 @@ require_once(__DIR__ . '/../../config.php'); // phpcs:ignore moodle.Files.Requir
 require_once($CFG->dirroot . '/mod/booking/locallib.php');
 require_once($CFG->libdir . '/formslib.php');
 
+use mod_booking\booking_option;
 use mod_booking\local\option_edit_access;
+use mod_booking\option\dates_handler;
 use mod_booking\singleton_service;
 use mod_booking\utils\wb_payment;
 
@@ -80,6 +82,85 @@ $optionid = $optionid < 0 ? 0 : $optionid;
 // option have to belong to the course module whose context the capabilities were checked in.
 if (!booking_option_form_ids_match_cm($cm, $optionid, $bookingid, $copyoptionid)) {
     throw new moodle_exception('invalidcontext', 'error');
+}
+
+// For each option date create a new option: split the option into one option per date.
+if ($createfromoptiondates === 1 && !empty($optionid)) {
+    // The options menu shows the entry only with this capability, the rights for own options are not enough.
+    option_edit_access::require_split_option((int)$cmid);
+
+    $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+    if (!booking_option::can_be_split_into_optiondates($settings)) {
+        redirect(
+            $returnurl,
+            get_string('createoptionsfromoptiondatenotpossible', 'mod_booking'),
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
+
+    if ($confirm === 1) {
+        // The split changes data, so it is only done with the sesskey of the confirmation button.
+        require_sesskey();
+        $option = singleton_service::get_instance_of_booking_option($cmid, $optionid);
+        $newoptionids = $option->create_booking_options_from_optiondates();
+        redirect(
+            $returnurl,
+            get_string('createoptionsfromoptiondatedone', 'mod_booking', count($newoptionids) + 1),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
+
+    // Ask first: the split cannot be undone.
+    $PAGE->set_url(new moodle_url(
+        '/mod/booking/editoptions.php',
+        ['id' => $cmid, 'optionid' => $optionid, 'createfromoptiondates' => 1, 'returnurl' => $returnurl]
+    ));
+    $PAGE->set_title(get_string('createoptionsfromoptiondate', 'mod_booking'));
+
+    $dates = array_values(array_filter($settings->sessions, fn($session) => !empty($session->id)));
+    $info = (object)[
+        'title' => format_string($settings->get_title_with_prefix()),
+        'firstdate' => dates_handler::prettify_optiondates_start_end(
+            (int)$dates[0]->coursestarttime,
+            (int)$dates[0]->courseendtime,
+            current_language()
+        ),
+        'count' => count($dates) - 1,
+    ];
+    $message = get_string('confirmoptioncreation', 'mod_booking')
+        . html_writer::span(get_string('confirmoptioncreationinfo', 'mod_booking', $info), 'd-block mt-2');
+
+    // Warn, but do not block: the bookings stay on this option, which keeps only its first date.
+    $answers = singleton_service::get_instance_of_booking_answers($settings);
+    $bookings = count($answers->get_usersonlist()) + count($answers->get_usersonwaitinglist())
+        + count($answers->get_usersreserved());
+    if ($bookings > 0) {
+        $message .= html_writer::span(
+            get_string('confirmoptioncreationbookings', 'mod_booking', $bookings),
+            'd-block alert alert-warning mt-3 mb-0'
+        );
+    }
+
+    $confirmurl = new moodle_url('/mod/booking/editoptions.php', [
+        'id' => $cmid,
+        'optionid' => $optionid,
+        'createfromoptiondates' => 1,
+        'confirm' => 1,
+        'sesskey' => sesskey(),
+        'returnurl' => $returnurl,
+    ]);
+
+    echo $OUTPUT->header();
+    echo $OUTPUT->confirm(
+        $message,
+        $confirmurl,
+        $returnurl,
+        ['confirmtitle' => get_string('createoptionsfromoptiondate', 'mod_booking')]
+    );
+    echo $OUTPUT->footer();
+    die();
 }
 
 // New code.

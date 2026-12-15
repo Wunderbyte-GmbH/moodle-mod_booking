@@ -4084,41 +4084,169 @@ class booking_option {
     }
 
     /**
-     * This function transform each option date into a separate booking option.
-     * The result is going to be a booking option with a single date for each option date present.
-     * The original booking option will have the date which is nearest to now.
+     * Whether a booking option can be split into one booking option per date
+     * ("For each option date create a new option" in the options menu).
      *
-     * @return void
+     * Only options of a booking instance (no templates) with at least two dates can be split.
+     * Slot booking options and self-learning courses use no normal dates, so they are never split.
+     *
+     * @param booking_option_settings $settings
+     * @return bool
      */
-    public function create_booking_options_from_optiondates(): void {
-        $dateobjects = dates_handler::get_existing_optiondates($this->optionid);
-        $context = context_module::instance($this->cmid);
-        // Check if we have option dates that can be used for creating new options. If there aren't any do nothing.
-        if (empty($dateobjects)) {
-            return;
+    public static function can_be_split_into_optiondates(booking_option_settings $settings): bool {
+        if (empty($settings->id) || empty($settings->bookingid)) {
+            return false;
         }
-        // Modify the existing option to have only one start and end date.
-        $dateshandler = new dates_handler($this->optionid, $this->bookingid);
-        $dateshandler->delete_all_option_dates();
-        $settings = $this->settings;
-        $firstrun = true;
-        foreach ($dateobjects as $optiondate) {
-            $newoption = $settings->return_settings_as_stdclass();
-            $newoption->coursestarttime = $optiondate->starttimestamp;
-            $newoption->courseendtime = $optiondate->endtimestamp;
-            if (!$firstrun) {
-                unset($newoption->optionid);
-                // A new option has the id 0, the fields read the id while saving.
+        if (
+            (int)($settings->type ?? MOD_BOOKING_OPTIONTYPE_DEFAULT) === MOD_BOOKING_OPTIONTYPE_SLOTBOOKING
+            || !empty($settings->selflearningcourse)
+        ) {
+            return false;
+        }
+        // An option without stored dates reports its own start and end as a session with the id 0.
+        $dates = array_filter($settings->sessions ?? [], fn($session) => !empty($session->id));
+        return count($dates) > 1;
+    }
+
+    /**
+     * Splits this booking option into one booking option per date.
+     *
+     * The option keeps its id, its first date (the one that starts first) and all of its bookings.
+     * Every other date becomes a new booking option in the same booking instance: a copy of this
+     * option with only this date, loaded the same way as copytotemplate() and the duplication do
+     * (title, description, prices, teachers, custom fields, entities, the connected Moodle course...).
+     * The new options start without bookings. Afterwards each option has exactly one date, so none
+     * of them is a weekly date series (dayofweektime) any more.
+     *
+     * Nothing is changed if the option cannot be split, see can_be_split_into_optiondates().
+     *
+     * @return int[] the ids of the new booking options, empty if nothing was split
+     */
+    public function create_booking_options_from_optiondates(): array {
+        global $DB;
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($this->optionid);
+        if (!self::can_be_split_into_optiondates($settings)) {
+            return [];
+        }
+        $context = context_module::instance($this->cmid);
+        $newoptionids = [];
+
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            // The indexes of the dates in the form data, the date that starts first comes first.
+            $indexes = self::get_optiondate_indexes($this->get_option_data_for_split());
+            $keptindex = array_shift($indexes);
+
+            // First the copies, because they are loaded from the option while it still has all of its dates.
+            foreach ($indexes as $index) {
+                $newoption = $this->get_option_data_for_split();
+                self::keep_only_optiondate($newoption, $index, true);
+                // A new option: update() inserts a new record with a new unique identifier.
                 $newoption->id = 0;
-                unset($newoption->sessions);
-                unset($newoption->optiondate);
-                unset($newoption->identifier);
+                $newoption->optionid = 0;
+                $newoption->identifier = '';
                 // Only the original option keeps the auto-creation marker.
                 autocreateoption::strip_marker($newoption);
+                $newoptionids[] = (int)self::update($newoption, $context);
             }
-            self::update($newoption, $context);
-            $firstrun = false;
+
+            // Now the option itself keeps only its first date, with the same optiondate id.
+            // The date saving deletes the other dates of the option.
+            $option = $this->get_option_data_for_split();
+            self::keep_only_optiondate($option, $keptindex, false);
+            self::update($option, $context);
+
+            $transaction->allow_commit();
+        } catch (Throwable $e) {
+            // The option may already be cached with the dates it has lost in the rollback.
+            self::purge_cache_for_option($this->optionid);
+            $transaction->rollback($e);
         }
+
+        return $newoptionids;
+    }
+
+    /**
+     * The data of this option the way the option form loads it, ready for update().
+     *
+     * @return stdClass
+     */
+    private function get_option_data_for_split(): stdClass {
+        $data = (object)[
+            'fromtemplate' => false,
+            'cmid' => $this->cmid,
+            'id' => $this->optionid,
+            'optionid' => $this->optionid,
+            'bookingid' => $this->bookingid,
+            // Do NOT set the copyoptionid, the option would be loaded as a duplicate (with a copy of its Moodle course).
+            'copyoptionid' => 0,
+            'oldcopyoptionid' => 0,
+            'returnurl' => '',
+        ];
+        fields_info::set_data($data);
+        return $data;
+    }
+
+    /**
+     * The indexes of the dates in the form data of an option, sorted by the start of the dates.
+     *
+     * @param stdClass $data the form data of an option
+     * @return int[]
+     */
+    private static function get_optiondate_indexes(stdClass $data): array {
+        $starts = [];
+        foreach (array_keys((array)$data) as $key) {
+            if (preg_match('/^' . MOD_BOOKING_FORM_OPTIONDATEID . '(\d+)$/', $key, $matches)) {
+                $index = (int)$matches[1];
+                $starts[$index] = (int)($data->{MOD_BOOKING_FORM_COURSESTARTTIME . $index} ?? 0);
+            }
+        }
+        // Sort by start; dates with the same start keep the order of their indexes.
+        uksort($starts, fn($a, $b) => [$starts[$a], $a] <=> [$starts[$b], $b]);
+        return array_keys($starts);
+    }
+
+    /**
+     * Removes all dates but one from the form data of an option.
+     *
+     * The date keeps its index, so its entity and its custom fields stay with it.
+     *
+     * @param stdClass $data the form data of an option
+     * @param int $keptindex the index of the date that is kept
+     * @param bool $asnewdate true if the date is saved as a new date (for a new option)
+     * @return void
+     */
+    private static function keep_only_optiondate(stdClass $data, int $keptindex, bool $asnewdate): void {
+        $patterns = [
+            // The date itself.
+            '/^(?:optiondateid|coursestarttime|courseendtime|daystonotify)_(\d+)$/',
+            // The entity of the date. The index 0 is the entity of the option itself, it is never removed.
+            '/^local_entities_entity(?:id|area)_([1-9]\d*)$/',
+            // The custom fields of the date.
+            '/^(?:addcustomfield|customfieldid|customfieldname|customfieldvalue)_(\d+)_\d+$/',
+        ];
+        foreach (array_keys((array)$data) as $key) {
+            foreach ($patterns as $pattern) {
+                if (preg_match($pattern, $key, $matches) && (int)$matches[1] !== $keptindex) {
+                    unset($data->{$key});
+                }
+            }
+        }
+
+        if ($asnewdate) {
+            // The date and its custom fields are new records of the new option.
+            $data->{MOD_BOOKING_FORM_OPTIONDATEID . $keptindex} = 0;
+            foreach (array_keys((array)$data) as $key) {
+                if (preg_match('/^customfieldid_' . $keptindex . '_\d+$/', $key)) {
+                    $data->{$key} = 0;
+                }
+            }
+        }
+
+        $data->datescounter = 1;
+        // A single date is no weekly date series.
+        $data->dayofweektime = '';
     }
 
     /**
