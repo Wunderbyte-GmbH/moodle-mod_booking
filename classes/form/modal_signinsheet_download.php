@@ -28,6 +28,7 @@ use context;
 use context_module;
 use context_system;
 use core_form\dynamic_form;
+use html_writer;
 use mod_booking\signinsheet\signinsheet_config;
 use mod_booking\singleton_service;
 use moodle_url;
@@ -107,6 +108,12 @@ class modal_signinsheet_download extends dynamic_form {
             $infotext .= ' ' . get_string('signinsheetconfigureinfoadmin', 'mod_booking', $modesettingurl->out(false));
         }
         $mform->addElement('html', '<div class="alert alert-info">' . $infotext . '</div>');
+
+        // The classic mode is deprecated. Users who can change the mode are warned.
+        $legacywarning = signinsheet_config::legacy_mode_warning();
+        if ($legacywarning !== '') {
+            $mform->addElement('html', html_writer::div($legacywarning, 'alert alert-warning'));
+        }
 
         // The same session lists as in the old form on report.php.
         $sessionsdatetime = [];

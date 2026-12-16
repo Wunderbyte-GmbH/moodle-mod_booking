@@ -37,6 +37,7 @@
 		"instanceoption": "ws 22/23",
 		"baseurl": "/mod/booking/report.php",
 		"teachersexist": true,
+		"legacywarning": "",
 		"sessions": [
 			{
 			"sessiondateonly": "3 March 2023",
@@ -63,6 +64,9 @@
 			</h5>
 		</div>
 	    <div class="card-body p-y-4">
+		    {{#legacywarning}}
+		    <div class="alert alert-warning" data-region="booking-signinsheet-legacywarning">{{{legacywarning}}}</div>
+		    {{/legacywarning}}
 		    <input name="optionid" type="hidden" value="{{optionid}}">
 		    <input name="id" type="hidden" value="{{id}}">
 		    <input name="action" type="hidden" value="downloadsigninsheet">

@@ -3056,7 +3056,19 @@ if ($ADMIN->fulltree) {
         )
     );
 
-    // Classic sign-in sheet mode ("legacy mode").
+    // The classic mode ("legacy mode") is deprecated: warn as long as it is active.
+    $signinsheetlegacywarning = signinsheet_config::legacy_mode_warning();
+    if ($signinsheetlegacywarning !== '') {
+        $settings->add(
+            new admin_setting_description(
+                'booking/signinsheetlegacywarning',
+                '',
+                html_writer::div($signinsheetlegacywarning, 'alert alert-warning')
+            )
+        );
+    }
+    // New sites start with the HTML template. Sites that never saved the mode keep the classic one,
+    // see the upgrade step 2026121600.
     $signinsheetmodes = [
         'legacy' => get_string('signinsheet_legacy', 'mod_booking'),
         'htmltemplate' => get_string('signinsheet_htmltemplate', 'mod_booking'),
@@ -3066,9 +3078,24 @@ if ($ADMIN->fulltree) {
             'booking/signinsheetmode',
             get_string('signinsheetmode', 'mod_booking'),
             get_string('signinsheetmode_desc', 'mod_booking'),
-            'legacy',
+            'htmltemplate',
             $signinsheetmodes
         )
+    );
+    // Confirming the removal of the classic mode hides the warning. Only offered in classic mode.
+    $settings->add(
+        new admin_setting_configcheckbox(
+            'booking/signinsheetlegacyremovalacknowledged',
+            get_string('signinsheetlegacyremovalacknowledged', 'mod_booking'),
+            get_string('signinsheetlegacyremovalacknowledged_desc', 'mod_booking'),
+            0
+        )
+    );
+    $settings->hide_if(
+        'booking/signinsheetlegacyremovalacknowledged',
+        'booking/signinsheetmode',
+        'eq',
+        'htmltemplate'
     );
     $settings->add(
         new admin_setting_configtextarea(

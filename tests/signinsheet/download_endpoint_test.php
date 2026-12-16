@@ -122,6 +122,7 @@ final class download_endpoint_test extends advanced_testcase {
     public function test_download_url_is_mode_independent_and_carries_no_settings(): void {
         $this->resetAfterTest(true);
 
+        set_config('signinsheetmode', 'legacy', 'booking');
         $pdfmodeurl = signinsheet_config::download_url(11, 22);
         $this->assertStringContainsString('/mod/booking/download_signinsheet.php', $pdfmodeurl->out(false));
         $this->assertEquals(11, (int)$pdfmodeurl->get_param('cmid'));

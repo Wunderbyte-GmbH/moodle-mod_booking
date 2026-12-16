@@ -27,6 +27,7 @@ namespace mod_booking\signinsheet;
 use mod_booking\booking;
 use mod_booking\booking_option;
 use mod_booking\singleton_service;
+use context_system;
 use moodle_url;
 use stdClass;
 
@@ -58,6 +59,39 @@ class signinsheet_config {
      */
     public static function is_htmlmode(): bool {
         return get_config('booking', 'signinsheetmode') === 'htmltemplate';
+    }
+
+    /**
+     * The warning that the classic sign-in sheet mode is deprecated, for users who can change the mode.
+     *
+     * The classic mode will be removed in a future version. Only users who can change the plugin settings
+     * (moodle/site:config) get the warning, all others cannot act on it. It is empty in HTML template mode
+     * and once an admin has confirmed the removal with the checkbox "signinsheetlegacyremovalacknowledged"
+     * of the plugin settings. The text contains a link to the setting, so it is HTML and must not be
+     * escaped again.
+     *
+     * @return string the text of the warning, or an empty string when no warning is to be shown
+     */
+    public static function legacy_mode_warning(): string {
+        if (
+            self::is_htmlmode()
+            || !empty(get_config('booking', 'signinsheetlegacyremovalacknowledged'))
+            || !has_capability('moodle/site:config', context_system::instance())
+        ) {
+            return '';
+        }
+        $settingurl = new moodle_url(
+            '/admin/settings.php',
+            ['section' => 'modsettingbooking'],
+            'admin-signinsheetmode'
+        );
+        return get_string('signinsheetlegacywarning', 'mod_booking', (object)[
+            'legacy' => get_string('signinsheet_legacy', 'mod_booking'),
+            'htmltemplate' => get_string('signinsheet_htmltemplate', 'mod_booking'),
+            'modesetting' => get_string('signinsheetmode', 'mod_booking'),
+            'acknowledge' => get_string('signinsheetlegacyremovalacknowledged', 'mod_booking'),
+            'url' => $settingurl->out(false),
+        ]);
     }
 
     /**

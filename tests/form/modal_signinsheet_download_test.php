@@ -53,6 +53,7 @@ final class modal_signinsheet_download_test extends advanced_testcase {
         $this->resetAfterTest(true);
         singleton_service::destroy_instance();
         $this->setAdminUser();
+        set_config('signinsheetmode', 'legacy', 'booking');
 
         [$settings] = $this->create_booking_option();
 
@@ -147,6 +148,38 @@ final class modal_signinsheet_download_test extends advanced_testcase {
         $this->assertEquals('word', $config['saveasformat']);
         $this->assertEquals(-1, (int)$config['signinextrasessioncols']);
         $this->assertTrue(signinsheet_config::is_htmlmode());
+    }
+
+    /**
+     * The classic mode is deprecated: the dialog warns users who can change the mode.
+     *
+     * @covers \mod_booking\form\modal_signinsheet_download::definition
+     */
+    public function test_dialog_warns_admins_in_classic_mode(): void {
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$settings] = $this->create_booking_option();
+        $formdata = ['cmid' => (int)$settings->cmid, 'optionid' => (int)$settings->id];
+        $warning = 'This mode is deprecated';
+
+        // Classic mode: the admin is warned, a teacher of the course is not.
+        set_config('signinsheetmode', 'legacy', 'booking');
+        $this->setAdminUser();
+        $mform = new modal_signinsheet_download(null, null, 'post', '', [], true, $formdata, true);
+        $this->assertStringContainsString($warning, $mform->render());
+
+        $teacher = $this->getDataGenerator()->create_and_enrol(get_course($settings->courseid), 'editingteacher');
+        $this->setUser($teacher);
+        $mform = new modal_signinsheet_download(null, null, 'post', '', [], true, $formdata, true);
+        $this->assertStringNotContainsString($warning, $mform->render());
+
+        // HTML template mode: no warning for the admin.
+        set_config('signinsheetmode', 'htmltemplate', 'booking');
+        $this->setAdminUser();
+        $mform = new modal_signinsheet_download(null, null, 'post', '', [], true, $formdata, true);
+        $this->assertStringNotContainsString($warning, $mform->render());
     }
 
     /**

@@ -6163,5 +6163,17 @@ function xmldb_booking_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121000, 'booking');
     }
 
+    if ($oldversion < 2026121600) {
+        // The default of the sign-in sheet mode changes to the HTML template, the classic mode is deprecated.
+        // A site that never saved the mode has no value stored and used the classic mode so far. Without
+        // a stored value it would get the new default after this upgrade, so the classic mode is stored here.
+        if (get_config('booking', 'signinsheetmode') === false) {
+            set_config('signinsheetmode', 'legacy', 'booking');
+        }
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026121600, 'booking');
+    }
+
     return true;
 }

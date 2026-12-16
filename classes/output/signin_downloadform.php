@@ -24,6 +24,7 @@
 
 namespace mod_booking\output;
 
+use mod_booking\signinsheet\signinsheet_config;
 use renderer_base;
 use renderable;
 use templatable;
@@ -63,6 +64,9 @@ class signin_downloadform implements renderable, templatable {
     /** @var string $htmlmode  */
     public $htmlmode = '';
 
+    /** @var string $legacywarning HTML of the warning that the classic mode is deprecated, empty for no warning */
+    public $legacywarning = '';
+
     /**
      * Constructor
      *
@@ -95,6 +99,7 @@ class signin_downloadform implements renderable, templatable {
         } else {
             $this->htmlmode = false;
         }
+        $this->legacywarning = signinsheet_config::legacy_mode_warning();
         if (!empty($bookingoption->teachers)) {
             $this->teachersexist = true;
         }

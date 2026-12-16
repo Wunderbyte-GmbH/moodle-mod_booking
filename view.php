@@ -25,10 +25,12 @@
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use core\output\notification;
 use mod_booking\customfield\booking_handler;
 use mod_booking\output\business_card;
 use mod_booking\output\view;
 use mod_booking\local\htmlcomponents;
+use mod_booking\signinsheet\signinsheet_config;
 use mod_booking\singleton_service;
 
 require_once(__DIR__ . '/../../config.php');
@@ -70,7 +72,7 @@ if (
     echo $OUTPUT->header();
     echo $OUTPUT->notification(
         get_string('upgrade:legacymailacknowledgementrequired', 'mod_booking', $settingsurl->out()),
-        \core\output\notification::NOTIFY_WARNING,
+        notification::NOTIFY_WARNING,
         false
     );
     echo $OUTPUT->footer();
@@ -119,6 +121,12 @@ echo $OUTPUT->header();
 // Show a clear message if the instance references customfields that are missing on this
 // platform, e.g. after restoring a course backup from another Moodle site.
 echo booking_handler::create()->check_for_missing_customfields_and_return_warning($bookingsettings, $context);
+
+// The classic sign-in sheet mode is deprecated. Users who can change the mode are warned.
+$signinsheetlegacywarning = signinsheet_config::legacy_mode_warning();
+if ($signinsheetlegacywarning !== '') {
+    echo $OUTPUT->notification($signinsheetlegacywarning, notification::NOTIFY_WARNING);
+}
 
 // If we have specified a teacher as organizer, we show a "busines_card" with photo, else legacy organizer description.
  $organizerhtml = '';

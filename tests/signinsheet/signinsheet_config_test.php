@@ -17,9 +17,11 @@
 namespace mod_booking;
 
 use advanced_testcase;
+use mod_booking\output\signin_downloadform;
 use mod_booking\signinsheet\signinsheet_config;
 use mod_booking\singleton_service;
 use mod_booking_generator;
+use moodle_url;
 use stdClass;
 
 /**
@@ -169,6 +171,7 @@ final class signinsheet_config_test extends advanced_testcase {
     public function test_pdfsessions_choices_depend_on_mode(): void {
         $this->resetAfterTest(true);
 
+        set_config('signinsheetmode', 'legacy', 'booking');
         $choices = signinsheet_config::pdfsessions_choices([7 => 'somedate']);
         $this->assertArrayHasKey(-1, $choices);
         $this->assertArrayHasKey(-2, $choices);
@@ -179,6 +182,104 @@ final class signinsheet_config_test extends advanced_testcase {
         $this->assertArrayNotHasKey(-1, $choices);
         $this->assertArrayHasKey(-2, $choices);
         $this->assertArrayHasKey(7, $choices);
+    }
+
+    /**
+     * The classic mode is deprecated: users who can change the mode get a warning with a link to the setting.
+     *
+     * @covers \mod_booking\signinsheet\signinsheet_config::legacy_mode_warning
+     */
+    public function test_legacy_mode_warning_is_shown_to_admins_in_classic_mode(): void {
+        $this->resetAfterTest(true);
+
+        // Classic mode, admin: the warning names both modes and links to the setting.
+        set_config('signinsheetmode', 'legacy', 'booking');
+        $this->setAdminUser();
+        $warning = signinsheet_config::legacy_mode_warning();
+        $this->assertStringContainsString('deprecated', $warning);
+        $this->assertStringContainsString(get_string('signinsheet_legacy', 'mod_booking'), $warning);
+        $this->assertStringContainsString(get_string('signinsheet_htmltemplate', 'mod_booking'), $warning);
+        $this->assertStringContainsString('/admin/settings.php?section=modsettingbooking#admin-signinsheetmode', $warning);
+
+        // A site that never stored the mode runs in classic mode, so it is warned too.
+        unset_config('signinsheetmode', 'booking');
+        $this->assertNotSame('', signinsheet_config::legacy_mode_warning());
+
+        // Classic mode, user who cannot change the mode: no warning.
+        set_config('signinsheetmode', 'legacy', 'booking');
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame('', signinsheet_config::legacy_mode_warning());
+
+        // HTML template mode: no warning, not even for the admin.
+        set_config('signinsheetmode', 'htmltemplate', 'booking');
+        $this->setAdminUser();
+        $this->assertSame('', signinsheet_config::legacy_mode_warning());
+    }
+
+    /**
+     * The warning names the checkbox that hides it and is gone once the checkbox is ticked.
+     *
+     * @covers \mod_booking\signinsheet\signinsheet_config::legacy_mode_warning
+     */
+    public function test_legacy_mode_warning_disappears_when_the_removal_is_acknowledged(): void {
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        set_config('signinsheetmode', 'legacy', 'booking');
+
+        // Not confirmed (the default of a new site): the warning says how to hide it.
+        $this->assertEmpty(get_config('booking', 'signinsheetlegacyremovalacknowledged'));
+        $this->assertStringContainsString(
+            get_string('signinsheetlegacyremovalacknowledged', 'mod_booking'),
+            signinsheet_config::legacy_mode_warning()
+        );
+
+        // Confirmed: no warning, although the classic mode is still active.
+        set_config('signinsheetlegacyremovalacknowledged', 1, 'booking');
+        $this->assertFalse(signinsheet_config::is_htmlmode());
+        $this->assertSame('', signinsheet_config::legacy_mode_warning());
+
+        // Confirmation taken back: the warning returns.
+        set_config('signinsheetlegacyremovalacknowledged', 0, 'booking');
+        $this->assertNotSame('', signinsheet_config::legacy_mode_warning());
+    }
+
+    /**
+     * New sites start with the HTML template: it is the default of the setting.
+     *
+     * The PHPUnit site is a fresh installation, so it holds the defaults of the settings.
+     *
+     * @covers \mod_booking\signinsheet\signinsheet_config::is_htmlmode
+     */
+    public function test_new_sites_start_in_html_template_mode(): void {
+        $this->assertSame('htmltemplate', get_config('booking', 'signinsheetmode'));
+        $this->assertTrue(signinsheet_config::is_htmlmode());
+    }
+
+    /**
+     * The old download form on report.php carries the warning in classic mode.
+     *
+     * @covers \mod_booking\output\signin_downloadform::__construct
+     */
+    public function test_old_download_form_carries_the_warning(): void {
+        global $PAGE;
+        $this->resetAfterTest(true);
+        singleton_service::destroy_instance();
+        $this->setAdminUser();
+
+        [$settings] = $this->create_booking_option();
+        $bookingoption = singleton_service::get_instance_of_booking_option((int)$settings->cmid, (int)$settings->id);
+        $url = new moodle_url('/mod/booking/report.php', ['id' => $settings->cmid, 'optionid' => $settings->id]);
+        $PAGE->set_url($url);
+        $renderer = $PAGE->get_renderer('mod_booking');
+
+        set_config('signinsheetmode', 'legacy', 'booking');
+        $html = $renderer->render_signin_pdfdownloadform(new signin_downloadform($bookingoption, $url));
+        $this->assertStringContainsString('booking-signinsheet-legacywarning', $html);
+        $this->assertStringContainsString('#admin-signinsheetmode', $html);
+
+        set_config('signinsheetmode', 'htmltemplate', 'booking');
+        $html = $renderer->render_signin_pdfdownloadform(new signin_downloadform($bookingoption, $url));
+        $this->assertStringNotContainsString('booking-signinsheet-legacywarning', $html);
     }
 
     /**
