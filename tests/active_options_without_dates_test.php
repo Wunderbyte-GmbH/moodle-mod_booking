@@ -26,6 +26,8 @@
 namespace mod_booking;
 
 use mod_booking\output\mobile;
+use mod_booking\output\view;
+use moodle_url;
 use mod_booking\tests\booking_advanced_testcase;
 use mod_booking_generator;
 
@@ -189,6 +191,24 @@ final class active_options_without_dates_test extends booking_advanced_testcase 
         sort($actual);
 
         $this->assertSame($this->expected_active_ids(), $actual);
+    }
+
+    /**
+     * The tab "Active booking options" of the view page lists options without dates.
+     *
+     * @covers \mod_booking\output\view::get_rendered_active_options_table
+     */
+    public function test_view_active_options_table_includes_options_without_dates(): void {
+        global $PAGE;
+        $PAGE->set_url(new moodle_url('/mod/booking/view.php', ['id' => $this->cmid]));
+
+        // With 'shownothing' the constructor renders no table, so the table of the tab is rendered explicitly.
+        $html = (new view($this->cmid, 'shownothing'))->get_rendered_active_options_table(false);
+
+        foreach (['nodates', 'zero', 'future'] as $name) {
+            $this->assertStringContainsString('Option ' . $name, $html, "Option '$name' is missing in the active tab.");
+        }
+        $this->assertStringNotContainsString('Option past', $html);
     }
 
     /**
