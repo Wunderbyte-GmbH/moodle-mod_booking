@@ -19,7 +19,12 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {createTimeFormatter, renderFixedSlotsEditor} from 'mod_booking/slotbooking/slot_day_renderers';
+import {
+    clearSelectionLimitHint,
+    createTimeFormatter,
+    renderFixedSlotsEditor,
+    showSelectionLimitHint,
+} from 'mod_booking/slotbooking/slot_day_renderers';
 import {getString, getStrings} from 'core/str';
 
 // Short weekday names in the viewer's locale, Monday first. Derived from Intl rather than a lang
@@ -1106,28 +1111,7 @@ export class SlotCalendarPicker {
                     // Past its deadline — cannot be moved or cancelled.
                     return;
                 }
-                if (this.selected.has(slot.uid)) {
-                    this.selected.delete(slot.uid);
-                    this.render();
-                    this.emitChange();
-                    return;
-                }
-
-                if (this.selected.size >= this.maxSelection) {
-                    if (this.replaceWhenFull) {
-                        this.selected.clear();
-                    } else {
-                        return;
-                    }
-                }
-
-                if (this.selected.size >= this.maxSelection) {
-                    return;
-                }
-
-                this.selected.add(slot.uid);
-                this.render();
-                this.emitChange();
+                this.toggleSelection(slot.uid);
             });
 
             list.appendChild(btn);
@@ -1158,25 +1142,43 @@ export class SlotCalendarPicker {
                 if (picker.lockedKeys.has(key)) {
                     return;
                 }
-                if (picker.selected.has(key)) {
-                    picker.selected.delete(key);
-                } else {
-                    if (picker.selected.size >= picker.maxSelection) {
-                        if (picker.replaceWhenFull) {
-                            picker.selected.clear();
-                        } else {
-                            return;
-                        }
-                    }
-                    if (picker.selected.size >= picker.maxSelection) {
-                        return;
-                    }
-                    picker.selected.add(key);
-                }
-                picker.render();
-                picker.emitChange();
+                picker.toggleSelection(key);
             },
         };
+    }
+
+    /**
+     * Select or deselect one slot - the single place the slot list and the timeline go through.
+     *
+     * A full selection is replaced by the clicked slot when exactly one slot can be chosen (there
+     * is only one candidate to make room) or when the caller asked for it (replaceWhenFull). With
+     * more than one slot allowed it cannot be decided which chosen slot should go, so the selection
+     * is kept and the user is told to deselect one first. Locked slots are never dropped.
+     *
+     * @param {string} key the slot's selection key
+     */
+    toggleSelection(key) {
+        if (this.selected.has(key)) {
+            this.selected.delete(key);
+            this.render();
+            this.emitChange();
+            return;
+        }
+
+        if (this.selected.size >= this.maxSelection && (this.replaceWhenFull || this.maxSelection === 1)) {
+            Array.from(this.selected)
+                .filter(selectedkey => !this.lockedKeys.has(selectedkey))
+                .forEach(selectedkey => this.selected.delete(selectedkey));
+        }
+
+        if (this.selected.size >= this.maxSelection) {
+            showSelectionLimitHint(this.container, this.maxSelection);
+            return;
+        }
+
+        this.selected.add(key);
+        this.render();
+        this.emitChange();
     }
 
     /**
@@ -1327,6 +1329,8 @@ export class SlotCalendarPicker {
     }
 
     emitChange() {
+        // The selection changed, so a hint about the limit no longer describes what is on screen.
+        clearSelectionLimitHint(this.container);
         this.onChange(Array.from(this.selected));
     }
 

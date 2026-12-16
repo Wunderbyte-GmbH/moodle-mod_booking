@@ -268,7 +268,9 @@ const setupPicker = async(container) => {
         });
     } else if (listRoot && listRoot.dataset.slotUpdateInit !== '1') {
         listRoot.dataset.slotUpdateInit = '1';
-        await renderSlotList(listRoot, slots, createHiddenInputSelection(selectionInput, maxSelection));
+        await renderSlotList(listRoot, slots, createHiddenInputSelection(selectionInput, maxSelection, {
+            limitHintAnchor: listRoot,
+        }));
     }
 
     if (!selectionInput.dataset.slotUpdatePriceBound) {

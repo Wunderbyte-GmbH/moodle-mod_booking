@@ -2634,6 +2634,11 @@ export async function init(callsiteoptionid) {
                 resolveOptionId: resolveSlotOptionId,
                 toUids: selectionKeysToUids,
                 toWireKeys: uidsToSelectionKeys,
+                // Below the day timeline the click happened in; the compact calendar hides that
+                // timeline and takes the clicks itself.
+                limitHintAnchor: () => (fixedEditorRoot && fixedEditorRoot.style.display !== 'none'
+                    ? fixedEditorRoot
+                    : calendarRoot),
                 onOptionSwitch: () => Notification.addNotification({
                     message: slotbookingSwitchedOptionMessage,
                     type: 'info',
@@ -2754,6 +2759,7 @@ export async function init(callsiteoptionid) {
                 resolveOptionId: resolveSlotOptionId,
                 toUids: selectionKeysToUids,
                 toWireKeys: uidsToSelectionKeys,
+                limitHintAnchor: listPickerRoot,
                 onOptionSwitch: () => Notification.addNotification({
                     message: slotbookingSwitchedOptionMessage,
                     type: 'info',

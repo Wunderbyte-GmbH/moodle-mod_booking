@@ -4509,6 +4509,7 @@ $string['slot_select_required'] = 'Please select an available slot first.';
 $string['slot_selection'] = 'Slot';
 $string['slot_selection_count'] = '{$a->count} of {$a->max} selected';
 $string['slot_selection_gotoday'] = 'Show this day in the calendar';
+$string['slot_selection_limit_reached'] = 'You can select at most {$a} slot(s). Deselect a slot first to choose a different one.';
 $string['slot_selection_remove'] = 'Remove this slot from the selection';
 $string['slot_selection_selectedday'] = 'Slots selected on this day';
 $string['slot_selection_summary_heading'] = 'Selected slots';
