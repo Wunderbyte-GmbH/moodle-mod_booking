@@ -69,6 +69,12 @@ The most commonly used action. Schedules an ad-hoc task that sends a custom emai
 
 Each user/option combination is queued as a Moodle ad-hoc task (`send_mail_by_rule_adhoc`). Before the task executes, the system checks whether the rule still applies (e.g., the booking option was not cancelled, the user is still booked). If the rule no longer applies, the email is silently skipped.
 
+For the time-based rules ("Trigger n days in relation to a certain date", "Trigger at certain time in relation to a certain date") this check also compares the time the task was scheduled for with the time the rule computes now. A task whose time no longer fits (e.g. because the date of the booking option was moved) is outdated and sends nothing; the task log then says "Rule does not apply anymore. Mail was NOT SENT".
+
+If a task fails (e.g. an error while sending or an aborted cron run), Moodle tries it again later, first after one minute and then with a growing delay. Such a retried task still sends its mail, as long as the date of the booking option has not changed since it was scheduled. In the list of scheduled mails it stays valid while it waits for the retry.
+
+The search of the list of scheduled mails looks through everything the list shows as text: the name of the rule, the name of the user, subject and message of the mail, the title of the booking option (with its prefix, e.g. "A101 - Yoga") and the name of the booking instance. Every word of the search text has to be found, the case does not matter.
+
 ### Use cases
 
 - Reminder emails before a course starts.

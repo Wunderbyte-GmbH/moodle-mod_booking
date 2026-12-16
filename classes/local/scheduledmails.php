@@ -75,6 +75,7 @@ class scheduledmails {
                     ta.id AS id,
                     ta.classname,
                     ta.nextruntime,
+                    ta.faildelay,
                     br.id AS ruleid,
                     $name AS name,
                     $bookingrulename AS rulename,
@@ -164,6 +165,11 @@ class scheduledmails {
 
         try {
             $rule->set_ruledata($ruleinstance);
+            // A task waiting for its retry carries the time core postponed it to. Without this
+            // it would show as invalid and the daily cleanup would delete it before the retry.
+            if (empty($bulkrow)) {
+                rules_info::flag_task_retry($rule, (int)($values->faildelay ?? 0), (int)($taskdata->duedate ?? 0));
+            }
             return (bool)$rule->check_if_rule_still_applies(
                 (int)$taskdata->optionid,
                 (int)$taskdata->userid,

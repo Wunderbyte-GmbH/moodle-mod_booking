@@ -263,6 +263,25 @@ class rules_info {
     }
 
     /**
+     * Tells a rule that the adhoc task it validates next is retried after a failure.
+     *
+     * Moodle core postpones a failed adhoc task to "now + fail delay". The days-before and
+     * specific-time rules re-validate a task by demanding exactly the run time they computed,
+     * so without this the retried task would be dropped as "rule does not apply anymore".
+     * Call it before check_if_rule_still_applies().
+     *
+     * @param booking_rule|null $rule
+     * @param int $faildelay The fail delay of the task, 0 when it has not failed yet.
+     * @param int $duedate The value of the date field when the task was scheduled, 0 if unknown.
+     * @return void
+     */
+    public static function flag_task_retry(?booking_rule $rule, int $faildelay, int $duedate = 0): void {
+        if ($faildelay > 0 && $rule instanceof retry_aware_rule) {
+            $rule->set_task_retry($duedate);
+        }
+    }
+
+    /**
      * Get booking rule by name.
      * @param string $rulename
      * @return mixed

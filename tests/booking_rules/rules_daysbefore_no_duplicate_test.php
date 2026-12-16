@@ -25,6 +25,8 @@
 
 namespace mod_booking;
 
+use mod_booking\local\scheduledmails;
+use mod_booking\task\send_mail_by_rule_adhoc;
 use mod_booking\tests\booking_advanced_testcase;
 use stdClass;
 use tool_mocktesttime\time_mock;
@@ -347,5 +349,136 @@ final class rules_daysbefore_no_duplicate_test extends booking_advanced_testcase
         booking_rules\rules_info::execute_rules_for_option($option->id, $student->id);
 
         $this->assertSame(1, $this->run_tasks_and_count_reminders(strtotime('-7 days', $end) + 1800));
+    }
+
+    /**
+     * Puts the queued reminder task into the state Moodle core leaves it in after a failed run:
+     * postponed to "time of the failure + fail delay".
+     *
+     * @param int $nextruntime the time core postponed the task to
+     * @param int $faildelay the fail delay core stored, 0 for a task that has not failed
+     * @param int|null $duedate overrides the date the task was scheduled for
+     * @return void
+     */
+    private function postpone_reminder_task(int $nextruntime, int $faildelay, ?int $duedate = null): void {
+        global $DB;
+
+        $tasks = $DB->get_records('task_adhoc', ['classname' => '\\' . send_mail_by_rule_adhoc::class]);
+        $this->assertCount(1, $tasks);
+        $task = reset($tasks);
+        $task->nextruntime = $nextruntime;
+        $task->faildelay = $faildelay;
+        if ($duedate !== null) {
+            $customdata = json_decode($task->customdata);
+            $customdata->duedate = $duedate;
+            $task->customdata = json_encode($customdata);
+        }
+        $DB->update_record('task_adhoc', $task);
+    }
+
+    /**
+     * A reminder whose task failed once is sent by the retry. Moodle core postpones a failed
+     * task, so the retry no longer carries the time the rule computed.
+     *
+     * @covers \mod_booking\booking_rules\local\retried_task_runtime::runtime_matches
+     * @covers \mod_booking\booking_rules\rules_info::flag_task_retry
+     * @covers \mod_booking\task\send_mail_by_rule_adhoc::execute
+     *
+     * @dataProvider reminder_rule_provider
+     *
+     * @param string $rulename
+     */
+    public function test_reminder_is_sent_when_task_is_retried_after_failure(string $rulename): void {
+        [$option, $student, $remindertime] = $this->create_option_with_reminder($rulename);
+        $this->book($option, $student);
+
+        // The first run failed one minute after the reminder time, core retries a minute later.
+        $this->postpone_reminder_task($remindertime + 120, 60);
+
+        $this->assertSame(1, $this->run_tasks_and_count_reminders($remindertime + 180));
+    }
+
+    /**
+     * Without a failure the check stays strict: a task that does not carry the time the rule
+     * computes is outdated and sends nothing.
+     *
+     * @covers \mod_booking\booking_rules\local\retried_task_runtime::runtime_matches
+     * @covers \mod_booking\task\send_mail_by_rule_adhoc::execute
+     *
+     * @dataProvider reminder_rule_provider
+     *
+     * @param string $rulename
+     */
+    public function test_reminder_is_not_sent_when_runtime_differs_without_failure(string $rulename): void {
+        [$option, $student, $remindertime] = $this->create_option_with_reminder($rulename);
+        $this->book($option, $student);
+
+        $this->postpone_reminder_task($remindertime + 120, 0);
+
+        $this->assertSame(0, $this->run_tasks_and_count_reminders($remindertime + 180));
+    }
+
+    /**
+     * A retried task that was scheduled for another date of the booking option stays outdated.
+     *
+     * @covers \mod_booking\booking_rules\local\retried_task_runtime::runtime_matches
+     * @covers \mod_booking\task\send_mail_by_rule_adhoc::execute
+     *
+     * @dataProvider reminder_rule_provider
+     *
+     * @param string $rulename
+     */
+    public function test_retried_reminder_is_not_sent_when_date_has_changed(string $rulename): void {
+        [$option, $student, $remindertime, $record] = $this->create_option_with_reminder($rulename);
+        $this->book($option, $student);
+
+        // The task was scheduled when the booking option still started a day earlier.
+        $this->postpone_reminder_task($remindertime + 120, 60, (int) $record->coursestarttime_0 - DAYSECS);
+
+        $this->assertSame(0, $this->run_tasks_and_count_reminders($remindertime + 180));
+    }
+
+    /**
+     * The list of scheduled mails (and with it the daily cleanup of invalid ones) treats a task
+     * that waits for its retry as valid.
+     *
+     * @covers \mod_booking\local\scheduledmails::is_task_still_valid
+     *
+     * @dataProvider reminder_rule_provider
+     *
+     * @param string $rulename
+     */
+    public function test_task_waiting_for_retry_is_listed_as_valid(string $rulename): void {
+        global $DB;
+
+        [$option, $student, $remindertime] = $this->create_option_with_reminder($rulename);
+        $this->book($option, $student);
+
+        $values = function () use ($DB): stdClass {
+            $task = $DB->get_record('task_adhoc', ['classname' => '\\' . send_mail_by_rule_adhoc::class], '*', MUST_EXIST);
+            $rule = $DB->get_record('booking_rules', ['id' => json_decode($task->customdata)->ruleid], '*', MUST_EXIST);
+            $task->ruleid = $rule->id;
+            $task->isactive = $rule->isactive;
+            $task->contextid = $rule->contextid;
+            return $task;
+        };
+
+        $this->postpone_reminder_task($remindertime + 120, 60);
+        $this->assertTrue(scheduledmails::is_task_still_valid($values()));
+
+        $this->postpone_reminder_task($remindertime + 120, 0);
+        $this->assertFalse(scheduledmails::is_task_still_valid($values()));
+    }
+
+    /**
+     * The rules that schedule their tasks at a computed time.
+     *
+     * @return array
+     */
+    public static function reminder_rule_provider(): array {
+        return [
+            'days before' => ['rule_daysbefore'],
+            'specific time' => ['rule_specifictime'],
+        ];
     }
 }

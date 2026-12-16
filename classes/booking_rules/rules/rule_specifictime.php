@@ -21,7 +21,9 @@ use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_rules\actions_info;
 use mod_booking\booking_rules\booking_rule;
 use mod_booking\booking_rules\conditions_info;
+use mod_booking\booking_rules\local\retried_task_runtime;
 use mod_booking\booking_rules\optionfield_filter;
+use mod_booking\booking_rules\retry_aware_rule;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_rule_times;
 use mod_booking\option\fields\applybookingrules;
@@ -41,7 +43,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @author      Bernhard Fischer
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class rule_specifictime implements booking_rule {
+class rule_specifictime implements booking_rule, retry_aware_rule {
+    use retried_task_runtime;
+
     /** @var string $rulename */
     protected $rulename = 'rule_specifictime';
 
@@ -356,7 +360,7 @@ class rule_specifictime implements booking_rule {
                 // Match found, now compare the records.
                 $oldnextruntime = (int) $record->datefield - (int) $record->secondstonotify;
 
-                if ($oldnextruntime == $nextruntime) {
+                if ($this->runtime_matches($oldnextruntime, $nextruntime, (int)$record->datefield)) {
                     $rulestillapplies = true;
                     break;
                 }
@@ -369,7 +373,7 @@ class rule_specifictime implements booking_rule {
                     $this->seconds = (int)$record->seconds;
                 }
                 $oldnextruntime = (int) $record->datefield - (int) $this->seconds;
-                if ($oldnextruntime == $nextruntime) {
+                if ($this->runtime_matches($oldnextruntime, $nextruntime, (int)$record->datefield)) {
                     $rulestillapplies = true;
                     break;
                 }

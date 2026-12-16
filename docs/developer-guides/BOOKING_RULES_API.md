@@ -99,6 +99,27 @@ class rule_mytype implements booking_rule {
 }
 ```
 
+#### Retried tasks: `retry_aware_rule`
+
+When an ad-hoc task fails, Moodle core postpones it to "now + fail delay". The `$nextruntime` passed to `check_if_rule_still_applies()` is then no longer the time your rule scheduled the task for. A rule that compares `$nextruntime` with the time it computes (as `rule_daysbefore` and `rule_specifictime` do) must not demand equality for such a task, otherwise the retry is dropped and the mail is lost.
+
+Implement `mod_booking\booking_rules\retry_aware_rule` and use the trait `mod_booking\booking_rules\local\retried_task_runtime`:
+
+```php
+class my_rule implements booking_rule, retry_aware_rule {
+    use retried_task_runtime;
+
+    public function check_if_rule_still_applies(
+        int $optionid, int $userid, int $nextruntime, int $optiondateid = 0
+    ): bool {
+        // ...
+        return $this->runtime_matches($computedruntime, $nextruntime, (int)$record->datefield);
+    }
+}
+```
+
+`runtime_matches()` demands the exact time for a task that runs for the first time. For a retried task it accepts a computed time that lies before `$nextruntime`, as long as the date field still has the value the task was scheduled with (`duedate` in the task data, when the action stores it). The tasks announce a retry with `rules_info::flag_task_retry($rule, $task->get_fail_delay(), $duedate)` before they call `check_if_rule_still_applies()`; a new task class that validates a rule has to do the same. Rules that do not compare the run time (like `rule_react_on_event`) need nothing of this.
+
 ---
 
 ## 3. Adding a custom rule condition

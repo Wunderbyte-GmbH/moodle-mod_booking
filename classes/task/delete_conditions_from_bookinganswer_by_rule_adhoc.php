@@ -108,6 +108,9 @@ class delete_conditions_from_bookinganswer_by_rule_adhoc extends \core\task\adho
             // Thereby, we will also have the ruleid.
             $rule->set_ruledata($ruleinstance);
 
+            // A task that failed before carries the time core postponed it to, not the time the rule computed.
+            rules_info::flag_task_retry($rule, (int) $this->get_fail_delay(), (int) ($taskdata->duedate ?? 0));
+
             // We run the call again to see if something has changed (field in bo, in user profile etc.).
             if (!$rule->check_if_rule_still_applies($taskdata->optionid, $taskdata->userid, $nextruntime)) {
                 mtrace('delete_conditions_from_bookinganswer_by_rule_adhoc task: Rule does not apply anymore.

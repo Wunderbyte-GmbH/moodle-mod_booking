@@ -23,7 +23,9 @@ use mod_booking\booking;
 use mod_booking\booking_rules\actions_info;
 use mod_booking\booking_rules\booking_rule;
 use mod_booking\booking_rules\conditions_info;
+use mod_booking\booking_rules\local\retried_task_runtime;
 use mod_booking\booking_rules\optionfield_filter;
+use mod_booking\booking_rules\retry_aware_rule;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_rule_times;
 use mod_booking\option\fields\applybookingrules;
@@ -43,7 +45,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @author Georg Maißer
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class rule_daysbefore implements booking_rule {
+class rule_daysbefore implements booking_rule, retry_aware_rule {
+    use retried_task_runtime;
+
     /** @var string $rulename */
     protected $rulename = 'rule_daysbefore';
 
@@ -327,7 +331,7 @@ class rule_daysbefore implements booking_rule {
                 $daysoffset = -1 * $days;
                 $oldnextruntime = strtotime("{$daysoffset} days", (int)$record->datefield);
 
-                if ($oldnextruntime == $nextruntime) {
+                if ($this->runtime_matches((int)$oldnextruntime, $nextruntime, (int)$record->datefield)) {
                     $rulestillapplies = true;
                     break;
                 }
@@ -341,7 +345,7 @@ class rule_daysbefore implements booking_rule {
                 }
                 $daysoffset = -1 * (int) $this->days;
                 $oldnextruntime = strtotime("{$daysoffset} days", (int) $record->datefield);
-                if ($oldnextruntime == $nextruntime) {
+                if ($this->runtime_matches((int)$oldnextruntime, $nextruntime, (int)$record->datefield)) {
                     $rulestillapplies = true;
                     break;
                 }

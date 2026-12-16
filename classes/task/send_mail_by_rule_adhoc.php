@@ -177,6 +177,12 @@ class send_mail_by_rule_adhoc extends \core\task\adhoc_task {
         // Thereby, we will also have the ruleid.
         $rule->set_ruledata($ruleinstance);
 
+        // A task that failed before carries the time core postponed it to, not the time the rule
+        // computed. A bulk checked task is not affected: its time comes from the row.
+        if ($bulkrow === null) {
+            rules_info::flag_task_retry($rule, (int) $this->get_fail_delay(), (int) ($taskdata->duedate ?? 0));
+        }
+
         // We run the call again to see if something has changed (field in bo, in user profile etc.).
         if (
             !$rule->check_if_rule_still_applies(
