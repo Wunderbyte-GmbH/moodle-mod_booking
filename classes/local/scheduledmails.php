@@ -34,6 +34,12 @@ use stdClass;
 class scheduledmails {
     /**
      * Returns SQL components ($fields, $from, $where) with DB-family aware JSON parsing.
+     *
+     * The title of the booking option (with its prefix, e.g. "101 - Beginner's course") and the
+     * name of the booking instance are selected as well (optiontitle, bookingname): the table shows
+     * them in the columns optionid and cmid, and the fulltext search can only find what is a column
+     * of the SQL.
+     *
      * @param int $contextid
      *
      * @return array [$fields, $from, $where, $params]
@@ -54,6 +60,9 @@ class scheduledmails {
             $name = "u.firstname || ' ' || u.lastname";
             $optionid = "ta.customdata::jsonb ->> 'optionid'";
             $cmid = "ta.customdata::jsonb ->> 'cmid'";
+            // NULLIF, because an empty string cannot be cast to a number on PostgreSQL.
+            $optionidjoin = "NULLIF($optionid, '')::int";
+            $cmidjoin = "NULLIF($cmid, '')::int";
         } else {
             // MySQL.
             $ruleidextract = "JSON_UNQUOTE(JSON_EXTRACT(ta.customdata, '$.ruleid'))";
@@ -65,7 +74,14 @@ class scheduledmails {
             $name = "CONCAT(u.firstname, ' ', u.lastname)";
             $optionid = "JSON_UNQUOTE(JSON_EXTRACT(ta.customdata, '$.optionid'))";
             $cmid = "JSON_UNQUOTE(JSON_EXTRACT(ta.customdata, '$.cmid'))";
+            // Cast to a number, so the primary keys of the joined tables can be used.
+            $optionidjoin = "CAST($optionid AS UNSIGNED)";
+            $cmidjoin = "CAST($cmid AS UNSIGNED)";
         }
+
+        // The title as the table shows it, see booking_option_settings::get_title_with_prefix().
+        $titlewithprefix = $DB->sql_concat('bo.titleprefix', "' - '", 'bo.text');
+        $optiontitle = "CASE WHEN COALESCE(bo.titleprefix, '') = '' THEN bo.text ELSE $titlewithprefix END";
 
         $fields = "
             s1.*
@@ -83,6 +99,8 @@ class scheduledmails {
                     $messagetext AS message,
                     $optionid AS optionid,
                     $cmid AS cmid,
+                    $optiontitle AS optiontitle,
+                    b.name AS bookingname,
                     br.isactive,
                     br.contextid,
                     ta.customdata
@@ -92,6 +110,12 @@ class scheduledmails {
                ON br.id = $ruleidextract
             JOIN {user} u
                ON u.id = $userid
+            LEFT JOIN {booking_options} bo
+               ON bo.id = $optionidjoin
+            LEFT JOIN {course_modules} cm
+               ON cm.id = $cmidjoin
+            LEFT JOIN {booking} b
+               ON b.id = cm.instance
             WHERE ta.customdata LIKE '{%'      -- ensure JSON-like
                   AND ta.customdata LIKE '%\"ruleid\"%'   -- ensure ruleid exists
                   ORDER BY ta.id ASC
@@ -101,7 +125,10 @@ class scheduledmails {
         // Only list scheduled mails whose generating rule lives in the requested context, so a
         // booking instance shows its own mails and the system context (contextid 1, "global")
         // shows only site-wide rules' mails -- not every rule's mails across the whole site.
-        $where = "s1.contextid = :scheduledmailscontextid";
+        // The column has no table alias on purpose: for the fulltext search, wunderbyte_table wraps
+        // the whole FROM into another subquery ("fulltextsearchcontainer") and keeps this WHERE
+        // outside of it, where the alias s1 is not known any more.
+        $where = "contextid = :scheduledmailscontextid";
         $params = ['scheduledmailscontextid' => $contextid];
 
         return [$fields, $from, $where, $params];

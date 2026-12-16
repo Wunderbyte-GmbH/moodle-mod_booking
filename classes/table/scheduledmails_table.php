@@ -29,6 +29,7 @@ use cache_helper;
 use core_text;
 use html_writer;
 use local_wunderbyte_table\output\table;
+use mod_booking\local\bookingstracker\date_format;
 use mod_booking\local\bulk_check\bulk_check;
 use mod_booking\local\scheduledmails;
 use mod_booking\singleton_service;
@@ -63,16 +64,15 @@ class scheduledmails_table extends wunderbyte_table {
     }
 
     /**
-     * Return column timemodified.
+     * Return the time the mail will be sent, in the timezone and language of the user,
+     * e.g. "3 Dec 2026, 14:30". The download has a fixed format ("2026-12-03 14:30").
      *
      * @param stdClass $values
      * @return string
      */
     public function col_nextruntime(stdClass $values): string {
-        if (empty($values->nextruntime)) {
-            return '';
-        }
-        return date('d.m.Y h:s', $values->nextruntime);
+        $timestamp = (int)($values->nextruntime ?? 0);
+        return $this->is_downloading() ? date_format::download($timestamp) : date_format::datetime($timestamp);
     }
 
     /**

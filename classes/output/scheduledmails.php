@@ -31,6 +31,7 @@ use context;
 use context_system;
 use local_wunderbyte_table\filters\types\standardfilter;
 use mod_booking\local\bulk_check\bulk_check;
+use mod_booking\local\scheduledmails as scheduledmails_local;
 use mod_booking\local\table_access;
 use moodle_url;
 use mod_booking\table\scheduledmails_table;
@@ -85,9 +86,8 @@ class scheduledmails implements renderable, templatable {
         unset($columns['status']);
         unset($columns['action']);
         $table->define_sortablecolumns(array_keys($columns));
-        [$fields, $from, $where, $params] = \mod_booking\local\scheduledmails::get_sql($contextid);
+        [$fields, $from, $where, $params] = scheduledmails_local::get_sql($contextid);
         $table->set_sql($fields, $from, $where, $params);
-        $sql = "SELECT $fields FROM $from WHERE $where";
 
         $standardfilter = new standardfilter('rulename', get_string('rulename', 'mod_booking'));
         $table->add_filter($standardfilter);
@@ -104,7 +104,16 @@ class scheduledmails implements renderable, templatable {
         $table->showdownloadbutton = true;
         $table->showfilterontop = true;
         $table->addcheckboxes = true;
-        $table->fulltextsearchcolumns = ['rulename', 'name', 'subject', 'message'];
+        // Everything the table shows as text is searchable. The columns optionid and cmid show the
+        // title of the booking option and the name of the booking instance, so these are searched.
+        $table->fulltextsearchcolumns = [
+            'rulename',
+            'name',
+            'subject',
+            'message',
+            'optiontitle',
+            'bookingname',
+        ];
 
         $table->define_cache('mod_booking', 'scheduledmailscache');
         // Queued and sent mails don't invalidate the cache, so the reload button purges it.
