@@ -75,6 +75,34 @@ export const toTimeValue = (timestamp, formatter) => {
     return `${hours}:${minutes}`;
 };
 
+/**
+ * The timezone the slot times of a slot form are shown in: the Moodle timezone of the user, which
+ * the form carries in its hidden slot_timezone field. Every calendar of the form - booking and
+ * moving alike - has to use it, otherwise it falls back to the timezone of the browser and shows
+ * the same slot at another time (and possibly on another day).
+ *
+ * @param {?HTMLElement} container the element holding the slot form
+ * @return {string} an IANA timezone name, 'UTC' when the form gives none that the browser knows
+ */
+export const getFormTimeZone = (container) => {
+    if (!container) {
+        return 'UTC';
+    }
+
+    const timezoneInput = container.querySelector('input[name="slot_timezone"]');
+    const timezone = String(timezoneInput?.value || '').trim();
+    if (!timezone || timezone === '99') {
+        return 'UTC';
+    }
+
+    try {
+        Intl.DateTimeFormat(undefined, {timeZone: timezone});
+        return timezone;
+    } catch {
+        return 'UTC';
+    }
+};
+
 const LIMIT_HINT_SELECTOR = '[data-region="slot-selection-limit-hint"]';
 
 /**

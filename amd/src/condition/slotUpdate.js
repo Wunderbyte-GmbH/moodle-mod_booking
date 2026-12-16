@@ -29,7 +29,7 @@
 
 import DynamicForm from 'core_form/dynamicform';
 import {init as initSlotCalendarPicker} from 'mod_booking/slotCalendarPicker';
-import {createHiddenInputSelection, renderSlotList} from 'mod_booking/slotbooking/slot_day_renderers';
+import {createHiddenInputSelection, getFormTimeZone, renderSlotList} from 'mod_booking/slotbooking/slot_day_renderers';
 import {closeModal, closeInline} from 'mod_booking/bookingpage/prepageFooter';
 import Templates from 'core/templates';
 import {getString} from 'core/str';
@@ -258,6 +258,8 @@ const setupPicker = async(container) => {
             lockedKeys,
             currentLabel,
             lockedLabel,
+            // Same timezone as the booking dialog: the Moodle timezone of the user, not the browser's.
+            timezone: getFormTimeZone(container),
             // The update form renders the calendar region only for the 'calendar' view mode.
             slotView: 'timeline',
             showPriceLegend: usePrices,
