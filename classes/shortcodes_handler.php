@@ -26,8 +26,11 @@
 
 namespace mod_booking;
 
+use context_system;
+use html_writer;
 use mod_booking\customfield\booking_handler;
 use mod_booking\utils\wb_payment;
+use moodle_url;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -39,6 +42,11 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
 class shortcodes_handler {
     /**
      * Checks if the conditions for the shortcode are valid.
+     *
+     * The returned array has the keys 'error' (1 when the shortcode must not be rendered),
+     * 'message' (the text to show instead of the shortcode in that case) and 'warning'
+     * (HTML to show above the output of the shortcode, see {@see self::missing_password_warning()};
+     * an empty string when there is nothing to warn about).
      *
      * @param mixed $shortcode
      * @param mixed $args
@@ -52,6 +60,7 @@ class shortcodes_handler {
         $answerarray = [
             'error' => 0,
             'message' => "",
+            'warning' => "",
         ];
         $answerarray = self::shortcodes_active($shortcode, $answerarray);
         if ($answerarray['error'] == 1) {
@@ -66,9 +75,58 @@ class shortcodes_handler {
             return $answerarray;
         }
         $answerarray = self::requires_args($shortcode, $answerarray, $args, $requiredargs);
+        if ($answerarray['error'] == 1) {
+            return $answerarray;
+        }
+        $answerarray['warning'] = self::missing_password_warning((string)$shortcode, is_array($args) ? $args : []);
 
         return $answerarray;
     }
+
+    /**
+     * Warning for admins that a shortcode is used without the shortcode password.
+     *
+     * In a future version, shortcodes will only work with the argument "password".
+     * Until then, a shortcode without password is still rendered, with this warning above it.
+     * It is shown to users who can change the setting (moodle/site:config), with a link to it:
+     * - when no shortcode password is set (booking | shortcodespassword), so no shortcode is protected,
+     * - when a password is set, but the shortcode does not have it. For the shortcodes of mod_booking
+     *   this never applies, they are rejected by {@see self::shortcodes_passwordcheck()} before.
+     *   It is for other plugins whose shortcodes do not enforce the password yet.
+     *
+     * @param string $shortcode name of the shortcode, e.g. "courselist"
+     * @param array $args the arguments of the shortcode, to check its password
+     * @return string the HTML of the warning, or an empty string when no warning is to be shown
+     */
+    public static function missing_password_warning(string $shortcode, array $args = []): string {
+        if (!has_capability('moodle/site:config', context_system::instance())) {
+            return '';
+        }
+        $password = (string)get_config('booking', 'shortcodespassword');
+        $given = $args['password'] ?? '';
+        self::fix_arg($given);
+        if ($password === '') {
+            $identifier = 'shortcodeswithoutpasswordwarning';
+        } else if ((string)$given !== $password) {
+            $identifier = 'shortcodeswrongpasswordwarning';
+        } else {
+            return '';
+        }
+        $settingurl = new moodle_url(
+            '/admin/settings.php',
+            ['section' => 'modsettingbooking'],
+            'admin-shortcodespassword'
+        );
+        return html_writer::div(
+            get_string($identifier, 'mod_booking', (object)[
+                'shortcode' => s($shortcode),
+                'url' => $settingurl->out(),
+            ]),
+            'alert alert-warning mod-booking-shortcode-nopassword-warning',
+            ['role' => 'alert']
+        );
+    }
+
     /**
      * Check if shortcodes are enabled.
      *

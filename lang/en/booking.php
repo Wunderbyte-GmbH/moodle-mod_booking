@@ -4136,6 +4136,8 @@ $string['shortcodesoffwarning'] = 'Shortcode [{$a}] can not be used, because sho
 $string['shortcodespassword'] = "Password";
 $string['shortcodespassword_desc'] = "If you enter a value here, shortcodes can only be used with the parameter 'password', otherwise a warning will be displayed.
 Example: [courselist cmid=1 <b>password=top_secret123</b>] or [courselist cmid=2 <b>password=\"password with spaces\"</b>].";
+$string['shortcodeswithoutpasswordwarning'] = 'You are currently using the shortcode &#91;{$a->shortcode}&#93; here without a password. For security reasons, this will no longer be possible in future versions of Booking. Please <a href="{$a->url}">set a shortcode password</a> and use it in all shortcodes, e.g. &#91;{$a->shortcode} password="my$passw0rd"&#93;. Only administrators see this warning.';
+$string['shortcodeswrongpasswordwarning'] = 'You are currently using the shortcode &#91;{$a->shortcode}&#93; here without the shortcode password. For security reasons, this will no longer be possible in future versions of Booking. Please use the <a href="{$a->url}">shortcode password</a> in all shortcodes, e.g. &#91;{$a->shortcode} password="my$passw0rd"&#93;. Only administrators see this warning.';
 $string['shorttext'] = "Shorttext";
 $string['showallbookingoptions'] = 'All booking options';
 $string['showallteachers'] = '&gt;&gt; Show all teachers';

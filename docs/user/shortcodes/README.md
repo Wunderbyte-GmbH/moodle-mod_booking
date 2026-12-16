@@ -65,6 +65,16 @@ Example:
 [courselist cmid="42" password="top_secret123"]
 ```
 
+**The password will become mandatory.** For security reasons, future versions of Booking will only render booking shortcodes that are used with the shortcode password. To give sites time to switch, shortcodes without a password still work for now, but as long as no shortcode password is set, a warning is shown directly above the output of every booking shortcode:
+
+> You are currently using the shortcode [courselist] here without a password. For security reasons, this will no longer be possible in future versions of Booking. Please set a shortcode password and use it in all shortcodes, e.g. [courselist password="my$passw0rd"]. Only administrators see this warning.
+
+- Only users who can change the plugin settings (capability `moodle/site:config`) see the warning. Teachers, students and guests see the shortcode as before.
+- The warning links to the setting "Password" (`booking | shortcodespassword`) in the section "Shortcode settings" of the plugin settings.
+- To get rid of the warning, set the shortcode password and add `password="..."` to every booking shortcode of the site. Do both in one go: the password protection is already active today, so as soon as a password is set, a booking shortcode without the matching `password` argument is no longer rendered. It shows the message "Shortcodes are protected by passwords" instead of its content, to all users.
+- Other plugins that provide shortcodes for booking options can show the same warning. When their shortcodes do not enforce the password yet, they are still rendered without it, also when a shortcode password is set. In that case admins see the warning "You are currently using the shortcode [...] here without the shortcode password. [...]" above them until the password is added to the shortcode.
+- The shortcodes `[userid]`, `[bookingoptionsfromcondition]`, `[bookingoptionsfromconditionwithdate]` and `[bookingoptionsfromconditionlist]` are not affected. They do not check the shortcode password and show no warning.
+
 ### 4. Current implementation requires an active PRO licence
 
 All registered booking shortcodes pass through `shortcodes_handler::validatecondition()`, which currently checks the PRO licence before rendering.

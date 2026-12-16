@@ -574,6 +574,8 @@ $string['sendmailtoteachers'] = 'E-Mail an Trainer/innen senden';
 $string['sendmessagesforinvisibleoptions_desc'] = 'Aktivieren Sie diese Einstellung, um Nachrichten auch bei unsichtbaren Buchungsoptionen zu versenden (Vorsicht: Dies könnte dazu führen, dass Benutzer/innen unerwünschte E-Mails erhalten.)';
 $string['sendmessagetoteachers'] = 'E-Mail an Trainer/innen';
 $string['shortcode:userid'] = 'Zeigt die ID der/des aktuellen Nutzer/in.';
+$string['shortcodeswithoutpasswordwarning'] = 'Sie verwenden den Shortcode &#91;{$a->shortcode}&#93; hier aktuell ohne Passwort. Das wird aus Sicherheitsgründen in zukünftigen Booking-Versionen nicht mehr möglich sein. Bitte <a href="{$a->url}">legen Sie ein Shortcode-Passwort fest</a> und verwenden Sie dieses bei allen Shortcodes, z.B. &#91;{$a->shortcode} password="me1n$passw0rt"&#93;. Diese Warnung sehen nur Administrator/innen.';
+$string['shortcodeswrongpasswordwarning'] = 'Sie verwenden den Shortcode &#91;{$a->shortcode}&#93; hier aktuell ohne das Shortcode-Passwort. Das wird aus Sicherheitsgründen in zukünftigen Booking-Versionen nicht mehr möglich sein. Bitte verwenden Sie das <a href="{$a->url}">Shortcode-Passwort</a> bei allen Shortcodes, z.B. &#91;{$a->shortcode} password="me1n$passw0rt"&#93;. Diese Warnung sehen nur Administrator/innen.';
 $string['showallteachers'] = '&gt;&gt; Alle Trainer/innen anzeigen';
 $string['showbookingdetailstoall_desc'] = 'Auch Gäste und ausgeloggte Nutzer/innen können Buchungsdetails sehen.';
 $string['showpriceifnotloggedin'] = 'Preis(e) anzeigen, wenn Nutzer/innen nicht eingeloggt sind';

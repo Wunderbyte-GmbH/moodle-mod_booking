@@ -264,7 +264,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -301,11 +301,11 @@ class shortcodes {
         try {
             $booking = singleton_service::get_instance_of_booking_settings_by_cmid($cmid);
         } catch (Throwable $e) {
-            return get_string('shortcode:cmidnotexisting', 'mod_booking', $cmid);
+            return $error['warning'] . get_string('shortcode:cmidnotexisting', 'mod_booking', $cmid);
         }
 
         if (empty($booking->id)) {
-            return get_string('definecmidforshortcode', 'mod_booking');
+            return $error['warning'] . get_string('definecmidforshortcode', 'mod_booking');
         }
 
         $table = self::init_table_for_courses(null, md5($pageurl), $args);
@@ -422,7 +422,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -579,7 +579,7 @@ class shortcodes {
         }
 
         if (empty($courseids)) {
-            return get_string('definefieldofstudy', 'mod_booking');
+            return $error['warning'] . get_string('definefieldofstudy', 'mod_booking');
         }
 
         [$inorequal, $params] = $DB->get_in_or_equal($groupnames);
@@ -666,7 +666,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -716,7 +716,7 @@ class shortcodes {
             fn($id) => $id > 0
         )));
         if (empty($optionids)) {
-            return get_string('shortcode:error', 'mod_booking');
+            return $error['warning'] . get_string('shortcode:error', 'mod_booking');
         }
         $optionid = $optionids[0];
         $additionaloptionids = array_slice($optionids, 1);
@@ -731,11 +731,11 @@ class shortcodes {
         try {
             $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         } catch (Throwable $e) {
-            return get_string('shortcode:error', 'mod_booking');
+            return $error['warning'] . get_string('shortcode:error', 'mod_booking');
         }
 
         if (empty($settings->id)) {
-            return get_string('shortcode:error', 'mod_booking');
+            return $error['warning'] . get_string('shortcode:error', 'mod_booking');
         }
 
         // All option ids must share the same slot_type (e.g. 'fixed', 'rolling', 'session',
@@ -747,14 +747,14 @@ class shortcodes {
                 try {
                     $additionalsettings = singleton_service::get_instance_of_booking_option_settings($additionalid);
                 } catch (Throwable $e) {
-                    return get_string('shortcode:error', 'mod_booking');
+                    return $error['warning'] . get_string('shortcode:error', 'mod_booking');
                 }
                 if (empty($additionalsettings->id)) {
-                    return get_string('shortcode:error', 'mod_booking');
+                    return $error['warning'] . get_string('shortcode:error', 'mod_booking');
                 }
                 $additionaltype = (string)($additionalsettings->slotconfig->slot_type ?? 'fixed');
                 if ($additionaltype !== $referencetype) {
-                    return get_string('shortcode:slotbookingtypemismatch', 'mod_booking');
+                    return $error['warning'] . get_string('shortcode:slotbookingtypemismatch', 'mod_booking');
                 }
             }
         }
@@ -778,7 +778,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -845,7 +845,7 @@ class shortcodes {
                 ]
             );
         }
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -907,7 +907,7 @@ class shortcodes {
                     }
                 }
             } catch (Throwable $e) {
-                return get_string('shortcode:courseidnotexisting', 'mod_booking', $args['courseid']);
+                return $error['warning'] . get_string('shortcode:courseidnotexisting', 'mod_booking', $args['courseid']);
             }
         }
 
@@ -916,7 +916,7 @@ class shortcodes {
                 $tempwherearray[] = $cmidwhere;
             }
         } catch (Throwable $e) {
-            return get_string('shortcode:cmidnotexisting', 'mod_booking', $args['cmid']);
+            return $error['warning'] . get_string('shortcode:cmidnotexisting', 'mod_booking', $args['cmid']);
         }
         if (!empty($args['optionid'])) {
             // Let get_options_filter_sql treat this as a precise record lookup.
@@ -1048,7 +1048,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1222,7 +1222,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1406,7 +1406,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1563,7 +1563,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1603,7 +1603,7 @@ class shortcodes {
         ];
 
         if (!in_array(get_class($DB), $supporteddbs)) {
-            return get_string('shortcodenotsupportedonyourdb', 'mod_booking');
+            return $error['warning'] . get_string('shortcodenotsupportedonyourdb', 'mod_booking');
         }
 
         $perpage = self::check_perpage($args);
@@ -1626,7 +1626,7 @@ class shortcodes {
 
         // If we still have no cohort specified, we will output a warning.
         if (empty($cohortids)) {
-            return get_string('nofieldofstudyfound', 'mod_booking');
+            return $error['warning'] . get_string('nofieldofstudyfound', 'mod_booking');
         }
 
          [$inorequal, $params] = $DB->get_in_or_equal($cohortids);
@@ -1638,7 +1638,7 @@ class shortcodes {
 
         $courses = $DB->get_fieldset_sql($sql, $params);
         if (empty($courses)) {
-            return get_string('nofieldofstudyfound', 'mod_booking');
+            return $error['warning'] . get_string('nofieldofstudyfound', 'mod_booking');
         }
 
         // Second: Get the courses that are affected.
@@ -1720,7 +1720,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1748,7 +1748,7 @@ class shortcodes {
         /** @var \context $syscontext */
         $syscontext = context_system::instance();
         if (!has_capability('mod/booking:executebulkoperations', $syscontext)) {
-            return get_string('nopermissiontoaccesscontent', 'mod_booking');
+            return $error['warning'] . get_string('nopermissiontoaccesscontent', 'mod_booking');
         }
 
         $perpage = self::check_perpage($args);
@@ -1764,7 +1764,7 @@ class shortcodes {
                 $args
             );
         } catch (Exception $e) {
-            return '<div class="alert alert-danger p-1 mt-1 text-center">' . $e->getMessage() . '</div>';
+            return $error['warning'] . '<div class="alert alert-danger p-1 mt-1 text-center">' . $e->getMessage() . '</div>';
         }
 
         try {
@@ -1778,7 +1778,7 @@ class shortcodes {
             }
         }
 
-        return $out;
+        return $error['warning'] . $out;
     }
 
     /**
@@ -1808,7 +1808,7 @@ class shortcodes {
             !is_siteadmin()
             || empty($args['service'])
         ) {
-            return get_string('nopermissiontoaccesscontent', 'mod_booking');
+            return $error['warning'] . get_string('nopermissiontoaccesscontent', 'mod_booking');
         }
 
         $serviceclass = $args['service'];
@@ -1816,7 +1816,7 @@ class shortcodes {
 
         $serviceclass::execute(...array_values($args));
 
-        return '';
+        return $error['warning'];
     }
 
     /**
@@ -2808,7 +2808,7 @@ class shortcodes {
         /** @var renderer $renderer */
         $renderer = $PAGE->get_renderer('mod_booking');
 
-        return $renderer->render_booked_users($data);
+        return $error['warning'] . $renderer->render_booked_users($data);
     }
 
     /**
@@ -2929,6 +2929,6 @@ class shortcodes {
         /** @var renderer $renderer */
         $renderer = $PAGE->get_renderer('mod_booking');
 
-        return $renderer->render_booked_users($data);
+        return $error['warning'] . $renderer->render_booked_users($data);
     }
 }
