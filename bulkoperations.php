@@ -23,6 +23,7 @@
  */
 
 use mod_booking\shortcodes;
+use mod_booking\shortcodes_handler;
 use mod_booking\utils\wb_payment;
 
 require_once(__DIR__ . '/../../config.php');
@@ -65,7 +66,11 @@ if (!$hascapability) {
     $env = new stdClass();
     $next = function () {
     };
-    echo shortcodes::bulkoperations('bulkoperations', [], null, $env, $next);
+    // The page renders the shortcode itself, so it needs no shortcode password.
+    echo shortcodes_handler::run_trusted(
+        'bulkoperations',
+        fn() => shortcodes::bulkoperations('bulkoperations', [], null, $env, $next)
+    );
 } else {
     echo html_writer::div(get_string('infotext:prolicensenecessarytextandlink', 'mod_booking'), 'alert alert-warning');
 }

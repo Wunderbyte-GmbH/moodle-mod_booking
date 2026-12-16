@@ -29,6 +29,7 @@ This `docs/` directory is the central reference for administrators, teachers, an
 | Trigger actions automatically when someone books - NOT used for notification or messages | [Actions after booking](user/actions_after_booking/README.md) |
 | Understand scheduled background tasks | [Scheduled tasks](user/scheduled_tasks/README.md) |
 | Automatically remove bookings when a user loses access | [Check answers](developer-guides/CHECKANSWERS_API.md) |
+| Render a shortcode in a page of a plugin without the shortcode password, or show the password warning for own shortcodes | [Shortcodes](developer-guides/SHORTCODES_API.md) |
 | Allow external links to bypass profile-field restrictions | [Override user field](user/override_user_field/README.md) |
 | Build or install a booking extension (subplugin) | [Booking extensions](user/booking_extensions/README.md) |
 | Understand and use shortcodes in booking | [`shortcodes/`](user/shortcodes/README.md) |

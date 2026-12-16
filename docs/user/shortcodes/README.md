@@ -65,6 +65,10 @@ Example:
 [courselist cmid="42" password="top_secret123"]
 ```
 
+The password must not contain the characters `"` `'` `\` `&` `<` `>` and must not start or end with a space. The setting refuses such a password, because no shortcode could ever pass it: quotation marks are removed from the arguments of a shortcode, and the editor stores `&`, `<` and `>` as HTML entities. A password with spaces or with `]` works, but only in quotation marks: `password="my pass]word"`.
+
+Shortcodes that are built into pages need no password. Pages like "My bookings" (mybookings.php), "Bulk operations" (bulkoperations.php) and the tab "Field of study" of a booking instance render a shortcode themselves. Nobody typed it into a text, and there is no place to add the password to it, so these pages work without the password and show no warning. Developers: see "Hardcoded shortcodes" in the [Shortcodes developer API](../../developer-guides/SHORTCODES_API.md).
+
 **The password will become mandatory.** For security reasons, future versions of Booking will only render booking shortcodes that are used with the shortcode password. To give sites time to switch, shortcodes without a password still work for now, but as long as no shortcode password is set, a warning is shown directly above the output of every booking shortcode:
 
 > You are currently using the shortcode [courselist] here without a password. For security reasons, this will no longer be possible in future versions of Booking. Please set a shortcode password and use it in all shortcodes, e.g. [courselist password="my$passw0rd"]. Only administrators see this warning.

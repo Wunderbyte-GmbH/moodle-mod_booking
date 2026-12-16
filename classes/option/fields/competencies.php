@@ -34,6 +34,7 @@ use mod_booking\booking_option_settings;
 use mod_booking\option\fields_info;
 use mod_booking\option\field_base;
 use mod_booking\shortcodes;
+use mod_booking\shortcodes_handler;
 use mod_booking\singleton_service;
 use core_competency\user_evidence;
 use moodle_url;
@@ -468,7 +469,11 @@ class competencies extends field_base {
         }
 
         $env = new stdClass();
-        $list = shortcodes::allbookingoptions('courselist', $args, null, $env, $env);
+        // Rendered by this class itself, so it needs no shortcode password.
+        $list = shortcodes_handler::run_trusted(
+            'courselist',
+            fn() => shortcodes::allbookingoptions('courselist', $args, null, $env, $env)
+        );
         return $list;
     }
 }

@@ -29,6 +29,7 @@ require_once($CFG->dirroot . '/mod/booking/locallib.php');
 require_login(0, false);
 
 use mod_booking\shortcodes;
+use mod_booking\shortcodes_handler;
 use mod_booking\singleton_service;
 
 $url = new moodle_url('/mod/booking/mybookings.php');
@@ -94,7 +95,11 @@ $arguments['search'] = $search;
 $arguments['filter'] = $filter;
 $arguments['typefilter'] = $typefilter;
 
-echo shortcodes::mycourselist('', $arguments, '', (object)[], fn($a) => $a);
+// The page renders the shortcode itself, so it needs no shortcode password.
+echo shortcodes_handler::run_trusted(
+    'mycourselist',
+    fn() => shortcodes::mycourselist('mycourselist', $arguments, '', (object)[], fn($a) => $a)
+);
 
 if (class_exists('local_shopping_cart\shopping_cart') && get_config('booking', 'displayshoppingcarthistory')) {
     echo local_shopping_cart\shortcodes::shoppingcarthistory('', ['foruserid' => $userid], '', (object)[], fn($a) => $a);

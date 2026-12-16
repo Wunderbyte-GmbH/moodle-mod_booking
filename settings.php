@@ -23,6 +23,7 @@
  */
 
 use mod_booking\customfield\booking_handler;
+use mod_booking\local\admin\setting_shortcodespassword;
 use mod_booking\local\htmlcomponents;
 use mod_booking\local\search\searchconfig;
 use mod_booking\placeholders\placeholders_info;
@@ -3410,7 +3411,7 @@ if ($ADMIN->fulltree) {
             )
         );
 
-        $settings->add(new admin_setting_configtext(
+        $settings->add(new setting_shortcodespassword(
             'booking/shortcodespassword',
             get_string('shortcodespassword', 'mod_booking'),
             get_string('shortcodespassword_desc', 'mod_booking'),

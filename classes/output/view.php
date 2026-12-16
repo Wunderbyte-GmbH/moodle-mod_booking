@@ -400,8 +400,10 @@ class view implements renderable, templatable {
             $lazy = $whichview !== 'showfieldofstudy';
             // This tab renders via the shortcode, so the favorites star is passed on as shortcode argument.
             $favoritesarg = self::favoritestoggle_is_enabled() ? ' favorites=1' : '';
-            $this->renderedfieldofstudyoptionstable
-                = format_text('[fieldofstudyoptions sortby="coursestarttime" sortorder="asc"' . $favoritesarg . ']');
+            // The shortcode is rendered by this page itself, so it needs no shortcode password.
+            $this->renderedfieldofstudyoptionstable = shortcodes_handler::render_trusted(
+                '[fieldofstudyoptions sortby="coursestarttime" sortorder="asc"' . $favoritesarg . ']'
+            );
         }
 
         // PRO feature: "What's new?" tab.

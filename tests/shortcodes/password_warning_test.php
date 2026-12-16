@@ -26,6 +26,8 @@
 namespace mod_booking;
 
 use advanced_testcase;
+use mod_booking\local\admin\setting_shortcodespassword;
+use moodle_exception;
 use moodle_url;
 
 /**
@@ -207,5 +209,137 @@ final class password_warning_test extends advanced_testcase {
         // Not for other users.
         $this->setUser($this->getDataGenerator()->create_user());
         $this->assertSame('', shortcodes_handler::missing_password_warning('allcourseslist', []));
+    }
+
+    /**
+     * A shortcode that a page renders itself needs no password and shows no warning. The trust is
+     * for one use of this shortcode only and ends with the call.
+     *
+     * @covers \mod_booking\shortcodes_handler::run_trusted
+     * @covers \mod_booking\shortcodes_handler::validatecondition
+     * @covers \mod_booking\shortcodes_handler::missing_password_warning
+     */
+    public function test_trusted_shortcode_needs_no_password(): void {
+        $this->setAdminUser();
+        $check = fn(string $shortcode) => shortcodes_handler::validatecondition($shortcode, ['cmid' => 1], true, ['cmid']);
+
+        // Without a shortcode password: rendered in both cases, but no warning for the trusted one.
+        $this->assertNotSame('', $check('courselist')['warning']);
+        $results = shortcodes_handler::run_trusted('courselist', fn() => [$check('courselist'), $check('courselist')]);
+        $this->assertSame(0, $results[0]['error']);
+        $this->assertSame('', $results[0]['warning']);
+        // The second one is a shortcode of a text that was rendered inside of the first one.
+        $this->assertNotSame('', $results[1]['warning']);
+
+        // With a shortcode password: only the trusted one is rendered.
+        set_config('shortcodespassword', 'top_secret123', 'booking');
+        $results = shortcodes_handler::run_trusted(
+            'courselist',
+            fn() => [$check('mycourselist'), $check('courselist'), $check('courselist')]
+        );
+        $this->assertSame(1, $results[0]['error'], 'Another shortcode is not trusted.');
+        $this->assertSame(0, $results[1]['error']);
+        $this->assertSame('', $results[1]['warning']);
+        $this->assertSame(1, $results[2]['error'], 'The trust is for one use.');
+
+        // Nothing stays trusted: not when the shortcode was never checked, not after an exception.
+        shortcodes_handler::run_trusted('courselist', fn() => null);
+        $this->assertSame(1, $check('courselist')['error']);
+        try {
+            shortcodes_handler::run_trusted('courselist', fn() => throw new moodle_exception('error'));
+            $this->fail('The exception is passed on.');
+        } catch (moodle_exception $e) {
+            $this->assertSame(1, $check('courselist')['error']);
+        }
+
+        // For shortcodes of other plugins, which only ask for the warning.
+        $this->assertNotSame('', shortcodes_handler::missing_password_warning('allcourseslist'));
+        $warnings = shortcodes_handler::run_trusted('allcourseslist', fn() => [
+            shortcodes_handler::missing_password_warning('allcourseslist'),
+            shortcodes_handler::missing_password_warning('allcourseslist'),
+        ]);
+        $this->assertSame('', $warnings[0]);
+        $this->assertNotSame('', $warnings[1]);
+    }
+
+    /**
+     * render_trusted() trusts the shortcode the hardcoded text starts with, through the filter,
+     * and no other shortcode in the text.
+     *
+     * @covers \mod_booking\shortcodes_handler::render_trusted
+     */
+    public function test_render_trusted_trusts_the_first_shortcode_only(): void {
+        global $PAGE;
+
+        filter_set_global_state('shortcodes', TEXTFILTER_ON);
+        $course = $this->getDataGenerator()->create_course();
+        $booking = $this->getDataGenerator()->create_module('booking', ['course' => $course->id]);
+        $PAGE->set_url(new moodle_url('/course/view.php', ['id' => $course->id]));
+        $PAGE->set_course($course);
+        $this->setAdminUser();
+        $text = '[courselist cmid=' . $booking->cmid . ']';
+
+        // Typed into a text: warning. Rendered by a page: none.
+        $this->assertSame(1, substr_count(format_text($text, FORMAT_HTML), self::WARNINGCLASS));
+        $output = shortcodes_handler::render_trusted($text, FORMAT_HTML);
+        $this->assertStringNotContainsString(self::WARNINGCLASS, $output);
+        $this->assertStringNotContainsString('[courselist', $output, 'The shortcode was rendered.');
+
+        // A second shortcode in the text is not trusted, whatever its name.
+        $output = shortcodes_handler::render_trusted($text . ' ' . $text, FORMAT_HTML);
+        $this->assertSame(1, substr_count($output, self::WARNINGCLASS));
+
+        // With a password, the page still works without it, a text does not.
+        set_config('shortcodespassword', 'top_secret123', 'booking');
+        $protected = get_string('shortcodesispasswordprotected', 'mod_booking', 'courselist');
+        $this->assertStringContainsString($protected, format_text($text, FORMAT_HTML));
+        $this->assertStringNotContainsString($protected, shortcodes_handler::render_trusted($text, FORMAT_HTML));
+        $this->assertSame(1, substr_count(shortcodes_handler::render_trusted($text . ' ' . $text, FORMAT_HTML), $protected));
+    }
+
+    /**
+     * The setting refuses passwords that no shortcode could ever pass.
+     *
+     * @covers \mod_booking\local\admin\setting_shortcodespassword::validate
+     * @covers \mod_booking\shortcodes_handler::forbidden_password_characters
+     *
+     * @dataProvider password_provider
+     *
+     * @param string $password
+     * @param bool $valid
+     */
+    public function test_setting_refuses_unusable_passwords(string $password, bool $valid): void {
+        $setting = new setting_shortcodespassword('booking/shortcodespassword', 'Password', '', '');
+        $result = $setting->validate($password);
+        if ($valid) {
+            $this->assertTrue($result);
+        } else {
+            $this->assertSame(get_string('shortcodespasswordinvalid', 'mod_booking'), $result);
+        }
+    }
+
+    /**
+     * Passwords for the setting.
+     *
+     * @return array
+     */
+    public static function password_provider(): array {
+        return [
+            'empty: no password' => ['', true],
+            'letters and digits' => ['top_secret123', true],
+            'dollar' => ['me1n$passw0rt', true],
+            'space inside' => ['password with spaces', true],
+            'closing bracket' => ['a]b', true],
+            'equals sign' => ['a=b', true],
+            'umlauts' => ['Paßwört', true],
+            'double quote' => ['a"b', false],
+            'single quote' => ["a'b", false],
+            'backslash' => ['a\\b', false],
+            'ampersand' => ['a&b', false],
+            'less than' => ['a<b', false],
+            'greater than' => ['a>b', false],
+            'leading space' => [' abc', false],
+            'trailing space' => ['abc ', false],
+        ];
     }
 }

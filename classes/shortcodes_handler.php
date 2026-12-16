@@ -41,6 +41,90 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  */
 class shortcodes_handler {
     /**
+     * @var array Shortcodes that are rendered by trusted code right now: name => number of open uses,
+     *            see {@see self::run_trusted()}.
+     */
+    private static array $trusted = [];
+
+    /**
+     * Runs code that renders a shortcode which is hardcoded in a page of a plugin.
+     *
+     * Shortcodes need the shortcode password (booking | shortcodespassword), so that not everybody
+     * who can write a text can use them. A page that renders a shortcode itself, e.g.
+     * format_text("[mycourselist]"), is not such a text: nobody typed the shortcode, and the admin
+     * could not add the password to it. The shortcode named here is rendered without the password
+     * and without the warning about the missing password while $render runs.
+     *
+     * A shortcode callback cannot tell where its shortcode comes from, and an argument like
+     * "trusted=1" could be written into any text. So the mark is kept here, in the memory of the
+     * request, where only PHP code can set it.
+     *
+     * The trust is for one use of this one shortcode: the first check of a shortcode with this name
+     * takes it. Texts of users that are rendered inside of the shortcode (the description of a
+     * booking option in a list) are therefore not trusted, and neither is a second shortcode that
+     * found its way into the text.
+     *
+     * @param string $shortcode name of the shortcode as it is used, e.g. "mycourselist"
+     * @param callable $render renders the shortcode and returns the result
+     * @return mixed what $render returns
+     */
+    public static function run_trusted(string $shortcode, callable $render) {
+        $before = self::$trusted[$shortcode] ?? 0;
+        self::$trusted[$shortcode] = $before + 1;
+        try {
+            return $render();
+        } finally {
+            // Also when $render throws or the shortcode was never checked: nothing stays trusted.
+            self::$trusted[$shortcode] = min($before, self::$trusted[$shortcode] ?? 0);
+        }
+    }
+
+    /**
+     * Like format_text(), for a text that is hardcoded in a page of a plugin and starts with a
+     * shortcode. This first shortcode needs no password and shows no warning, see
+     * {@see self::run_trusted()}. Everything else in the text is rendered like any other text.
+     *
+     * @param string $text the hardcoded text, e.g. "[mycourselist sort=1]"
+     * @param int|string $format like in format_text()
+     * @param array|null $options like in format_text()
+     * @return string
+     */
+    public static function render_trusted(string $text, $format = FORMAT_MOODLE, $options = null): string {
+        // The name of a shortcode consists of lower case letters and digits.
+        if (!preg_match('/^\s*\[([a-z0-9]+)/', $text, $matches)) {
+            return format_text($text, $format, $options);
+        }
+        return self::run_trusted($matches[1], fn() => format_text($text, $format, $options));
+    }
+
+    /**
+     * Whether this shortcode is rendered by trusted code. Takes the trust: the next check of a
+     * shortcode with this name is not trusted any more, see {@see self::run_trusted()}.
+     *
+     * @param string $shortcode name of the shortcode
+     * @return bool
+     */
+    private static function take_trust(string $shortcode): bool {
+        if (empty(self::$trusted[$shortcode])) {
+            return false;
+        }
+        self::$trusted[$shortcode]--;
+        return true;
+    }
+
+    /**
+     * Characters that cannot be part of the shortcode password, because a shortcode could never
+     * pass it: quotation marks are removed from the arguments of a shortcode, a backslash before
+     * the closing quotation mark keeps the shortcode open, and the editor stores &, < and > as
+     * HTML entities.
+     *
+     * @return string[]
+     */
+    public static function forbidden_password_characters(): array {
+        return ['"', "'", '\\', '&', '<', '>'];
+    }
+
+    /**
      * Checks if the conditions for the shortcode are valid.
      *
      * The returned array has the keys 'error' (1 when the shortcode must not be rendered),
@@ -66,9 +150,13 @@ class shortcodes_handler {
         if ($answerarray['error'] == 1) {
             return $answerarray;
         }
-        $answerarray = self::shortcodes_passwordcheck($shortcode, $answerarray, $args);
-        if ($answerarray['error'] == 1) {
-            return $answerarray;
+        // A shortcode that a page of a plugin renders itself needs no password and gets no warning.
+        $trusted = self::take_trust((string)$shortcode);
+        if (!$trusted) {
+            $answerarray = self::shortcodes_passwordcheck($shortcode, $answerarray, $args);
+            if ($answerarray['error'] == 1) {
+                return $answerarray;
+            }
         }
         $answerarray = self::license_is_activated($shortcode, $answerarray);
         if ($answerarray['error'] == 1) {
@@ -78,7 +166,9 @@ class shortcodes_handler {
         if ($answerarray['error'] == 1) {
             return $answerarray;
         }
-        $answerarray['warning'] = self::missing_password_warning((string)$shortcode, is_array($args) ? $args : []);
+        if (!$trusted) {
+            $answerarray['warning'] = self::password_warning_html((string)$shortcode, is_array($args) ? $args : []);
+        }
 
         return $answerarray;
     }
@@ -94,11 +184,27 @@ class shortcodes_handler {
      *   this never applies, they are rejected by {@see self::shortcodes_passwordcheck()} before.
      *   It is for other plugins whose shortcodes do not enforce the password yet.
      *
+     * No warning for a shortcode that a page of a plugin renders itself ({@see self::run_trusted()}).
+     *
      * @param string $shortcode name of the shortcode, e.g. "courselist"
      * @param array $args the arguments of the shortcode, to check its password
      * @return string the HTML of the warning, or an empty string when no warning is to be shown
      */
     public static function missing_password_warning(string $shortcode, array $args = []): string {
+        if (self::take_trust($shortcode)) {
+            return '';
+        }
+        return self::password_warning_html($shortcode, $args);
+    }
+
+    /**
+     * The warning of {@see self::missing_password_warning()}, without the check for trusted code.
+     *
+     * @param string $shortcode name of the shortcode
+     * @param array $args the arguments of the shortcode
+     * @return string
+     */
+    private static function password_warning_html(string $shortcode, array $args): string {
         if (!has_capability('moodle/site:config', context_system::instance())) {
             return '';
         }
