@@ -30,6 +30,7 @@ import {
 import {
     createTimeFormatter,
     createHiddenInputSelection,
+    getFormTimeZone,
     toTimeValue,
     renderFixedSlotsEditor,
     renderSlotList,
@@ -217,25 +218,6 @@ const getSelectionInput = (container) => {
     return container.querySelector('input[name="slot_selection"]')
         || container.querySelector('select[name="slot_selection"]')
         || container.querySelector('select[name="slot_selection[]"]');
-};
-
-const getFormTimeZone = (container) => {
-    if (!container) {
-        return 'UTC';
-    }
-
-    const timezoneInput = container.querySelector('input[name="slot_timezone"]');
-    const timezone = String(timezoneInput?.value || '').trim();
-    if (!timezone || timezone === '99') {
-        return 'UTC';
-    }
-
-    try {
-        Intl.DateTimeFormat(undefined, {timeZone: timezone});
-        return timezone;
-    } catch {
-        return 'UTC';
-    }
 };
 
 const toDayKey = (timestamp, timezone) => {
