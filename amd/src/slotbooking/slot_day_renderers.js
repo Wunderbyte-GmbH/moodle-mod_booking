@@ -75,6 +75,51 @@ export const toTimeValue = (timestamp, formatter) => {
     return `${hours}:${minutes}`;
 };
 
+const LIMIT_HINT_SELECTOR = '[data-region="slot-selection-limit-hint"]';
+
+/**
+ * Remove the "selection limit reached" hint shown below an anchor, if there is one.
+ *
+ * @param {?HTMLElement} anchor the element the hint was shown below
+ */
+export const clearSelectionLimitHint = (anchor) => {
+    const hint = anchor?.nextElementSibling;
+    if (hint && hint.matches(LIMIT_HINT_SELECTOR)) {
+        hint.remove();
+    }
+};
+
+/**
+ * Tell the user that the selection limit is reached and a slot has to be deselected first.
+ *
+ * Shown directly below the anchor (the calendar or list the click happened in) rather than as a
+ * page notification, which would sit behind the booking modal. A click beyond the limit never
+ * drops a chosen slot on its own: with more than one slot it cannot be decided which one should go.
+ *
+ * @param {?HTMLElement} anchor the element to show the hint below
+ * @param {number} max the selection limit
+ * @return {Promise<void>}
+ */
+export const showSelectionLimitHint = async(anchor, max) => {
+    if (!anchor || !anchor.parentElement) {
+        return;
+    }
+    let hint = anchor.nextElementSibling;
+    if (!hint || !hint.matches(LIMIT_HINT_SELECTOR)) {
+        hint = document.createElement('div');
+        hint.className = 'alert alert-warning small mt-2 mb-0 py-2';
+        hint.dataset.region = 'slot-selection-limit-hint';
+        hint.setAttribute('role', 'status');
+        anchor.insertAdjacentElement('afterend', hint);
+    }
+    try {
+        hint.textContent = await getString('slot_selection_limit_reached', 'mod_booking', max);
+    } catch {
+        // No text, no hint: an empty warning box would say nothing.
+        hint.remove();
+    }
+};
+
 /**
  * Selection adapter backed by a hidden input carrying the selected slot keys (csv).
  *
@@ -86,7 +131,9 @@ export const toTimeValue = (timestamp, formatter) => {
  * @param {HTMLInputElement} selectionInput
  * @param {number|function(?number): number} max maximum selectable slots, or a function resolving
  *   it from the currently-owning option id (merged multi-option calendar)
- * @param {object} options optional { resolveOptionId(key), onOptionSwitch() } - see below
+ * @param {object} options optional { resolveOptionId(key), onOptionSwitch(), limitHintAnchor } - see
+ *   below; limitHintAnchor is the element (or a function returning it) the "selection limit
+ *   reached" hint is shown below
  * @return {object} selection interface
  */
 export const createHiddenInputSelection = (selectionInput, max, options = {}) => {
@@ -106,6 +153,9 @@ export const createHiddenInputSelection = (selectionInput, max, options = {}) =>
     const resolveMaxFor = typeof max === 'function' ? max : () => Math.max(1, Number(max || 1));
     const resolveOptionId = typeof options.resolveOptionId === 'function' ? options.resolveOptionId : null;
     const onOptionSwitch = typeof options.onOptionSwitch === 'function' ? options.onOptionSwitch : null;
+    const resolveLimitHintAnchor = typeof options.limitHintAnchor === 'function'
+        ? options.limitHintAnchor
+        : () => options.limitHintAnchor || null;
     // Which option the current selection belongs to. Slot keys are only "start:end" (the server
     // parses them as exactly that pair, so they can't carry the option id) and can collide between
     // two merged options that happen to share a time - so this is tracked explicitly from whatever
@@ -116,6 +166,8 @@ export const createHiddenInputSelection = (selectionInput, max, options = {}) =>
     const persist = () => {
         selectionInput.value = toWireKeys(Array.from(selected)).join(',');
         selectionInput.dataset.activeOptionId = selectedOptionId !== null ? String(selectedOptionId) : '';
+        // The selection changed, so a hint about the limit no longer describes what is on screen.
+        clearSelectionLimitHint(resolveLimitHintAnchor());
         selectionInput.dispatchEvent(new Event('change', {bubbles: true}));
     };
     return {
@@ -163,6 +215,9 @@ export const createHiddenInputSelection = (selectionInput, max, options = {}) =>
                 if (maxSlots <= 1) {
                     selected.clear();
                 } else if (selected.size >= maxSlots) {
+                    // More than one slot allowed and all of them chosen: which one should make
+                    // room cannot be decided here, so the selection is kept and the user is told.
+                    showSelectionLimitHint(resolveLimitHintAnchor(), maxSlots);
                     return;
                 }
                 selected.add(key);
