@@ -385,6 +385,16 @@ if ($ADMIN->fulltree) {
             )
         );
 
+        // Read on every request by col_description, so the cached tables need no purge.
+        $settings->add(
+            new admin_setting_configcheckbox(
+                'booking/shortendescription',
+                get_string('shortendescription', 'mod_booking'),
+                get_string('shortendescription_desc', 'mod_booking'),
+                0
+            )
+        );
+
         $description = $collapsedescriptionoptions;
         $description[0] = get_string('nodescriptionmaxlength', 'mod_booking');
         $settings->add(
@@ -884,6 +894,21 @@ if ($ADMIN->fulltree) {
             )
         );
     }
+
+    // The completion column is part of the cached table definitions (cards and list views),
+    // so they are purged when this setting changes.
+    $showcompletionincard = new admin_setting_configcheckbox(
+        'booking/showcompletionincard',
+        get_string('showcompletionincard', 'mod_booking'),
+        get_string('showcompletionincard_desc', 'mod_booking'),
+        0
+    );
+    $showcompletionincard->set_updatedcallback(function () {
+        cache_helper::purge_by_event('setbackfilters');
+        cache_helper::purge_by_event('setbackencodedtables');
+        cache_helper::purge_by_event('changesinwunderbytetable');
+    });
+    $settings->add($showcompletionincard);
 
     $coloroptions = [
         'primary' => get_string('cdo:buttoncolor:primary', 'mod_booking'),

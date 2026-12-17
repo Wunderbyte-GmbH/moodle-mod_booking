@@ -1770,9 +1770,16 @@ class view implements renderable, templatable {
             $cardlist[] = 'showdates';
         }
         $cardlist[] = 'comments';
+        // Completion of the user the table is rendered for. Computed on every request, see col_completion.
+        if (get_config('booking', 'showcompletionincard')) {
+            $cardlist[] = 'completion';
+        }
 
         $bowbtable->add_subcolumns('cardlist', $cardlist);
         $bowbtable->add_classes_to_subcolumns('cardlist', ['columnkeyclass' => 'd-none']);
+        if (get_config('booking', 'showcompletionincard')) {
+            $bowbtable->add_classes_to_subcolumns('cardlist', ['columnclass' => 'text-start pe-2'], ['completion']);
+        }
 
         if (in_array('dayofweektime', $optionsfields)) {
             $bowbtable->add_classes_to_subcolumns(
@@ -2057,6 +2064,10 @@ class view implements renderable, templatable {
             $columnsfooter[] = 'competencies';
         }
         $columnsfooter[] = 'comments';
+        // Completion of the user the table is rendered for. Computed on every request, see col_completion.
+        if (get_config('booking', 'showcompletionincard')) {
+            $columnsfooter[] = 'completion';
+        }
 
         $bowbtable->add_subcolumns('footer', $columnsfooter);
 
@@ -2087,6 +2098,13 @@ class view implements renderable, templatable {
             $bowbtable->add_classes_to_subcolumns('leftside', ['columnclass' => 'text-start font-size-sm'], ['teacher']);
         }
         $bowbtable->add_classes_to_subcolumns('footer', ['columnkeyclass' => 'd-none']);
+        if (get_config('booking', 'showcompletionincard')) {
+            $bowbtable->add_classes_to_subcolumns(
+                'footer',
+                ['columnclass' => 'text-start pe-2 font-size-sm'],
+                ['completion']
+            );
+        }
         if (in_array('dayofweektime', $optionsfields)) {
             $bowbtable->add_classes_to_subcolumns(
                 'footer',

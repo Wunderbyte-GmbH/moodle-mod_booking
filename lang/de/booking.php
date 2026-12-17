@@ -4155,6 +4155,8 @@ Beispiel: [courselist cmid=1 <b>password=top_secret123</b>] oder [courselist cmi
 $string['shortcodespasswordinvalid'] = 'Das Passwort darf die Zeichen " \' \\ & < > nicht enthalten und nicht mit einem Leerzeichen beginnen oder enden: Ein Shortcode könnte so ein Passwort nie erfüllen.';
 $string['shortcodeswithoutpasswordwarning'] = 'Sie verwenden den Shortcode &#91;{$a->shortcode}&#93; hier aktuell ohne Passwort. Das wird aus Sicherheitsgründen in zukünftigen Booking-Versionen nicht mehr möglich sein. Bitte <a href="{$a->url}">legen Sie ein Shortcode-Passwort fest</a> und verwenden Sie dieses bei allen Shortcodes, z.B. &#91;{$a->shortcode} password="me1n$passw0rt"&#93;. Diese Warnung sehen nur Administrator:innen.';
 $string['shortcodeswrongpasswordwarning'] = 'Sie verwenden den Shortcode &#91;{$a->shortcode}&#93; hier aktuell ohne das Shortcode-Passwort. Das wird aus Sicherheitsgründen in zukünftigen Booking-Versionen nicht mehr möglich sein. Bitte verwenden Sie das <a href="{$a->url}">Shortcode-Passwort</a> bei allen Shortcodes, z.B. &#91;{$a->shortcode} password="me1n$passw0rt"&#93;. Diese Warnung sehen nur Administrator:innen.';
+$string['shortendescription'] = 'Beschreibung kürzen statt einklappen';
+$string['shortendescription_desc'] = 'Lange Beschreibungen in Listen und Kacheln werden als kurze Textvorschau mit „…“ angezeigt, mit der Länge aus „Beschreibungen einklappen (Zeichenanzahl)“, statt als Link, der die ganze Beschreibung aufklappt.';
 $string['shorttext'] = "Kurztext";
 $string['showallbookingoptions'] = 'Alle Buchungsoptionen';
 $string['showallteachers'] = '&gt;&gt; Alle Trainer:innen anzeigen';
@@ -4164,6 +4166,8 @@ $string['showbookingdetailstoall_desc'] = 'Auch Gäste und ausgeloggte Nutzer:in
 $string['showcertificates'] = 'Zertifikate anzeigen';
 $string['showchecklistdownloadbutton'] = 'Checklisten-Download-Button anzeigen';
 $string['showchecklistdownloadbutton_desc'] = 'Wenn aktiviert, sehen Benutzer mit der Berechtigung "Checkliste herunterladen" einen Kontrollkästchen-Button zum Herunterladen einer Checkliste in der Buchungsoptionsbeschreibung.';
+$string['showcompletionincard'] = 'Abschluss in Kacheln und Listen anzeigen';
+$string['showcompletionincard_desc'] = 'Abgeschlossene Buchungsoptionen zeigen „Abgeschlossen“ in den Kachel- und Listenansichten. Es zählt nur der Abschluss des Kontos, für das die Liste angezeigt wird (das angemeldete Konto oder das Konto, für das gehandelt wird).';
 $string['showcoursenameandbutton'] = 'Kursnamen, Kurzinfo und einen Button, der die verfügbaren Buchungsoptionen öffnet, anzeigen';
 $string['showcoursesofteacher'] = 'Kurse';
 $string['showcustomfields'] = 'Anzuzeigende benutzerdefnierte Buchungsoptionsfelder';

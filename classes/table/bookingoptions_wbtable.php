@@ -385,6 +385,43 @@ class bookingoptions_wbtable extends wunderbyte_table {
     }
 
     /**
+     * Shows "Completed" if the user the table is rendered for has completed the booking option
+     * (setting booking/showcompletionincard).
+     *
+     * Important: the rows of this table are cached for all users (the options) and the table object itself
+     * is shared as well. So the completion is never taken from the rows ($values->completed) and never cached:
+     * it is read on every request from the answers of the option, for the logged-in user, or for the user
+     * acted for (foruserid).
+     *
+     * @param object $values Contains object with all the values of record.
+     * @return string
+     */
+    public function col_completion($values) {
+        global $USER;
+
+        if ($this->is_downloading() || empty($values->id)) {
+            return '';
+        }
+
+        $userid = !empty($this->foruserid) ? (int)$this->foruserid : (int)$USER->id;
+        if (empty($this->foruserid) && (!isloggedin() || isguestuser())) {
+            return '';
+        }
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($values->id, $values);
+        $bookinganswers = singleton_service::get_instance_of_booking_answers($settings);
+        if (empty($bookinganswers->is_activity_completed($userid))) {
+            return '';
+        }
+
+        return html_writer::span(
+            html_writer::tag('i', '', ['class' => 'fa fa-circle-check text-success me-1', 'aria-hidden' => 'true'])
+                . get_string('completed', 'mod_booking'),
+            'booking-option-completed'
+        );
+    }
+
+    /**
      * Arrange the columns for the view the current user has chosen in the template switcher.
      * Runs on every request; the cached table definition keeps the view of the instance.
      *
@@ -2071,6 +2108,18 @@ class bookingoptions_wbtable extends wunderbyte_table {
 
         $formatted = format_text($description);
         $ret = $formatted;
+
+        // Setting booking/shortendescription: a short plain text preview instead of the collapsible description.
+        // Built on every request and never cached, because the text may contain placeholders that were
+        // filled with data of the current user (render_text above).
+        $maxlength = (int)get_config('booking', 'collapsedescriptionmaxlength');
+        if (!empty($maxlength) && get_config('booking', 'shortendescription')) {
+            $plaintext = trim(preg_replace('/\s+/u', ' ', html_to_text($formatted, 0, false)));
+            if ($plaintext === '') {
+                return '';
+            }
+            return html_writer::div(shorten_text(s($plaintext), $maxlength, false, '…'), 'booking-option-shortdescription');
+        }
 
         if (!empty(get_config('booking', 'collapsedescriptionmaxlength'))) {
             // Use the renderer to output this column.
