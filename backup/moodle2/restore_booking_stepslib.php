@@ -63,10 +63,6 @@ class restore_booking_activity_structure_step extends restore_activity_structure
             '/activity/booking/tags/tag'
         );
         $paths[] = new restore_path_element(
-            'booking_history',
-            '/activity/booking/history/historyitem'
-        );
-        $paths[] = new restore_path_element(
             'booking_other',
             '/activity/booking/options/option/others/other'
         );
@@ -144,6 +140,12 @@ class restore_booking_activity_structure_step extends restore_activity_structure
 
         if ($userinfo) {
             $paths[] = new restore_path_element('booking_answer', '/activity/booking/answers/answer');
+            /* The booking history describes the bookings, so it is only restored together with them.
+            Older backups contain it also without user data: there it is skipped. */
+            $paths[] = new restore_path_element(
+                'booking_history',
+                '/activity/booking/history/historyitem'
+            );
         }
 
         // Return the paths wrapped into standard activity structure.
