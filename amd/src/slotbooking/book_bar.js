@@ -34,6 +34,7 @@
 const BAR_CLASS = 'booking-slot-bookbar';
 const SUMMARY_CLASS = 'booking-slot-bookbar-summary';
 const MESSAGE_CLASS = 'booking-slot-bookbar-message';
+const CANCEL_CLASS = 'booking-slot-bookbar-cancel';
 
 /**
  * Element that becomes the sticky bar: the footer of the prepage, or the row of the inline button.
@@ -147,9 +148,14 @@ export const showBarMessage = (container, text, type = 'error') => {
  * @param {object} options
  * @param {string} options.timezone time zone of the form
  * @param {string} options.chooseLabel text while nothing is chosen
- * @param {function} [options.check] (start, end) => null, {conflict: string} or {extend: range, message: string}
+ * @param {function} [options.check] (start, end) => null, {conflict: string}, {unchanged: true} (change mode: the
+ *        booked time itself) or {extend: range, message: string}
  * @param {function} [options.onExtend] (range, end) => void, instead of booking when the choice extends
  * @param {string} [options.extendLabel] button text when the choice extends an own booking
+ * @param {object|null} [options.edit] change mode: {label, onConfirm: (start, end) => void} - the button reviews
+ *        the change of the booking instead of booking
+ * @param {object|null} [options.cancel] {label, onCancel: () => void} - a "Cancel" next to the button, shown in
+ *        change mode and while a range is chosen
  * @return {void}
  */
 export const setupBookBar = (button, startInput, durationSelect, {
@@ -158,6 +164,8 @@ export const setupBookBar = (button, startInput, durationSelect, {
     check = () => null,
     onExtend = null,
     extendLabel = '',
+    edit = null,
+    cancel = null,
 }) => {
     if (!button || !startInput || !durationSelect) {
         return;
@@ -179,14 +187,46 @@ export const setupBookBar = (button, startInput, durationSelect, {
         button.dataset.bookLabel = button.textContent.trim();
     }
 
+    // "Cancel" right before the button (or the footer container that holds it).
+    let cancelButton = bar.querySelector('.' + CANCEL_CLASS);
+    if (cancel && !cancelButton) {
+        cancelButton = document.createElement('button');
+        cancelButton.type = 'button';
+        cancelButton.className = 'btn btn-outline-secondary ' + CANCEL_CLASS;
+        const anchor = button.closest('.continue-container') || button;
+        (anchor.parentElement === bar ? bar : button.parentElement).insertBefore(cancelButton,
+            anchor.parentElement === bar ? anchor : button);
+    }
+    if (cancelButton) {
+        cancelButton.textContent = cancel?.label || '';
+        cancelButton.hidden = true;
+    }
+
     // What the bar does on a click, read by the click handler below (bound once per bar).
-    bar.bookBarState = {mode: 'book', range: null, end: 0, onExtend};
+    bar.bookBarState = {mode: edit ? 'edit' : 'book', range: null, start: 0, end: 0, onExtend, edit, cancel};
     if (bar.dataset.bookBarClickBound !== '1') {
         bar.dataset.bookBarClickBound = '1';
         // Capture: runs before the button's own handlers, which would book.
         bar.addEventListener('click', (event) => {
             const state = bar.bookBarState;
-            if (state?.mode !== 'extend' || !event.target.closest('.btn') || typeof state.onExtend !== 'function') {
+            if (!event.target.closest('.btn')) {
+                return;
+            }
+            if (event.target.closest('.' + CANCEL_CLASS)) {
+                event.preventDefault();
+                event.stopPropagation();
+                state?.cancel?.onCancel?.();
+                return;
+            }
+            if (state?.mode === 'edit' && typeof state.edit?.onConfirm === 'function') {
+                event.preventDefault();
+                event.stopPropagation();
+                if (state.ready) {
+                    state.edit.onConfirm(state.start, state.end);
+                }
+                return;
+            }
+            if (state?.mode !== 'extend' || typeof state.onExtend !== 'function') {
                 return;
             }
             event.preventDefault();
@@ -200,13 +240,14 @@ export const setupBookBar = (button, startInput, durationSelect, {
         const duration = Number(durationSelect.value || 0);
         const chosen = start > 0 && duration > 0;
         const result = chosen ? check(start, start + duration) : null;
-        const extend = Boolean(result?.extend && onExtend && extendLabel);
+        const extend = !edit && Boolean(result?.extend && onExtend && extendLabel);
         const conflict = !extend && Boolean(result?.conflict);
-        const ready = chosen && !conflict;
+        const unchanged = Boolean(edit && result?.unchanged);
+        const ready = chosen && !conflict && !unchanged;
 
         summary.textContent = '';
         summary.classList.toggle('is-empty', !ready);
-        if (ready) {
+        if (ready || (chosen && unchanged)) {
             const period = document.createElement('b');
             period.textContent = periodLabel(start, start + duration, timezone);
             const length = document.createElement('span');
@@ -218,9 +259,12 @@ export const setupBookBar = (button, startInput, durationSelect, {
         showBarMessage(bar.parentElement || bar, conflict ? result.conflict : (extend ? result.message || '' : ''),
             conflict ? 'error' : 'info');
 
-        bar.bookBarState = {mode: extend ? 'extend' : 'book', range: extend ? result.extend : null,
-            end: start + duration, onExtend};
-        button.textContent = extend ? extendLabel : button.dataset.bookLabel;
+        bar.bookBarState = {mode: edit ? 'edit' : (extend ? 'extend' : 'book'), range: extend ? result.extend : null,
+            start, end: start + duration, ready, onExtend, edit, cancel};
+        if (cancelButton) {
+            cancelButton.hidden = !cancel || !(edit || chosen);
+        }
+        button.textContent = edit ? edit.label : (extend ? extendLabel : button.dataset.bookLabel);
         button.classList.toggle('disabled', !ready);
         button.setAttribute('aria-disabled', ready ? 'false' : 'true');
     };

@@ -131,3 +131,29 @@ export const allowAddItemToCart = (optionid, userid) =>
  */
 export const loadPreBookingPage = (optionid, userid, pagenumber = 0, skipcondition = '') =>
     call('mod_booking_load_pre_booking_page', {optionid, userid, pagenumber, skipcondition});
+
+/**
+ * "Review change" of an own booked user-defined slot: whether the new range is possible, and the review.
+ *
+ * @param {number} optionid
+ * @param {number} baid booking answer id
+ * @param {string} oldkey the booked slot "start:end"
+ * @param {number} newstart
+ * @param {number} newend
+ * @return {Promise<{ok: boolean, error: string, html: string, title: string}>}
+ */
+export const slotChangeReview = (optionid, baid, oldkey, newstart, newend) =>
+    call('mod_booking_slot_change_review', {optionid, baid, oldkey, newstart, newend});
+
+/**
+ * Commit the change of an own booked user-defined slot.
+ *
+ * @param {number} optionid
+ * @param {number} baid booking answer id
+ * @param {string} oldkey the booked slot "start:end"
+ * @param {number} newstart
+ * @param {number} newend
+ * @return {Promise<{success: boolean, newkey: string, message: string}>}
+ */
+export const slotChangeApply = (optionid, baid, oldkey, newstart, newend) =>
+    call('mod_booking_slot_change_apply', {optionid, baid, oldkey, newstart, newend});

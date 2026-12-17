@@ -34,6 +34,7 @@ use mod_booking\local\mobile\slotbookingstore;
 use mod_booking\bo_availability\conditions\cancelmyself;
 use mod_booking\local\slotbooking\slot_answer;
 use mod_booking\local\slotbooking\slot_availability;
+use mod_booking\local\slotbooking\slot_change;
 use mod_booking\local\slotbooking\slot_change_policy;
 use mod_booking\local\slotbooking\slot_dto;
 use mod_booking\local\slotbooking\slot_extension;
@@ -101,6 +102,11 @@ class slotbooking_form extends dynamic_form {
 
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         $config = $settings->slotconfig ?? null;
+        // Change mode: the booking that is changed is preselected (see get_edit_target()).
+        $edit = self::get_edit_target($optionid, $userid, (array)$formdata);
+        if ($edit !== null) {
+            $data->slot_selection = $edit['start'] . ':' . $edit['end'];
+        }
         if ((string)($config->slot_type ?? 'fixed') === 'userdefined' && strpos((string)$data->slot_selection, ':') !== false) {
             [$start, $end] = array_map('intval', explode(':', (string)$data->slot_selection, 2));
             if ($start > 0 && $end > $start) {
@@ -319,7 +325,17 @@ class slotbooking_form extends dynamic_form {
             // booking on one merged option must not appear on another merged option's timeline,
             // they are separate bookable things that merely happen to share this sidebar. This is
             // deliberately not gated on $viewmode (see the $rawadditionaloptionids comment above).
-            $customdays = self::get_custom_open_days($optionid, $userid);
+            // Change mode (load args editbaid / editslotkey): the same calendar and picker as for a
+            // new booking, with the changed booking preselected and its time not counted as taken.
+            $edit = self::get_edit_target($optionid, $userid, (array)$formdata);
+            $mform->addElement('hidden', 'slot_edit_baid', $edit['baid'] ?? 0);
+            $mform->setType('slot_edit_baid', PARAM_INT);
+            $mform->addElement('hidden', 'slot_edit_key', $edit !== null ? $edit['start'] . ':' . $edit['end'] : '');
+            $mform->setType('slot_edit_key', PARAM_RAW_TRIMMED);
+            $mform->addElement('hidden', 'slot_edit_running', !empty($edit['running']) ? 1 : 0);
+            $mform->setType('slot_edit_running', PARAM_INT);
+
+            $customdays = self::get_custom_open_days($optionid, $userid, $edit);
             foreach ($rawadditionaloptionids as $additionaloptionid) {
                 $customdays = array_merge($customdays, self::get_custom_open_days($additionaloptionid, $userid));
             }
@@ -799,6 +815,34 @@ class slotbooking_form extends dynamic_form {
     }
 
     /**
+     * The booking changed in the calendar (load args editbaid / editslotkey), when the logged-in user
+     * may change it there: an own, active booking of this user-defined option that has not ended.
+     *
+     * @param int $optionid
+     * @param int $userid
+     * @param array $formdata dynamic form ajaxformdata
+     * @return array{baid: int, start: int, end: int, running: bool}|null
+     */
+    public static function get_edit_target(int $optionid, int $userid, array $formdata): ?array {
+        global $USER;
+        $baid = (int)($formdata['editbaid'] ?? 0);
+        if ($baid <= 0 || $userid <= 0 || (int)$USER->id !== $userid) {
+            return null;
+        }
+        try {
+            slot_change::require_own_answer($optionid, $baid, $userid);
+            [$start, $end] = slot_change::current_slot($optionid, $baid, (string)($formdata['editslotkey'] ?? ''));
+        } catch (\moodle_exception $e) {
+            return null;
+        }
+        $now = time();
+        if ($end <= $now) {
+            return null;
+        }
+        return ['baid' => $baid, 'start' => $start, 'end' => $end, 'running' => $start <= $now];
+    }
+
+    /**
      * What the user may do with each of their own booked slots of this option, keyed by slot key.
      *
      * Mirrors the gates of the services that commit the change, so the timeline only offers what
@@ -916,11 +960,10 @@ class slotbooking_form extends dynamic_form {
      *
      * @param int $optionid
      * @param int $userid
-     *
+     * @param array|null $edit the booking changed in the calendar (see get_edit_target()): its time is not taken
      * @return array
-     *
      */
-    private static function get_custom_open_days(int $optionid, int $userid): array {
+    private static function get_custom_open_days(int $optionid, int $userid, ?array $edit = null): array {
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
         $config = $settings->slotconfig ?? null;
         if (empty($config)) {
@@ -1023,7 +1066,8 @@ class slotbooking_form extends dynamic_form {
                     $optionid,
                     $candidate,
                     $candidate + $mindurationseconds,
-                    $userid
+                    $userid,
+                    excludeanswerid: (int)($edit['baid'] ?? 0)
                 );
                 if (!empty($evaluation['bookable'])) {
                     $bookable = true;
@@ -1046,7 +1090,13 @@ class slotbooking_form extends dynamic_form {
                 continue;
             }
 
-            $bookedranges = array_map(static function (array $range) use ($cancelable, $manageurl, $ownslotactions): array {
+            $editkey = $edit !== null ? $edit['start'] . ':' . $edit['end'] : '';
+            $bookedranges = array_map(static function (array $range) use (
+                $cancelable,
+                $manageurl,
+                $ownslotactions,
+                $editkey
+            ): array {
                 if (!empty($range['mine'])) {
                     $range['manageurl'] = $cancelable ? $manageurl : '';
                     // Edit/delete in the timeline (see condition/slotBooking.js): the slot key and
@@ -1056,6 +1106,8 @@ class slotbooking_form extends dynamic_form {
                         ?? ['baid' => 0, 'canedit' => false, 'candelete' => false, 'canextend' => false];
                     $range['slotkey'] = $key;
                     $range += $actions;
+                    // The booking being changed: shown, but its time is free for the new choice.
+                    $range['editing'] = $key === $editkey ? 1 : 0;
                 }
                 return $range;
             }, $bookedranges);

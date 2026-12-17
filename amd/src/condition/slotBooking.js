@@ -35,9 +35,8 @@ import {
     renderFixedSlotsEditor,
     renderSlotList,
 } from 'mod_booking/slotbooking/slot_day_renderers';
-import {openOwnSlotDialog} from 'mod_booking/slotbooking/own_slot_dialog';
-import {setupBookBar, showBarMessage} from 'mod_booking/slotbooking/book_bar';
-import {openExtendDialog} from 'mod_booking/slotbooking/extend_dialog';
+import {periodLabel, setupBookBar, showBarMessage} from 'mod_booking/slotbooking/book_bar';
+import {openChangeReview} from 'mod_booking/slotbooking/change_review';
 import {
     openTimeSheet,
     openDateSheet,
@@ -317,6 +316,9 @@ const fromZonedInputValues = (date, time, timezone) => {
 // Quick choices for the end in the start/end mode, used when the option offers these durations.
 const END_QUICK_DURATIONS = [3600, 7200, 10800, 18000, 86400, 172800];
 
+// Starts the change mode of the booking calendar for an own booking: detail {optionid, baid, slotkey, start}.
+export const SLOT_EDIT_EVENT = 'mod_booking:slotedit';
+
 // Start/end mode: a day chosen in the picker opens that day's editor, which then opens the time picker.
 let pendingStartSheet = false;
 
@@ -335,12 +337,15 @@ const renderCustomDayEditor = (
     durationSelect,
     timeFormatter,
     legendLabels = {},
-    onOwnSlotChanged = () => null,
+    onOwnSlotEdit = () => null,
     options = {}
 ) => {
     if (!daySlot || !hiddenStartInput || !durationSelect) {
         return;
     }
+    // Change mode (see slotbooking_form::get_edit_target()): a running booking keeps its start.
+    const edit = options.edit || null;
+    const lockedStart = edit?.running ? Number(edit.start) : 0;
 
     const openFrom = Number(daySlot.openfrom || 0);
     const openUntil = Number(daySlot.openuntil || 0);
@@ -362,7 +367,7 @@ const renderCustomDayEditor = (
     // start already chosen on this day comes back (e.g. after a validation error re-renders the form).
     const existingStart = Number(hiddenStartInput.value || 0);
     const selectedDuration = Number(durationSelect.value || 0);
-    const hasExistingStart = existingStart >= openFrom && existingStart < openUntil;
+    const hasExistingStart = lockedStart > 0 || (existingStart >= openFrom && existingStart < openUntil);
     const defaultStart = Math.max(openFrom, Math.min(existingStart, latestStart(selectedDuration)));
 
     const info = document.createElement('div');
@@ -448,7 +453,8 @@ const renderCustomDayEditor = (
             allDays().forEach(slot => (Array.isArray(slot.bookedranges) ? slot.bookedranges : []).forEach(range => {
                 const start = Number(range.start || 0);
                 const end = Number(range.end || 0);
-                if (end > start) {
+                // The booking being changed does not block its own new time.
+                if (end > start && !Number(range.editing || 0)) {
                     seen.set(`${start}:${end}`, {start, end});
                 }
             }));
@@ -504,7 +510,8 @@ const renderCustomDayEditor = (
                 .map(ts => {
                     const busy = isTaken(start, ts);
                     const inHours = pastClosing || ts <= openUntil;
-                    return {ts, valid: inHours && !busy, busy};
+                    const later = !lockedStart || ts > Number(edit.end);
+                    return {ts, valid: inHours && !busy && later, busy};
                 });
         };
 
@@ -733,6 +740,8 @@ const renderCustomDayEditor = (
             startEnd.duration.textContent = start > 0 ? durationLabel(duration) : '';
             startEnd.endDay.disabled = start <= 0;
             startEnd.endTime.disabled = start <= 0;
+            startEnd.startDay.disabled = lockedStart > 0;
+            startEnd.startTime.disabled = lockedStart > 0;
             startEnd.chipButtons.forEach(button => {
                 button.disabled = start <= 0;
                 const active = start > 0 && Number(button.dataset.duration) === duration;
@@ -829,6 +838,19 @@ const renderCustomDayEditor = (
         const top = ((clippedStart - openFrom) / span) * 100;
         const height = ((clippedEnd - clippedStart) / span) * 100;
 
+        if (Number(range.editing || 0)) {
+            // The booking being changed is the selection band itself; where it was before stays
+            // as an outline below the band ("Before 10:00 - 14:00"), never as a second booking.
+            const previous = document.createElement('div');
+            previous.className = 'booking-slot-previous position-absolute';
+            previous.style.top = `${top}%`;
+            previous.style.height = `${Math.max(2, height)}%`;
+            previous.textContent = `${legendLabels.editing || ''} ${toTimeValue(clippedStart, timeFormatter)}`
+                + ` - ${toTimeValue(clippedEnd, timeFormatter)}`;
+            timeline.appendChild(previous);
+            return;
+        }
+
         // Use the SAME .booking-slot/--booked look the fixed-type grid draws its own booked slots
         // with (see slot_grid_day.mustache), instead of a bare colored bar, so a userdefined
         // booking reads the same way as every other calendar type.
@@ -878,8 +900,8 @@ const renderCustomDayEditor = (
         block.appendChild(header);
 
         // Editable/deletable own booking (flags from slotbooking_form::get_own_slot_actions()):
-        // the whole block opens the edit dialog instead of the timeline's own click handler, which
-        // would otherwise move the new-selection band here.
+        // the whole block switches the calendar into its change mode for this booking instead of the
+        // timeline's own click handler, which would otherwise move the new-selection band here.
         // A running booking can still be extended: tapping it must open it, never start a second one.
         if (range.canedit || range.candelete || range.canextend) {
             block.classList.add('booking-slot--editable');
@@ -890,7 +912,7 @@ const renderCustomDayEditor = (
             const open = (event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                openOwnSlotDialog(range, daySlot, onOwnSlotChanged);
+                onOwnSlotEdit(range);
             };
             block.addEventListener('click', open);
             block.addEventListener('keydown', (event) => {
@@ -927,7 +949,7 @@ const renderCustomDayEditor = (
 
     const syncStart = (timestamp) => {
         const duration = Math.max(1, Number(durationSelect.value || 0));
-        const clamped = snapStartTimestamp(
+        const clamped = lockedStart > 0 ? lockedStart : snapStartTimestamp(
             timestamp,
             openFrom,
             openUntil,
@@ -1411,6 +1433,13 @@ export async function init(callsiteoptionid) {
             getString('slot_error_selected_unavailable', 'mod_booking'),
             getString('slot_extend_button', 'mod_booking'),
         ]);
+    // Change mode of the calendar (an own booking is changed with the same picker as a new one).
+    const changeLabels = await Promise.all([
+        getString('slot_change_editing', 'mod_booking'),
+        getString('slot_change_review_title', 'mod_booking'),
+        getString('slot_change_heading', 'mod_booking', '{$a}'),
+        getString('cancel', 'core'),
+    ]).then(([editing, review, heading, cancel]) => ({editing, review, heading, cancel}));
 
     // The calendar day (as a "YYYY-MM-DD" key) the user was last looking at - declared here (outer
     // scope, not inside setupInteractiveUi) and kept up to date on every day change so it survives a
@@ -1645,8 +1674,20 @@ export async function init(callsiteoptionid) {
             starthint: slotbookingStartHint,
             ownedit: slotbookingOwnEditHint,
             ownextend: slotbookingOwnExtendHint,
+            editing: changeLabels.editing,
             ...startEndLabels,
         };
+        // Change mode: the booking being changed (hidden fields of slotbooking_form, see get_edit_target()).
+        const editBaid = Number(container.querySelector('input[name="slot_edit_baid"]')?.value || 0);
+        const editKey = container.querySelector('input[name="slot_edit_key"]')?.value || '';
+        const edit = editBaid > 0 && editKey.includes(':') ? {
+            baid: editBaid,
+            key: editKey,
+            start: Number(editKey.split(':')[0]),
+            end: Number(editKey.split(':')[1]),
+            running: Number(container.querySelector('input[name="slot_edit_running"]')?.value || 0) === 1,
+        } : null;
+        renderChangeBanner(edit, timezone);
 
         if (!selectionInput) {
             return;
@@ -1787,13 +1828,12 @@ export async function init(callsiteoptionid) {
                     customDurationSelect,
                     timeFormatter,
                     legendLabels,
-                    // Edited/deleted own booking: reload the booking form via AJAX, so the calendar
-                    // and this timeline show the new state (the day stays open, see
-                    // persistedActiveDayKey) - no page reload.
-                    () => reloadForm(),
+                    // Tapping an own booking changes it right here, in the change mode of this calendar.
+                    (range) => startEdit(Number(range.baid), String(range.slotkey), Number(range.start)),
                     {
                         timeInputMode,
                         timezone,
+                        edit,
                         // Every day of the active option: a booking can run over several days.
                         getDaySlots: () => slots.filter(slot => Number(slot.optionid || optionid) === lastChosenCustomOptionId),
                         // A start date on another day opens that day in the calendar.
@@ -2053,6 +2093,21 @@ export async function init(callsiteoptionid) {
                     if (!picker) {
                         return false;
                     }
+                    if (edit?.running) {
+                        // A running booking keeps its start: a day sets the return day (same time of
+                        // day as the return so far, rounded up to a duration the option offers).
+                        const offered = offeredDurations();
+                        const returnTime = zonedParts(Number(customStartInput.value || 0)
+                            + Number(customDurationSelect.value || 0), timezone).time;
+                        const wanted = fromZonedInputValues(dayKey, returnTime, timezone) - edit.start;
+                        const duration = offered.find(value => value >= wanted) || offered[offered.length - 1];
+                        if (duration) {
+                            customDurationSelect.value = String(duration);
+                            customDurationSelect.dispatchEvent(new Event('change', {bubbles: true}));
+                        }
+                        paintRange();
+                        return true;
+                    }
                     if (anchor && dayKey === anchor) {
                         // The same day again: a trip within the day.
                         cancelRange();
@@ -2124,14 +2179,22 @@ export async function init(callsiteoptionid) {
                 }
                 rangeOptions.paint = paintRange;
                 rangeOptions.hint = rangeHint;
+                rangeOptions.reset = () => {
+                    rangePick.anchor = '';
+                    rangePick.hover = '';
+                    customStartInput.value = '0';
+                    renderFromPickerState();
+                    paintRange();
+                };
             }
 
             if (!calendarRoot.dataset.slotCalendarInitialized) {
                 // Days carrying one of the user's own bookings (bookedranges tagged 'mine' by
                 // get_custom_open_days()) are marked in the grid like the fixed-type calendar marks
                 // the current booking - otherwise they were only visible after opening the day.
+                // The booking being changed is the chosen range, not an own booking next to it.
                 const hasOwnBooking = (slot) => (Array.isArray(slot.bookedranges) ? slot.bookedranges : [])
-                    .some(range => Boolean(range.mine));
+                    .some(range => Boolean(range.mine) && !Number(range.editing || 0));
                 customCalendarPicker = initSlotCalendarPicker(calendarRoot, {
                     slots,
                     timezone,
@@ -2200,8 +2263,12 @@ export async function init(callsiteoptionid) {
             // A choice that overlaps a booking is reported right there; one that starts within or
             // right at the end of the user's own booking extends that booking instead.
             const checkCustomChoice = (start, end) => {
-                const ranges = Array.isArray(lastCustomDaySlot?.bookedranges) ? lastCustomDaySlot.bookedranges : [];
-                const own = ranges.find(range => range.mine && range.canextend
+                const ranges = (Array.isArray(lastCustomDaySlot?.bookedranges) ? lastCustomDaySlot.bookedranges : [])
+                    .filter(range => !Number(range.editing || 0));
+                if (edit && start === edit.start && end === edit.end) {
+                    return {unchanged: true};
+                }
+                const own = !edit && ranges.find(range => range.mine && range.canextend
                     && start >= Number(range.start) && start <= Number(range.end) && end > Number(range.end));
                 if (own) {
                     return {extend: own, message: slotbookingBookBarExtends};
@@ -2216,20 +2283,57 @@ export async function init(callsiteoptionid) {
                 }
                 return null;
             };
-            setupBookBar(getValidationTriggerButton(container), customStartInput, customDurationSelect, {
+            // Change mode: an own bar with "Review change" (a user with a booking may have no button
+            // that books); the bar that books is hidden meanwhile, so there is one action only.
+            const bookTrigger = getValidationTriggerButton(container);
+            const bookFooter = bookTrigger ? (bookTrigger.closest('.prepage-booking-footer') || bookTrigger.parentElement) : null;
+            bookFooter?.classList.toggle('d-none', Boolean(edit));
+            let barButton = bookTrigger;
+            if (edit) {
+                const changeBar = document.createElement('div');
+                changeBar.className = 'booking-slot-change-bar d-flex w-100 justify-content-end';
+                barButton = document.createElement('button');
+                barButton.type = 'button';
+                barButton.className = 'btn btn-primary';
+                barButton.textContent = changeLabels.review;
+                changeBar.appendChild(barButton);
+                formRegion.appendChild(changeBar);
+            }
+            setupBookBar(barButton, customStartInput, customDurationSelect, {
                 timezone,
                 chooseLabel: timeInputMode === 'startend' ? startEndLabels.barchoose : slotbookingBookBarChoose,
                 check: checkCustomChoice,
                 extendLabel: slotbookingExtendButton,
-                onExtend: (range, end) => openExtendDialog({
+                // A choice that continues an own booking extends it: the same review as every change.
+                onExtend: (range, end) => reviewChange({
                     optionid: Number(lastCustomDaySlot?.optionid || optionid),
                     baid: Number(range.baid),
-                    slotkey: String(range.slotkey),
+                    oldkey: String(range.slotkey),
+                    newstart: Number(range.start),
                     newend: end,
-                }, () => {
-                    customStartInput.value = '0';
-                    reloadForm();
                 }),
+                // "Cancel" next to the button: leaves the change mode, or drops the choice so far.
+                cancel: {
+                    label: changeLabels.cancel,
+                    onCancel: edit ? cancelEdit : () => {
+                        if (rangeOptions.reset) {
+                            rangeOptions.reset();
+                        } else {
+                            customStartInput.value = '0';
+                            renderFromPickerState();
+                        }
+                    },
+                },
+                edit: edit ? {
+                    label: changeLabels.review,
+                    onConfirm: (start, end) => reviewChange({
+                        optionid: Number(lastCustomDaySlot?.optionid || optionid),
+                        baid: edit.baid,
+                        oldkey: edit.key,
+                        newstart: start,
+                        newend: end,
+                    }),
+                } : null,
             });
 
             return;
@@ -2828,6 +2932,49 @@ export async function init(callsiteoptionid) {
         }
     };
 
+    // Change mode: an own booking is changed in this calendar, with the same picker as a new booking.
+    // The load args editbaid / editslotkey make the form preselect it and treat its time as free.
+    const baseLoadArgs = () => ({
+        id: currentLoadArgs.id,
+        userid: currentLoadArgs.userid,
+        additionalids: currentLoadArgs.additionalids,
+    });
+    const startEdit = async(baid, slotkey, start = 0) => {
+        if (!(baid > 0) || !String(slotkey).includes(':')) {
+            return;
+        }
+        // Open the day of the booking - for a running one today, where its return can be chosen.
+        const now = Math.floor(Date.now() / 1000);
+        persistedActiveDayKey = toDayKey(Math.max(Number(start) || now, now), getFormTimeZone(container));
+        await reloadForm({...baseLoadArgs(), editbaid: baid, editslotkey: String(slotkey)});
+        container.scrollIntoView({behavior: 'smooth', block: 'start'});
+    };
+    const cancelEdit = () => reloadForm(baseLoadArgs());
+    // "Review change" (also for a choice that extends an own booking), then back to booking mode.
+    const reviewChange = (change) => openChangeReview(
+        change,
+        (message) => {
+            if (!showBarMessage(container, message, 'error')) {
+                Notification.alert('', message);
+            }
+        },
+        () => reloadForm(baseLoadArgs())
+    );
+    // Above the calendar while a booking is changed: which one ("Cancel" is next to the button of the bar).
+    const renderChangeBanner = (edit, timezone) => {
+        formRegion.querySelector('.booking-slot-change-banner')?.remove();
+        if (!edit) {
+            return;
+        }
+        const banner = document.createElement('div');
+        banner.className = 'booking-slot-change-banner d-flex align-items-center justify-content-between gap-2 mb-2';
+        banner.setAttribute('role', 'status');
+        const text = document.createElement('b');
+        text.textContent = String(changeLabels.heading).replace('{$a}', periodLabel(edit.start, edit.end, timezone));
+        banner.append(text);
+        formRegion.insertBefore(banner, formRegion.firstChild);
+    };
+
     // Fall 2: when a self-service move tab is present, wire the Book/Move switcher. The move tab
     // lazy-loads the slotUpdate DynamicForm controller; switching to it hides
     // the footer continue button (the book action) so only the move's own submit commits the move.
@@ -2908,6 +3055,27 @@ export async function init(callsiteoptionid) {
     setupMoveTab();
 
     await reloadForm(currentLoadArgs);
+
+    // Other places start the change mode with an event (detail: optionid, baid, slotkey, start) or a
+    // link with ?slotedit=<baid>-<start>-<end>, e.g. "Change" next to a trip on the same page.
+    if (container.dataset.slotEditBound !== '1') {
+        container.dataset.slotEditBound = '1';
+        document.addEventListener(SLOT_EDIT_EVENT, (event) => {
+            const detail = event.detail || {};
+            if (!container.isConnected || Number(detail.optionid || 0) !== Number(optionid || 0)) {
+                return;
+            }
+            event.preventDefault();
+            startEdit(Number(detail.baid || 0), String(detail.slotkey || ''), Number(detail.start || 0));
+        });
+        const fromUrl = /^(\d+)-(\d+)-(\d+)$/.exec(new URLSearchParams(window.location.search).get('slotedit') || '');
+        if (fromUrl) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('slotedit');
+            window.history.replaceState(window.history.state, '', url.toString());
+            await startEdit(Number(fromUrl[1]), `${fromUrl[2]}:${fromUrl[3]}`, Number(fromUrl[2]));
+        }
+    }
 
     let continuebutton = getValidationTriggerButton(container);
 

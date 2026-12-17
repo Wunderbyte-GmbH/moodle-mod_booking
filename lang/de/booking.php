@@ -4336,6 +4336,8 @@ $string['slot_cancel_submit'] = 'Ausgewählte Slots stornieren';
 $string['slot_cancelled_event_description'] = 'Benutzer:in mit ID {$a->adminid} hat die Slot-Buchungsantwort {$a->baid} (Option {$a->optionid}) für Benutzer:in {$a->userid} mit {$a->slotcount} Slot(s) storniert.';
 $string['slot_cancelled_event_name'] = 'Buchungsslot storniert';
 $string['slot_cart_numslots'] = 'Anzahl der Slots: {$a}';
+$string['slot_change_before'] = 'Bisher';
+$string['slot_change_confirm'] = 'Änderung bestätigen';
 $string['slot_change_deadline_0'] = 'Bis Slot-Start';
 $string['slot_change_deadline_120'] = 'Bis 2 Stunden vor Slot-Start';
 $string['slot_change_deadline_1440'] = 'Bis 24 Stunden vor Slot-Start';
@@ -4350,6 +4352,15 @@ $string['slot_change_deadline_minutes_desc'] = 'Websiteweiter Standard in Minute
 $string['slot_change_deadline_minutes_help'] = 'Bis wann Teilnehmer:innen einen gebuchten Slot umbuchen oder stornieren dürfen, relativ zum Start des jeweiligen Slots. Jeder Slot wird einzeln geprüft. „Standard verwenden" erbt den Wert der Buchungsinstanz bzw. der Website.
 
 Wenn alle gebuchten Slots einer Person diese Frist überschritten haben, sieht sie keinen Button „Slot verschieben oder stornieren“ und keine Papierkorb-Buttons.';
+$string['slot_change_done'] = 'Geändert: {$a}';
+$string['slot_change_duration_after'] = 'Dauer neu';
+$string['slot_change_duration_before'] = 'Dauer bisher';
+$string['slot_change_editing'] = 'Bisher';
+$string['slot_change_failed'] = 'Die Buchung konnte nicht geändert werden: {$a}';
+$string['slot_change_heading'] = 'Buchung ändern: {$a}';
+$string['slot_change_nochange'] = 'Das ist der bereits gebuchte Zeitraum. Bitte wählen Sie eine andere Zeit.';
+$string['slot_change_review_title'] = 'Änderung prüfen';
+$string['slot_change_running_later_only'] = 'Die Buchung hat schon begonnen: Es kann nur ein späteres Ende gewählt werden.';
 $string['slot_closing_time'] = 'Schließzeit (HH:MM)';
 $string['slot_compactcalendar_allday'] = 'Ganztägig';
 $string['slot_compactcalendar_day'] = 'Tag';

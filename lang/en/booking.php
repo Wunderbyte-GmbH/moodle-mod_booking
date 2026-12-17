@@ -4324,6 +4324,8 @@ $string['slot_cancel_submit'] = 'Cancel selected slots';
 $string['slot_cancelled_event_description'] = 'User with id {$a->adminid} cancelled slot booking answer {$a->baid} (option {$a->optionid}) for user {$a->userid} with {$a->slotcount} slot(s).';
 $string['slot_cancelled_event_name'] = 'Booking slot cancelled';
 $string['slot_cart_numslots'] = 'Number of slots: {$a}';
+$string['slot_change_before'] = 'Before';
+$string['slot_change_confirm'] = 'Confirm change';
 $string['slot_change_deadline_0'] = 'Until slot start';
 $string['slot_change_deadline_120'] = 'Until 2 hours before slot start';
 $string['slot_change_deadline_1440'] = 'Until 24 hours before slot start';
@@ -4338,6 +4340,15 @@ $string['slot_change_deadline_minutes_desc'] = 'Site-wide default in minutes for
 $string['slot_change_deadline_minutes_help'] = 'Until when participants may move or cancel a booked slot, relative to that slot\'s start. Each slot is evaluated individually. "Use default" inherits the booking instance or site default.
 
 If all booked slots of a participant are past this deadline, the participant sees no "Move or cancel slot" button and no bin buttons.';
+$string['slot_change_done'] = 'Changed: {$a}';
+$string['slot_change_duration_after'] = 'Duration after';
+$string['slot_change_duration_before'] = 'Duration before';
+$string['slot_change_editing'] = 'Before';
+$string['slot_change_failed'] = 'The booking could not be changed: {$a}';
+$string['slot_change_heading'] = 'Change booking: {$a}';
+$string['slot_change_nochange'] = 'This is the time already booked. Choose a different time.';
+$string['slot_change_review_title'] = 'Review change';
+$string['slot_change_running_later_only'] = 'The booking has already started: only a later end can be chosen.';
 $string['slot_closing_time'] = 'Closing time (HH:MM)';
 $string['slot_compactcalendar_allday'] = 'All day';
 $string['slot_compactcalendar_day'] = 'Day';
