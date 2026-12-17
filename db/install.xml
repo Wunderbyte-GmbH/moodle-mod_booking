@@ -189,6 +189,7 @@
       <INDEXES>
         <INDEX NAME="parentid" UNIQUE="false" FIELDS="parentid"/>
         <INDEX NAME="invisible" UNIQUE="false" FIELDS="invisible"/>
+        <INDEX NAME="identifier" UNIQUE="false" FIELDS="identifier"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="booking_answers" COMMENT="bookings performed by users">

@@ -6175,5 +6175,22 @@ function xmldb_booking_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121600, 'booking');
     }
 
+    if ($oldversion < 2026121701) {
+        // Define index identifier (not unique) to be added to booking_options.
+        // The restore searches the identifier of every option it restores. Without an index, every search
+        // read the whole table, which made duplicating big booking instances slow (MUSI-953).
+        // Not unique: existing sites might have options with the same identifier, the upgrade must not fail.
+        $table = new xmldb_table('booking_options');
+        $index = new xmldb_index('identifier', XMLDB_INDEX_NOTUNIQUE, ['identifier']);
+
+        // Conditionally launch add index identifier.
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+
+        // Booking savepoint reached.
+        upgrade_mod_savepoint(true, 2026121701, 'booking');
+    }
+
     return true;
 }
