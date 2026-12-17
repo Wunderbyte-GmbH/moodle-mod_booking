@@ -1313,6 +1313,24 @@ div.checkbox:has(label[for^="id_bo_cond_allowedtobookininstance_capabilitynotnee
     cursor: grabbing;
 }
 
+/* Change mode: where the booking being changed was before, an outline below the selection band
+   (the band is the booking itself - see addBookedBlock in slotBooking.js). */
+.booking-slot-previous {
+    left: 0;
+    right: 0;
+    z-index: 0;
+    padding: 0 0.35rem;
+    overflow: hidden;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--bs-secondary-color, #6c757d);
+    text-align: right;
+    white-space: nowrap;
+    border: 1px dashed var(--bs-secondary-color, #6c757d);
+    border-radius: 0.25rem;
+    pointer-events: none;
+}
+
 /* Booked blocks sit above the draggable selection band, so their "Booked" link stays clickable
    where both overlap (see renderCustomDayEditor in slotBooking.js). */
 .booking-slot-timeline--clickable .booking-slot--booked {
@@ -2283,6 +2301,12 @@ table[id*="bulkoperationstable"] th {
     line-height: 1.35;
 }
 .booking-slot-bookbar-message[hidden] {
+    display: none;
+}
+.booking-slot-bookbar .booking-slot-bookbar-cancel {
+    font-weight: 400;
+}
+.booking-slot-bookbar-cancel[hidden] {
     display: none;
 }
 .booking-slot-bookbar-message.is-error {

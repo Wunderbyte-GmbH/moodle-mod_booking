@@ -60,6 +60,20 @@ $functions = [
         'capabilities' => 'mod/booking:conditionforms',
         'ajax' => true,
     ],
+    'mod_booking_slot_change_review' => [
+        'classname' => 'mod_booking\external\slot_change_review',
+        'description' => 'Review the change of an own booked user-defined slot (before / after, costs).',
+        'type' => 'read',
+        'capabilities' => 'mod/booking:moveslotsself',
+        'ajax' => true,
+    ],
+    'mod_booking_slot_change_apply' => [
+        'classname' => 'mod_booking\external\slot_change_apply',
+        'description' => 'Change an own booked user-defined slot (move, longer, shorter, later end while running).',
+        'type' => 'write',
+        'capabilities' => 'mod/booking:moveslotsself',
+        'ajax' => true,
+    ],
     'mod_booking_release_slots' => [
         'classname' => 'mod_booking\external\release_slots',
         'description' => 'Self-service partial cancellation: release individual booked slots.',
