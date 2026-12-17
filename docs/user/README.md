@@ -2,7 +2,7 @@
 
 # mod_booking — User documentation
 
-Index of the user and admin documentation chapters. For developer topics see the [developer guides](../developer-guides/).
+Index of the user and admin documentation chapters. For developer topics see the [developer guides](https://github.com/Wunderbyte-GmbH/moodle-mod_booking/tree/main/docs/developer-guides).
 
 | I want to… | Go to… |
 |------------|--------|
