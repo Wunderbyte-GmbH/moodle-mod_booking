@@ -104,12 +104,9 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
             ['bookingid', 'optionid', 'eventid', 'coursestarttime', 'courseendtime', 'daystonotify', 'sent', 'reason', 'reviewed']
         );
 
-        $optiondatesteachers = new backup_nested_element('optiondates_teachers');
-        $optiondatesteacher = new backup_nested_element(
-            'optiondates_teacher',
-            ['id'],
-            ['optiondateid', 'userid']
-        );
+        /* Which teacher teaches at which date (booking_optiondates_teachers) is not backed up. The restore
+        never read it: it gives every restored teacher all dates of the option, see process_booking_teacher().
+        Writing it cost one query per date, which made duplicating big booking instances very slow. */
 
         $categories = new backup_nested_element('categories');
         $category = new backup_nested_element(
@@ -212,9 +209,6 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         $booking->add_child($optiondates);
         $optiondates->add_child($optiondate);
 
-        $optiondate->add_child($optiondatesteachers);
-        $optiondatesteachers->add_child($optiondatesteacher);
-
         $booking->add_child($categories);
         $categories->add_child($category);
 
@@ -263,8 +257,6 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         // Only backup (or duplicate) teachers, if config setting is set.
         if (get_config('booking', 'duplicationrestoreteachers')) {
             $teacher->set_source_table('booking_teachers', ['bookingid' => backup::VAR_PARENTID]);
-            // Also backup teaching reports (which teacher was there at which session).
-            $optiondatesteacher->set_source_table('booking_optiondates_teachers', ['optiondateid' => backup::VAR_PARENTID]);
         }
 
         // Only backup (or duplicate) prices, if config setting is set.
