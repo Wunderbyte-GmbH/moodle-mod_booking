@@ -39,7 +39,7 @@ interface retry_aware_rule {
     /**
      * Tells the rule that the task it validates next is retried after a failure.
      *
-     * @param int  The value of the date field when the task was scheduled, 0 if unknown.
+     * @param int $duedate The value of the date field when the task was scheduled, 0 if unknown.
      * @return void
      */
     public function set_task_retry(int $duedate = 0): void;
