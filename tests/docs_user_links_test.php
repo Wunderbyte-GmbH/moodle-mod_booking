@@ -28,12 +28,13 @@ namespace mod_booking;
 use advanced_testcase;
 
 /**
- * Every relative link between the pages of docs/user stays inside docs/user and reaches a page.
+ * Every relative link of the docs/user pages stays inside docs/user and reaches a file.
  *
  * docs/user is the documentation corpus the booking assistant reads and previews. The preview
  * follows a relative .md link only while its target lies inside the corpus; a link that leaves it
  * is opened relative to the Moodle page instead (e.g. "../../../README.md" became the site's
- * /README.md). Pages outside the corpus are linked with an absolute URL.
+ * /README.md). Pages and folders outside the corpus are linked with an absolute URL. Links to a
+ * folder inside the corpus are no .md links either, so they have to name the README.md of the folder.
  *
  * @package mod_booking
  * @category test
@@ -43,7 +44,9 @@ use advanced_testcase;
  */
 final class docs_user_links_test extends advanced_testcase {
     /**
-     * Each relative .md link of a docs/user page resolves to an existing page inside docs/user.
+     * Each relative link of a docs/user page resolves to an existing file inside docs/user, not to a folder.
+     *
+     * Images may be missing, some pages name screenshots that are still to be made.
      */
     public function test_relative_doc_links_stay_inside_the_corpus(): void {
         global $CFG;
@@ -67,15 +70,16 @@ final class docs_user_links_test extends advanced_testcase {
                     continue;
                 }
                 $target = explode('#', $href)[0];
-                if (strtolower(pathinfo($target, PATHINFO_EXTENSION)) !== 'md') {
-                    continue;
-                }
                 $resolved = realpath(dirname($page) . '/' . $target);
                 $relpage = substr($page, strlen($root) + 1);
                 if ($resolved === false) {
-                    $problems[] = "{$relpage}: {$href} does not exist";
-                } else if (strpos($resolved, $root . DIRECTORY_SEPARATOR) !== 0) {
+                    if (!preg_match('/\.(png|jpe?g|gif|svg|webp)$/i', $target)) {
+                        $problems[] = "{$relpage}: {$href} does not exist";
+                    }
+                } else if (strpos($resolved . DIRECTORY_SEPARATOR, $root . DIRECTORY_SEPARATOR) !== 0) {
                     $problems[] = "{$relpage}: {$href} leaves docs/user";
+                } else if (is_dir($resolved)) {
+                    $problems[] = "{$relpage}: {$href} is a folder, link its README.md";
                 }
             }
         }
