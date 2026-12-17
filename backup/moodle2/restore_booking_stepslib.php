@@ -115,7 +115,12 @@ class restore_booking_activity_structure_step extends restore_activity_structure
                     'booking_option_entity',
                     '/activity/booking/options/option/entitiesrelationsforoptions/entitiesrelationforoption'
                 );
-                // For optiondates.
+                // For optiondates: one list for the whole booking instance.
+                $paths[] = new restore_path_element(
+                    'booking_optiondates_entities_relation',
+                    '/activity/booking/optiondatesentitiesrelations/optiondatesentitiesrelation'
+                );
+                // For optiondates, as older backups have them: inside each optiondate.
                 $paths[] = new restore_path_element(
                     'booking_optiondate_entity',
                     '/activity/booking/optiondates/optiondate/entitiesrelationsforoptiondates/entitiesrelationforoptiondate'
@@ -788,6 +793,19 @@ class restore_booking_activity_structure_step extends restore_activity_structure
             $DB->insert_record('local_entities_relations', $data);
             // No need to save this mapping as far as nothing depends on it.
         }
+    }
+
+    /**
+     * Processes booking entity data for booking optiondates, from the one list of the whole booking instance.
+     *
+     * Backups made before MUSI-953 have these entries inside each optiondate instead, see
+     * process_booking_optiondate_entity(). The data is the same.
+     *
+     * @param array $data The instance data from the backup file.
+     * @throws dml_exception
+     */
+    protected function process_booking_optiondates_entities_relation($data) {
+        $this->process_booking_optiondate_entity($data);
     }
 
     /**
