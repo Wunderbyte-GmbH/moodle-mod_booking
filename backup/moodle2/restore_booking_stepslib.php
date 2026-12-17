@@ -41,6 +41,17 @@ class restore_booking_activity_structure_step extends restore_activity_structure
     protected $connectedcoursemap = [];
 
     /**
+     * Maps the id of each optiondate in the backup to the id of the optiondate restored from it.
+     *
+     * Only this step needs it (entities relations and custom fields of the dates), so it is kept here
+     * and not with set_mapping(): that costs two queries on the temporary backup_ids_temp table per date,
+     * which made duplicating big booking instances very slow.
+     *
+     * @var int[]
+     */
+    protected $optiondateidmap = [];
+
+    /**
      * Function that will return the structure to be processed by this restore_step.
      * Must return one array of @restore_path_element elements
      *
@@ -555,7 +566,17 @@ class restore_booking_activity_structure_step extends restore_activity_structure
         $data->eventid = 0;
 
         $newitemid = $DB->insert_record('booking_optiondates', $data);
-        $this->set_mapping('booking_optiondate', $oldid, $newitemid);
+        $this->optiondateidmap[(int)$oldid] = (int)$newitemid;
+    }
+
+    /**
+     * Returns the id of the optiondate restored from an optiondate of the backup.
+     *
+     * @param int|string|null $oldid the id of the optiondate in the backup
+     * @return int the id of the restored optiondate, 0 if it was not restored
+     */
+    protected function get_new_optiondateid($oldid): int {
+        return $this->optiondateidmap[(int)$oldid] ?? 0;
     }
 
     /**
@@ -788,7 +809,7 @@ class restore_booking_activity_structure_step extends restore_activity_structure
             if ($data->area != 'optiondate') {
                 throw new moodle_exception('entityrelationhasinvalidarea');
             }
-            $data->instanceid = $this->get_mappingid('booking_optiondate', $data->instanceid);
+            $data->instanceid = $this->get_new_optiondateid($data->instanceid);
             $data->timecreated = time();
             $DB->insert_record('local_entities_relations', $data);
             // No need to save this mapping as far as nothing depends on it.
@@ -841,7 +862,7 @@ class restore_booking_activity_structure_step extends restore_activity_structure
         $data->bookingid = $this->get_new_parentid('booking');
         $data->optionid = $this->get_mappingid('booking_option', $data->optionid);
 
-        $data->optiondateid = $this->get_mappingid('booking_optiondate', $data->optiondateid);
+        $data->optiondateid = $this->get_new_optiondateid($data->optiondateid);
 
         $DB->insert_record('booking_customfields', $data);
         // No need to save this mapping as far as nothing depends on it.
