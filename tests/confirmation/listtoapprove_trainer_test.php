@@ -297,7 +297,11 @@ final class listtoapprove_trainer_test extends advanced_testcase {
         $env = new stdClass();
         $next = function () {
         };
-        $html = shortcodes::listtoapprove('listtoapprove', ['reduced' => 1], null, $env, $next);
+        // Use the shortcode with the shortcode password. Without it, admins get a warning above the list
+        // (see password_warning_test), which could not be told apart from an error message below.
+        set_config('shortcodespassword', 'trainertest', 'booking');
+        $args = ['reduced' => 1, 'password' => 'trainertest'];
+        $html = shortcodes::listtoapprove('listtoapprove', $args, null, $env, $next);
 
         // In reduced mode the shortcode returns an empty string when there is nothing to confirm.
         if (trim($html) === '') {
