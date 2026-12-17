@@ -693,32 +693,36 @@ class teachers_handler {
             return;
         }
 
-        // 1. Get all currently existing optiondates of the option.
-        $existingoptiondates = $DB->get_records('booking_optiondates', ['optionid' => $optionid]);
-        if (!empty($existingoptiondates)) {
-            foreach ($existingoptiondates as $existingoptiondate) {
-                // If a timestamp was supplied, then we only add the teacher...
-                // ...to optiondates AFTER this timestamp.
-                if (!empty($timestamp) && $existingoptiondate->coursestarttime < $timestamp) {
-                    continue;
-                }
-                $newentry = new stdClass();
-                $newentry->optiondateid = $existingoptiondate->id;
-                $newentry->userid = $userid;
-                // 2. Insert the teacher into booking_optiondates_teachers for every optiondate.
-
-                // Only do this if the record does not exist already.
-                if (
-                    !$DB->record_exists(
-                        'booking_optiondates_teachers',
-                        ['optiondateid' => $newentry->optiondateid, 'userid' => $newentry->userid]
-                    )
-                ) {
-                        $DB->insert_record('booking_optiondates_teachers', $newentry);
-                }
-            }
-            cache_helper::purge_by_event('setbackcachedteachersjournal');
+        /* 1. Get the optiondates of the option which do not have the teacher yet, with one query.
+        If a timestamp was supplied, then we only add the teacher to optiondates AFTER this timestamp. */
+        $params = ['optionid' => $optionid, 'userid' => $userid];
+        $timestampsql = '';
+        if (!empty($timestamp)) {
+            $timestampsql = 'AND bod.coursestarttime >= :timestamp';
+            $params['timestamp'] = $timestamp;
         }
+        $optiondateids = $DB->get_fieldset_sql(
+            "SELECT bod.id
+               FROM {booking_optiondates} bod
+          LEFT JOIN {booking_optiondates_teachers} bodt
+                    ON bodt.optiondateid = bod.id AND bodt.userid = :userid
+              WHERE bod.optionid = :optionid
+                AND bodt.id IS NULL
+                    $timestampsql
+           ORDER BY bod.id",
+            $params
+        );
+        if (empty($optiondateids)) {
+            return;
+        }
+
+        // 2. Insert the teacher into booking_optiondates_teachers for all these optiondates at once.
+        $newentries = [];
+        foreach ($optiondateids as $optiondateid) {
+            $newentries[] = (object)['optiondateid' => (int)$optiondateid, 'userid' => $userid];
+        }
+        $DB->insert_records('booking_optiondates_teachers', $newentries);
+        cache_helper::purge_by_event('setbackcachedteachersjournal');
     }
 
     /**
