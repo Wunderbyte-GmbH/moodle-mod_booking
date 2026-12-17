@@ -4543,10 +4543,7 @@ class booking_option {
                     ];
                 }
                 // User is booked and event open, we return the button with the link to access, this is for the website.
-                // Preset names (zoommeeting, teamsmeeting, ...) are lang string keys, free-text names are shown as is.
-                $label = get_string_manager()->string_exists($field->cfgname, 'mod_booking')
-                    ? get_string($field->cfgname, 'mod_booking')
-                    : $field->cfgname;
+                $label = self::get_meeting_field_label($field);
                 // The stored value has to be a web address. It is entered by everybody who may edit
                 // the option, so it is never put into the page as it is.
                 $meetingurl = clean_param(trim((string)$field->value), PARAM_URL);
@@ -4587,7 +4584,7 @@ class booking_option {
                             'name' => null,
                             'value' => html_writer::link(
                                 $encodedlink,
-                                s($field->cfgname),
+                                s(self::get_meeting_field_label($field)),
                                 ['class' => 'btn btn-secondary booking-meetinglink-btn']
                             ),
                     ];
@@ -4610,7 +4607,7 @@ class booking_option {
                 $link = $link->out(false);
                 return [
                         'name' => null,
-                        'value' => s($field->cfgname) . ": $link",
+                        'value' => s(self::get_meeting_field_label($field)) . ": $link",
                 ];
             case MOD_BOOKING_DESCRIPTION_MAIL:
                 // For the mail placeholder {bookingdetails} no button but link only.
@@ -4626,10 +4623,7 @@ class booking_option {
                     ]
                 );
                 $link = $link->out(false);
-                // Preset names (zoommeeting, teamsmeeting, ...) are lang string keys, free-text names are shown as is.
-                $fieldname = get_string_manager()->string_exists($field->cfgname, 'mod_booking')
-                    ? get_string($field->cfgname, 'mod_booking')
-                    : $field->cfgname;
+                $fieldname = self::get_meeting_field_label($field);
                 return [
                     'name' => null,
                     'value' => html_writer::link($link, s($fieldname), ['target' => '_blank']),
@@ -4637,6 +4631,20 @@ class booking_option {
             default:
                 return [];
         }
+    }
+
+    /**
+     * The label of a meeting field of an option date, the same wherever the field is shown.
+     * Preset names (zoommeeting, teamsmeeting, ...) are lang string keys, free-text names are shown as entered.
+     *
+     * @param stdClass $field the custom field of the option date
+     * @return string the label, not yet escaped
+     */
+    private static function get_meeting_field_label(stdClass $field): string {
+        $name = (string)$field->cfgname;
+        return get_string_manager()->string_exists($name, 'mod_booking')
+            ? get_string($name, 'mod_booking')
+            : $name;
     }
 
     /**
