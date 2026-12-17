@@ -152,14 +152,16 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         );
         $entitiesrelationsforoptions->add_child($entitiesrelationforoption);
 
-        // ...or for individual optiondates.
-        $entitiesrelationsforoptiondates = new backup_nested_element('entitiesrelationsforoptiondates');
-        $entitiesrelationforoptiondate = new backup_nested_element(
-            'entitiesrelationforoptiondate',
+        /* ...or for individual optiondates. These are one list for the whole booking instance, read with one
+        query. Older backups have them inside each optiondate (entitiesrelationsforoptiondates), read with one
+        query per date, which made duplicating big booking instances very slow. */
+        $optiondatesentitiesrelations = new backup_nested_element('optiondatesentitiesrelations');
+        $optiondatesentitiesrelation = new backup_nested_element(
+            'optiondatesentitiesrelation',
             ['id'],
             ['entityid', 'component', 'area', 'instanceid', 'timecreated']
         );
-        $entitiesrelationsforoptiondates->add_child($entitiesrelationforoptiondate);
+        $optiondatesentitiesrelations->add_child($optiondatesentitiesrelation);
 
         // If shopping cart is installed, we also want to backup shopping cart iteminfo.
         $shoppingcartiteminfoforoptions = new backup_nested_element('shoppingcartiteminfoforoptions');
@@ -209,6 +211,9 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         $booking->add_child($optiondates);
         $optiondates->add_child($optiondate);
 
+        // After the optiondates: the restore needs their new ids for the entities relations.
+        $booking->add_child($optiondatesentitiesrelations);
+
         $booking->add_child($categories);
         $categories->add_child($category);
 
@@ -227,9 +232,8 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
         $option->add_child($prices);
         $prices->add_child($price);
 
-        // We have entitiesrelations for both options and optiondates!
+        // Entities relations of options. Those of optiondates are added to the booking instance above.
         $option->add_child($entitiesrelationsforoptions);
-        $optiondate->add_child($entitiesrelationsforoptiondates);
 
         $option->add_child($subbookingoptions);
         $subbookingoptions->add_child($subbookingoption);
@@ -286,10 +290,15 @@ class backup_booking_activity_structure_step extends backup_activity_structure_s
                  WHERE instanceid = :instanceid AND area = 'option'",
                 ['instanceid' => backup::VAR_PARENTID]
             );
-            $entitiesrelationforoptiondate->set_source_sql(
-                "SELECT * FROM {local_entities_relations}
-                 WHERE instanceid = :instanceid AND area = 'optiondate'",
-                ['instanceid' => backup::VAR_PARENTID]
+            $optiondatesentitiesrelation->set_source_sql(
+                "SELECT er.*
+                   FROM {local_entities_relations} er
+                   JOIN {booking_optiondates} bod ON bod.id = er.instanceid
+                  WHERE er.component = 'mod_booking'
+                    AND er.area = 'optiondate'
+                    AND bod.bookingid = :bookingid
+               ORDER BY er.id",
+                ['bookingid' => backup::VAR_PARENTID]
             );
         }
 
