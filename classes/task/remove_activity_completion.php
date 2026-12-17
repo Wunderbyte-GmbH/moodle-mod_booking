@@ -24,6 +24,8 @@
 
 namespace mod_booking\task;
 
+use mod_booking\booking_option;
+
 /**
  * Class to handle Adhoc Task to remove activity completion.
  *
@@ -68,6 +70,7 @@ class remove_activity_completion extends \core\task\scheduled_task {
 
         require_once($CFG->libdir . '/completionlib.php');
 
+        $changedoptionids = [];
         foreach ($result as $value) {
             $course = $DB->get_record('course', ['id' => $value->course]);
             $completion = new \completion_info($course);
@@ -80,6 +83,7 @@ class remove_activity_completion extends \core\task\scheduled_task {
             $userdata->timemodified = time();
 
             $DB->update_record('booking_answers', $userdata);
+            $changedoptionids[(int)$value->optionid] = (int)$value->optionid;
 
             $countcompleted = $DB->count_records(
                 'booking_answers',
@@ -89,6 +93,15 @@ class remove_activity_completion extends \core\task\scheduled_task {
             if ($completion->is_enabled($cm) && $booking->enablecompletion > $countcompleted) {
                 $completion->update_state($cm, COMPLETION_INCOMPLETE, $userdata->userid);
             }
+        }
+
+        // The answers (with the completion) are cached per option, so they have to be refreshed,
+        // otherwise lists and cards would still show the removed completion.
+        foreach ($changedoptionids as $optionid) {
+            booking_option::refresh_answers_for_option($optionid);
+        }
+        if (!empty($changedoptionids)) {
+            booking_option::broadcast_answer_caches();
         }
     }
 }

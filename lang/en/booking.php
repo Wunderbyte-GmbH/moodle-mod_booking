@@ -4143,6 +4143,8 @@ Example: [courselist cmid=1 <b>password=top_secret123</b>] or [courselist cmid=2
 $string['shortcodespasswordinvalid'] = 'The password must not contain the characters " \' \\ & < > and must not start or end with a space: a shortcode could never pass such a password.';
 $string['shortcodeswithoutpasswordwarning'] = 'You are currently using the shortcode &#91;{$a->shortcode}&#93; here without a password. For security reasons, this will no longer be possible in future versions of Booking. Please <a href="{$a->url}">set a shortcode password</a> and use it in all shortcodes, e.g. &#91;{$a->shortcode} password="my$passw0rd"&#93;. Only administrators see this warning.';
 $string['shortcodeswrongpasswordwarning'] = 'You are currently using the shortcode &#91;{$a->shortcode}&#93; here without the shortcode password. For security reasons, this will no longer be possible in future versions of Booking. Please use the <a href="{$a->url}">shortcode password</a> in all shortcodes, e.g. &#91;{$a->shortcode} password="my$passw0rd"&#93;. Only administrators see this warning.';
+$string['shortendescription'] = 'Shorten description instead of collapsing';
+$string['shortendescription_desc'] = 'Long descriptions in lists and cards are shown as a short plain text preview ending with "…", with the length set in "Collapse descriptions (max. length)", instead of a link that expands the full description.';
 $string['shorttext'] = "Shorttext";
 $string['showallbookingoptions'] = 'All booking options';
 $string['showallteachers'] = '&gt;&gt; Show all teachers';
@@ -4152,6 +4154,8 @@ $string['showbookingdetailstoall_desc'] = 'Also guests and logged out users can 
 $string['showcertificates'] = 'Show Certificates';
 $string['showchecklistdownloadbutton'] = 'Show download checklist button';
 $string['showchecklistdownloadbutton_desc'] = 'If enabled, users with the "Download checklist" permission will see a checkbox button to download a checklist in the booking option description.';
+$string['showcompletionincard'] = 'Show completion in cards and lists';
+$string['showcompletionincard_desc'] = 'Booking options that have been completed show "Completed" in the cards and list views. Only the completion of the user the list is shown for is used (the logged-in user, or the user that is acted for).';
 $string['showcoursenameandbutton'] = 'Show course name, short info and a button redirecting to the available booking options';
 $string['showcoursesofteacher'] = 'Courses';
 $string['showcustomfields'] = 'Custom booking option fields';
