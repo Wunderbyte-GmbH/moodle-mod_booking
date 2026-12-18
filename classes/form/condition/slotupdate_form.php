@@ -135,6 +135,29 @@ class slotupdate_form extends slotbooking_form {
     }
 
     /**
+     * The move targets instead of the inherited booking snapshot (build_picker_slots): open slots PLUS
+     * the answer's current slots, which are always included and selectable here. The booking snapshot
+     * marks the user's own booked slots as non-selectable / may omit a full one, so the current slots
+     * could not be deselected or swapped - the editor needs them selectable.
+     *
+     * Built in definition() (not set_data), because the calendar data is no form input and is not
+     * posted back: every reload of the dynamic form builds it again.
+     *
+     * @param array $slots
+     * @return array
+     */
+    protected function get_calendar_slots(array $slots): array {
+        $formdata = (array)($this->_ajaxformdata ?? []);
+        $optionid = (int)($formdata['id'] ?? 0);
+        $baid = (int)($formdata['baid'] ?? 0);
+        if ($optionid <= 0 || $baid <= 0) {
+            return $slots;
+        }
+        self::require_booking_lib();
+        return array_values(slot_mover::get_move_context($optionid, $baid)['targetslots']);
+    }
+
+    /**
      * Pre-fill the form with the answer's current slots (pre-selected) plus the locked baseline.
      *
      * @return void
@@ -168,12 +191,6 @@ class slotupdate_form extends slotbooking_form {
         $data->slot_update_locked = json_encode(array_values($lockedkeys));
         $data->slot_update_confirmed = 0;
         $data->slot_update_reason = '';
-        // Override the inherited booking snapshot (build_picker_slots) with the move targets: open
-        // slots PLUS the answer's current slots, which are always included and selectable here. The
-        // booking snapshot marks the user's own booked slots as non-selectable / may omit a full one,
-        // so the current slots could not be deselected or swapped — the editor needs them selectable.
-        $data->slot_calendar_data = json_encode(array_values($ctx['targetslots']));
-
         $this->set_data($data);
     }
 
