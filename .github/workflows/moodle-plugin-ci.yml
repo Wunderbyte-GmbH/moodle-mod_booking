@@ -125,9 +125,16 @@ jobs:
         # plugin lives under moodle/public/, pushing the string over the limit:
         # proc_open fails with "Unable to launch a new process" (Process.php:356).
         # Patch the installed moodle-plugin-ci to pass files via phpcs --file-list.
-        # Remove once fixed upstream in moodlehq/moodle-plugin-ci.
-        perl -0pi -e 's/foreach \(\$files as \$file\) \{\n            \$cmd\[\] = \$file;\n        \}/\$fileList = \$this->tempFile . "-file-list";\n        file_put_contents(\$fileList, implode(PHP_EOL, \$files));\n        \$cmd[] = "--file-list=" . \$fileList;/s' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"
-        grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php" && echo "codechecker patched to use --file-list" || { echo "codechecker --file-list patch FAILED - check moodle-plugin-ci upstream"; exit 1; }
+        # Fixed upstream in moodlehq/moodle-plugin-ci#412 (merged 17/12/2026, first
+        # release after 4.5.13). The patch is only applied while the installed
+        # version does not use --file-list itself, so it works before and after
+        # that release. Remove the whole workaround once the release is out.
+        if grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"; then
+          echo "codechecker already uses --file-list upstream, patch skipped"
+        else
+          perl -0pi -e 's/foreach \(\$files as \$file\) \{\n            \$cmd\[\] = \$file;\n        \}/\$fileList = \$this->tempFile . "-file-list";\n        file_put_contents(\$fileList, implode(PHP_EOL, \$files));\n        \$cmd[] = "--file-list=" . \$fileList;/s' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"
+          grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php" && echo "codechecker patched to use --file-list" || { echo "codechecker --file-list patch FAILED - check moodle-plugin-ci upstream"; exit 1; }
+        fi
         # END OF WORKAROUND 24/07/2026
 
         # WORKAROUND 03/08/2026: moodle-plugin-ci phpdoc passes all plugin files
@@ -143,10 +150,19 @@ jobs:
         # file list honoured (e.g. the vendored pdfparser), so they are handed
         # to moodlecheck's own -e option, prefixed like the -p directory,
         # which is how moodlecheck compares them.
-        # Remove once fixed upstream in moodlehq/moodle-plugin-ci.
+        # Fixed upstream in moodlehq/moodle-plugin-ci#412 (merged 17/12/2026, first
+        # release after 4.5.13): phpdoc checks the files in batches there
+        # (getFileBatches) and removes local_moodlecheck in a finally block. The
+        # patch is skipped when the installed version has that fix, so it works
+        # before and after that release. Remove the whole workaround once the
+        # release is out.
         php <<'PATCH'
         <?php
         $file = getenv('GITHUB_WORKSPACE') . '/m-ci/src/Command/PHPDocCommand.php';
+        if (strpos(file_get_contents($file), 'getFileBatches') !== false) {
+            echo "phpdoc already checks the files in batches upstream, patch skipped\n";
+            exit(0);
+        }
         $search = "'-p=' . implode(',', \$files),";
         $replace = "'-p=' . \$this->plugin->directory,\n            '-e=' . implode(',', array_map("
             . "fn(\$p) => \$this->plugin->directory . '/' . trim(\$p), array_filter(explode(',', "
@@ -256,9 +272,16 @@ jobs:
         # plugin lives under moodle/public/, pushing the string over the limit:
         # proc_open fails with "Unable to launch a new process" (Process.php:356).
         # Patch the installed moodle-plugin-ci to pass files via phpcs --file-list.
-        # Remove once fixed upstream in moodlehq/moodle-plugin-ci.
-        perl -0pi -e 's/foreach \(\$files as \$file\) \{\n            \$cmd\[\] = \$file;\n        \}/\$fileList = \$this->tempFile . "-file-list";\n        file_put_contents(\$fileList, implode(PHP_EOL, \$files));\n        \$cmd[] = "--file-list=" . \$fileList;/s' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"
-        grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php" && echo "codechecker patched to use --file-list" || { echo "codechecker --file-list patch FAILED - check moodle-plugin-ci upstream"; exit 1; }
+        # Fixed upstream in moodlehq/moodle-plugin-ci#412 (merged 17/12/2026, first
+        # release after 4.5.13). The patch is only applied while the installed
+        # version does not use --file-list itself, so it works before and after
+        # that release. Remove the whole workaround once the release is out.
+        if grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"; then
+          echo "codechecker already uses --file-list upstream, patch skipped"
+        else
+          perl -0pi -e 's/foreach \(\$files as \$file\) \{\n            \$cmd\[\] = \$file;\n        \}/\$fileList = \$this->tempFile . "-file-list";\n        file_put_contents(\$fileList, implode(PHP_EOL, \$files));\n        \$cmd[] = "--file-list=" . \$fileList;/s' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php"
+          grep -q -- '--file-list' "$GITHUB_WORKSPACE/m-ci/src/Command/CodeCheckerCommand.php" && echo "codechecker patched to use --file-list" || { echo "codechecker --file-list patch FAILED - check moodle-plugin-ci upstream"; exit 1; }
+        fi
         # END OF WORKAROUND 24/07/2026
 
         # WORKAROUND 03/08/2026: moodle-plugin-ci phpdoc passes all plugin files
@@ -274,10 +297,19 @@ jobs:
         # file list honoured (e.g. the vendored pdfparser), so they are handed
         # to moodlecheck's own -e option, prefixed like the -p directory,
         # which is how moodlecheck compares them.
-        # Remove once fixed upstream in moodlehq/moodle-plugin-ci.
+        # Fixed upstream in moodlehq/moodle-plugin-ci#412 (merged 17/12/2026, first
+        # release after 4.5.13): phpdoc checks the files in batches there
+        # (getFileBatches) and removes local_moodlecheck in a finally block. The
+        # patch is skipped when the installed version has that fix, so it works
+        # before and after that release. Remove the whole workaround once the
+        # release is out.
         php <<'PATCH'
         <?php
         $file = getenv('GITHUB_WORKSPACE') . '/m-ci/src/Command/PHPDocCommand.php';
+        if (strpos(file_get_contents($file), 'getFileBatches') !== false) {
+            echo "phpdoc already checks the files in batches upstream, patch skipped\n";
+            exit(0);
+        }
         $search = "'-p=' . implode(',', \$files),";
         $replace = "'-p=' . \$this->plugin->directory,\n            '-e=' . implode(',', array_map("
             . "fn(\$p) => \$this->plugin->directory . '/' . trim(\$p), array_filter(explode(',', "
