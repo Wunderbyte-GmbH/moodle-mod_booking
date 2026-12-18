@@ -336,12 +336,15 @@ class slotbooking_form extends dynamic_form {
             $mform->setType('slot_edit_running', PARAM_INT);
 
             $customdays = self::get_custom_open_days($optionid, $userid, $edit);
+            $durationdata = [$optionid => self::get_custom_duration_data($optionid)];
             foreach ($rawadditionaloptionids as $additionaloptionid) {
                 $customdays = array_merge($customdays, self::get_custom_open_days($additionaloptionid, $userid));
+                $durationdata[$additionaloptionid] = self::get_custom_duration_data($additionaloptionid);
             }
 
-            $mform->addElement('hidden', 'slot_calendar_data', json_encode($customdays));
-            $mform->setType('slot_calendar_data', PARAM_RAW_TRIMMED);
+            // The duration options depend on the option only, so they are sent once per option
+            // (keyed by optionid) instead of being repeated in every day entry.
+            self::add_calendar_data($mform, $customdays, array_filter($durationdata));
 
             $mform->addElement('hidden', 'slot_legend_mine_label', get_string('slot_legend_mine', 'mod_booking'));
             $mform->setType('slot_legend_mine_label', PARAM_TEXT);
@@ -382,8 +385,7 @@ class slotbooking_form extends dynamic_form {
         // of calling the get_slots webservice. Same field name as the userdefined custom-day calendar
         // so the JS reads a single hidden field; payload is byte-identical to what get_slots returns
         // for a single option, and additionally carries every merged-in option's slots when applicable.
-        $mform->addElement('hidden', 'slot_calendar_data', json_encode($calendarslots));
-        $mform->setType('slot_calendar_data', PARAM_RAW_TRIMMED);
+        self::add_calendar_data($mform, $calendarslots);
 
         // Gate on $calendarslots (a superset of $openslots once merged) instead of $openslots alone,
         // so a primary option with no open slots of its own doesn't hide an otherwise-open merged
@@ -914,22 +916,87 @@ class slotbooking_form extends dynamic_form {
         $options = [];
         for ($minutes = $lowerminutes; $minutes <= $upperminutes; $minutes += $step) {
             $seconds = $minutes * MINSECS;
-            $options[$seconds] = format_time($seconds);
+            $options[$seconds] = self::format_duration($seconds);
         }
 
         // If the step doesn't evenly divide the min/max range, still offer the configured
         // maximum as the last option so it always remains selectable.
         $uppersecondskey = $upperminutes * MINSECS;
         if (!empty($options) && !array_key_exists($uppersecondskey, $options)) {
-            $options[$uppersecondskey] = format_time($uppersecondskey);
+            $options[$uppersecondskey] = self::format_duration($uppersecondskey);
         }
 
         if (empty($options)) {
             $seconds = $lowerminutes * MINSECS;
-            $options[$seconds] = format_time($seconds);
+            $options[$seconds] = self::format_duration($seconds);
         }
 
         return $options;
+    }
+
+    /**
+     * Label of a slot duration.
+     *
+     * format_time() leaves out the minutes once days are involved (1 day 15 minutes would be shown
+     * as "1 day"), so the minutes are appended in that case.
+     *
+     * @param int $seconds
+     * @return string
+     */
+    public static function format_duration(int $seconds): string {
+        $label = format_time($seconds);
+        $minutes = $seconds % HOURSECS;
+        if ($seconds >= DAYSECS && $minutes >= MINSECS) {
+            $label .= ' ' . format_time($minutes - ($minutes % MINSECS));
+        }
+        return $label;
+    }
+
+    /**
+     * Duration options and default duration of a user-defined slot option.
+     *
+     * Each merged option can allow different durations (own min/max/step): the JS rebuilds the
+     * duration <select> for whichever option the user picks. Sent once per option, see
+     * add_calendar_data().
+     *
+     * @param int $optionid
+     * @return array|null ['options' => [seconds => label], 'defaultduration' => seconds], null without slot config
+     */
+    private static function get_custom_duration_data(int $optionid): ?array {
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        $config = $settings->slotconfig ?? null;
+        if (empty($config)) {
+            return null;
+        }
+        $options = self::get_custom_duration_options($config);
+        return [
+            'options' => $options,
+            'defaultduration' => self::get_default_custom_duration($config, $options),
+        ];
+    }
+
+    /**
+     * Embed the selectable slots for the picker JS (amd/src/condition/slotBooking.js).
+     *
+     * The data is put into data attributes of an html element, not into a hidden input: a dynamic
+     * form posts all its inputs on every reload and submit, and the server builds this data again in
+     * definition() anyway, so posting it back only costs bandwidth (several MB for long windows).
+     *
+     * @param \MoodleQuickForm $mform
+     * @param array $slots day entries (user-defined) or picker slots (fixed slots)
+     * @param array $durationdata per optionid, see get_custom_duration_data() (user-defined only)
+     * @return void
+     */
+    private static function add_calendar_data(\MoodleQuickForm $mform, array $slots, array $durationdata = []): void {
+        $attributes = [
+            'data-region' => 'slot-calendar-data',
+            'data-slots' => json_encode(array_values($slots)),
+            'hidden' => 'hidden',
+        ];
+        if (!empty($durationdata)) {
+            $attributes['data-durationoptions'] = json_encode($durationdata);
+        }
+        $mform->addElement('html', html_writer::div('', 'booking-slot-calendar-data', $attributes));
     }
 
     /**
@@ -995,13 +1062,6 @@ class slotbooking_form extends dynamic_form {
         $capacity = max(1, (int)($config->max_participants_per_slot ?? 1));
         $mindurationseconds = max(1, (int)($config->slot_interval_minutes ?? 60)) * MINSECS;
         $stepseconds = max(1, (int)($config->slot_start_interval_minutes ?? 30)) * MINSECS;
-        // Each merged option can allow different durations (own min/max/step) - carried on every
-        // day entry so the JS can rebuild the duration <select> for whichever option the user
-        // actually picks in the multi-option chooser below, instead of leaving it stuck on
-        // whatever the PRIMARY option's own duration options happened to be.
-        $durationoptions = self::get_custom_duration_options($config);
-        $defaultduration = self::get_default_custom_duration($config, $durationoptions);
-
         // Whether THIS option can currently be cancelled by the user, and its own booking page -
         // both per-option (not per-day), computed once here. Lets the JS show a clickable "Booked"
         // link on the user's own booked range in the timeline, mirroring
@@ -1125,8 +1185,6 @@ class slotbooking_form extends dynamic_form {
                 'timelabel' => slot_dto::time_range_label($openfrom, $openuntil),
                 'openfrom' => $openfrom,
                 'openuntil' => $openuntil,
-                'durationoptions' => $durationoptions,
-                'defaultduration' => $defaultduration,
                 'startintervalminutes' => max(1, (int)($config->slot_start_interval_minutes ?? 30)),
                 // Opening hours as configured (openfrom/openuntil are clipped to "now" for today): with
                 // 00:00 - 24:00 the picker offers every start of the day, a booking then continues into

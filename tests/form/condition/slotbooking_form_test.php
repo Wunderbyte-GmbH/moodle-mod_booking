@@ -649,6 +649,69 @@ final class slotbooking_form_test extends booking_advanced_testcase {
     }
 
     /**
+     * The duration options of a user-defined option are sent once per option, not in every day entry,
+     * and the calendar data is not a form input (the dynamic form would post it back every time).
+     *
+     * @return void
+     */
+    public function test_userdefined_duration_options_once_per_option(): void {
+        $this->setTimezone('Europe/Vienna', 'Europe/Vienna');
+        $vienna = new \DateTimeZone('Europe/Vienna');
+        [$option, $userid] = $this->create_userdefined_option_around_the_clock(
+            (new \DateTimeImmutable('2050-06-06 00:00', $vienna))->getTimestamp(),
+            (new \DateTimeImmutable('2050-06-20 00:00', $vienna))->getTimestamp()
+        );
+
+        $days = $this->invoke_private_static(slotbooking_form::class, 'get_custom_open_days', [$option->id, $userid]);
+        $this->assertNotEmpty($days);
+        foreach ($days as $day) {
+            $this->assertArrayNotHasKey('durationoptions', $day);
+            $this->assertArrayNotHasKey('defaultduration', $day);
+        }
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($option->id);
+        $expected = slotbooking_form::get_custom_duration_options($settings->slotconfig);
+        $data = $this->invoke_private_static(slotbooking_form::class, 'get_custom_duration_data', [$option->id]);
+        $this->assertSame($expected, $data['options']);
+        $this->assertSame((int)array_key_first($expected), $data['defaultduration'], 'The shortest duration is the default.');
+
+        $form = new slotbooking_form(null, [], 'post', '', [], true, [
+            'id' => $option->id,
+            'userid' => $userid,
+        ], true);
+        $html = $form->render();
+        $this->assertStringNotContainsString('name="slot_calendar_data"', $html);
+        $this->assertStringContainsString('data-region="slot-calendar-data"', $html);
+        $this->assertStringContainsString('data-durationoptions=', $html);
+    }
+
+    /**
+     * Duration labels keep the minutes when days are involved, so every option has its own label.
+     *
+     * @return void
+     */
+    public function test_duration_labels_keep_minutes_with_days(): void {
+        $this->assertSame(format_time(HOURSECS), slotbooking_form::format_duration(HOURSECS));
+        $this->assertSame(format_time(DAYSECS), slotbooking_form::format_duration(DAYSECS));
+        $this->assertSame(
+            format_time(DAYSECS) . ' ' . format_time(15 * MINSECS),
+            slotbooking_form::format_duration(DAYSECS + 15 * MINSECS)
+        );
+        $this->assertSame(
+            format_time(DAYSECS + HOURSECS) . ' ' . format_time(45 * MINSECS),
+            slotbooking_form::format_duration(DAYSECS + HOURSECS + 45 * MINSECS)
+        );
+
+        $options = slotbooking_form::get_custom_duration_options((object)[
+            'slot_duration_minutes' => 7 * DAYMINS,
+            'slot_interval_minutes' => 60,
+            'slot_max_days_per_slot' => 7,
+            'slot_duration_step_minutes' => 15,
+        ]);
+        $this->assertCount(count($options), array_unique($options), 'No two durations share a label.');
+    }
+
+    /**
      * A user-defined option open around the clock on every day, 1 hour to 2 days.
      *
      * @param int $validfrom
