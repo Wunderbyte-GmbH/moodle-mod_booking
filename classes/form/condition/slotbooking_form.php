@@ -260,7 +260,7 @@ class slotbooking_form extends dynamic_form {
         // selectgroups/empty-check consume. Both stay scoped to the primary option only - the
         // list/selectgroups fallback pickers below key each slot as "start:end" with no option
         // prefix, so merging additional options into them would silently collide or drop entries
-        // between two options sharing a time range. Merging only happens for slot_calendar_data
+        // between two options sharing a time range. Merging only happens for the calendar data
         // below, and only in the calendar view mode.
         $pickerslots = $slottype === 'userdefined'
             ? []
@@ -385,7 +385,7 @@ class slotbooking_form extends dynamic_form {
         // of calling the get_slots webservice. Same field name as the userdefined custom-day calendar
         // so the JS reads a single hidden field; payload is byte-identical to what get_slots returns
         // for a single option, and additionally carries every merged-in option's slots when applicable.
-        self::add_calendar_data($mform, $calendarslots);
+        self::add_calendar_data($mform, $this->get_calendar_slots($calendarslots));
 
         // Gate on $calendarslots (a superset of $openslots once merged) instead of $openslots alone,
         // so a primary option with no open slots of its own doesn't hide an otherwise-open merged
@@ -973,6 +973,16 @@ class slotbooking_form extends dynamic_form {
             'options' => $options,
             'defaultduration' => self::get_default_custom_duration($config, $options),
         ];
+    }
+
+    /**
+     * The fixed slots offered by the picker. Subclasses offer other slots (see slotupdate_form).
+     *
+     * @param array $slots picker slots of the option (and merged options)
+     * @return array
+     */
+    protected function get_calendar_slots(array $slots): array {
+        return $slots;
     }
 
     /**
