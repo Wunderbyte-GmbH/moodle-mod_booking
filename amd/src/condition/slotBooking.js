@@ -561,7 +561,8 @@ const renderCustomDayEditor = (
             return wrap;
         };
 
-        // A new start: the end is always the start plus the default duration (the shortest one).
+        // A new start whose end cannot stay (see durationKeepingEnd()): the end is the start plus the
+        // default duration (the shortest one).
         const applyDefaultDuration = () => {
             const defaultDuration = Number(daySlot.defaultduration || 0);
             if (defaultDuration > 0 && durations().includes(defaultDuration)) {
@@ -572,6 +573,28 @@ const renderCustomDayEditor = (
             const defaultDuration = Number(daySlot.defaultduration || 0);
             return durations().includes(defaultDuration) ? defaultDuration : (durations()[0] || 0);
         };
+        // The end chosen so far (0 without a start).
+        const currentEnd = () => {
+            const start = Number(hiddenStartInput.value || 0);
+            return start > 0 ? start + Number(durationSelect.value || 0) : 0;
+        };
+        // A new start keeps the end chosen so far (e.g. the return day from the month view) when it
+        // still fits: after the new start, a duration the option offers, free, and within the opening
+        // hours of the start day unless bookings run past closing. Returns that duration, else 0 -
+        // then the end follows the start by the default duration.
+        const durationKeepingEnd = (newStart, end) => {
+            const duration = end - newStart;
+            if (newStart <= 0 || duration <= 0 || !durations().includes(duration) || isTaken(newStart, end)) {
+                return 0;
+            }
+            if (!pastClosing) {
+                const slot = slotForDay(dayKeyOf(newStart));
+                if (!slot || end > Number(slot.openuntil || 0)) {
+                    return 0;
+                }
+            }
+            return duration;
+        };
 
         startEnd.openStart = (returnFocus) => openTimeSheet({
             anchor: container,
@@ -581,17 +604,23 @@ const renderCustomDayEditor = (
             entries: startEntries,
             current: Number(hiddenStartInput.value || 0),
             preview: (ts) => {
-                const until = ts + defaultDurationValue();
+                const kept = durationKeepingEnd(ts, currentEnd());
+                const until = ts + (kept || defaultDurationValue());
                 const untilDay = dayKeyOf(until);
                 return {
                     text: `${shortDayLabel(editorDay)} ${zonedParts(ts, timezone).time} → `
                         + `${untilDay === editorDay ? '' : shortDayLabel(untilDay) + ' '}${zonedParts(until, timezone).time}`,
-                    small: format(legendLabels.endfollows, durationLabel(defaultDurationValue())),
+                    small: kept ? durationLabel(kept) : format(legendLabels.endfollows, durationLabel(defaultDurationValue())),
                 };
             },
             okLabel: (ts) => `${legendLabels.start || 'Start'} ${zonedParts(ts, timezone).time}`,
             onPick: (ts) => {
-                applyDefaultDuration();
+                const kept = durationKeepingEnd(ts, currentEnd());
+                if (kept) {
+                    durationSelect.value = String(kept);
+                } else {
+                    applyDefaultDuration();
+                }
                 syncStart(ts);
             },
             returnFocus,
@@ -657,16 +686,23 @@ const renderCustomDayEditor = (
                     // Another day: the calendar opens it (with the same time of day, if one was
                     // chosen), its editor then opens the time picker.
                     const previous = hiddenStartInput.value;
-                    hiddenStartInput.value = start > 0
-                        ? String(fromZonedInputValues(dayKey, zonedParts(start, timezone).time, timezone))
-                        : '0';
-                    applyDefaultDuration();
+                    const previousDuration = durationSelect.value;
+                    const end = currentEnd();
+                    const newStart = start > 0 ? fromZonedInputValues(dayKey, zonedParts(start, timezone).time, timezone) : 0;
+                    hiddenStartInput.value = String(newStart);
+                    const kept = durationKeepingEnd(newStart, end);
+                    if (kept) {
+                        durationSelect.value = String(kept);
+                    } else {
+                        applyDefaultDuration();
+                    }
                     pendingStartSheet = true;
                     if (typeof options.onDayRequested === 'function' && options.onDayRequested(dayKey)) {
                         return;
                     }
                     pendingStartSheet = false;
                     hiddenStartInput.value = previous;
+                    durationSelect.value = previousDuration;
                     startEnd.update();
                     startEnd.say(legendLabels.daynotbookable || '');
                 },
