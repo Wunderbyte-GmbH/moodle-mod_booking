@@ -17,7 +17,7 @@
  * "Update booking" prepage controller: move / cancel / change a booked answer's slots in one editor.
  *
  * Drives the slotupdate_form DynamicForm. The slot universe comes from the embedded
- * slot_calendar_data snapshot (no webservice), the answer's current slots are pre-selected and its
+ * slot-calendar-data snapshot (no webservice), the answer's current slots are pre-selected and its
  * locked slots are pinned. Deselecting cancels, switching moves/changes. A signed live price is
  * computed client-side from the embedded slot prices; the authoritative net delta + itemised
  * confirmation come from the form's two-pass submit (slot_update_service::plan/apply).
@@ -48,6 +48,19 @@ const parseJsonArray = (input) => {
     }
     try {
         const parsed = JSON.parse(input.value || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
+
+// The move targets: data attribute of the slot-calendar-data element (slotupdate_form::get_calendar_slots()),
+// not a form input, so the dynamic form does not post them back.
+const parseCalendarSlots = (container) => {
+    const element = container.querySelector('[data-region="slotupdate-form"] [data-region="slot-calendar-data"]')
+        || container.querySelector('[data-region="slot-calendar-data"]');
+    try {
+        const parsed = JSON.parse(element?.dataset.slots || '[]');
         return Array.isArray(parsed) ? parsed : [];
     } catch {
         return [];
@@ -215,7 +228,7 @@ const setupPicker = async(container) => {
         return;
     }
 
-    const slots = parseJsonArray(container.querySelector('input[name="slot_calendar_data"]'));
+    const slots = parseCalendarSlots(container);
     const currentKeys = parseJsonArray(container.querySelector('input[name="slot_update_current"]'));
     const lockedKeys = parseJsonArray(container.querySelector('input[name="slot_update_locked"]'));
     const usePrices = Number(container.querySelector('input[name="slot_use_prices"]')?.value || 0) === 1;
@@ -361,7 +374,7 @@ export const init = async(containerId) => {
     };
 
     const labelLookup = () => indexSlots(
-        parseJsonArray(container.querySelector('input[name="slot_calendar_data"]'))
+        parseCalendarSlots(container)
     );
 
     // Standalone pages (moveslot.php / rebookslot.php) carry a return URL and redirect after a

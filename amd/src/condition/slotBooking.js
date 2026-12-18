@@ -180,17 +180,37 @@ const getValidationTriggerButton = (container) => {
     return getActiveContinueButton(container) || getInlineStartContinueButton(container);
 };
 
-const parseSlots = (jsonInput) => {
-    if (!jsonInput) {
+const parseJson = (value, fallback) => {
+    try {
+        const parsed = JSON.parse(value || '');
+        return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch {
+        return fallback;
+    }
+};
+
+// The selectable slots come from the data attributes of the slot-calendar-data element
+// (slotbooking_form::add_calendar_data()), not from a form input, so the dynamic form does not
+// post them back. User-defined day entries get the duration options of their option attached
+// here: the server sends them once per option instead of once per day.
+const parseSlots = (dataElement) => {
+    if (!dataElement) {
         return [];
     }
 
-    try {
-        const parsed = JSON.parse(jsonInput.value || '[]');
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
+    const slots = parseJson(dataElement.dataset.slots, []);
+    if (!Array.isArray(slots)) {
         return [];
     }
+    const durationData = parseJson(dataElement.dataset.durationoptions, {});
+    slots.forEach(slot => {
+        const data = durationData[String(slot.optionid)];
+        if (data && slot.durationoptions === undefined) {
+            slot.durationoptions = data.options;
+            slot.defaultduration = data.defaultduration;
+        }
+    });
+    return slots;
 };
 
 const parseTeacherSelection = (input) => {
@@ -561,7 +581,8 @@ const renderCustomDayEditor = (
             return wrap;
         };
 
-        // A new start: the end is always the start plus the default duration (the shortest one).
+        // A new start whose end cannot stay (see durationKeepingEnd()): the end is the start plus the
+        // default duration (the shortest one).
         const applyDefaultDuration = () => {
             const defaultDuration = Number(daySlot.defaultduration || 0);
             if (defaultDuration > 0 && durations().includes(defaultDuration)) {
@@ -572,6 +593,28 @@ const renderCustomDayEditor = (
             const defaultDuration = Number(daySlot.defaultduration || 0);
             return durations().includes(defaultDuration) ? defaultDuration : (durations()[0] || 0);
         };
+        // The end chosen so far (0 without a start).
+        const currentEnd = () => {
+            const start = Number(hiddenStartInput.value || 0);
+            return start > 0 ? start + Number(durationSelect.value || 0) : 0;
+        };
+        // A new start keeps the end chosen so far (e.g. the return day from the month view) when it
+        // still fits: after the new start, a duration the option offers, free, and within the opening
+        // hours of the start day unless bookings run past closing. Returns that duration, else 0 -
+        // then the end follows the start by the default duration.
+        const durationKeepingEnd = (newStart, end) => {
+            const duration = end - newStart;
+            if (newStart <= 0 || duration <= 0 || !durations().includes(duration) || isTaken(newStart, end)) {
+                return 0;
+            }
+            if (!pastClosing) {
+                const slot = slotForDay(dayKeyOf(newStart));
+                if (!slot || end > Number(slot.openuntil || 0)) {
+                    return 0;
+                }
+            }
+            return duration;
+        };
 
         startEnd.openStart = (returnFocus) => openTimeSheet({
             anchor: container,
@@ -581,17 +624,23 @@ const renderCustomDayEditor = (
             entries: startEntries,
             current: Number(hiddenStartInput.value || 0),
             preview: (ts) => {
-                const until = ts + defaultDurationValue();
+                const kept = durationKeepingEnd(ts, currentEnd());
+                const until = ts + (kept || defaultDurationValue());
                 const untilDay = dayKeyOf(until);
                 return {
                     text: `${shortDayLabel(editorDay)} ${zonedParts(ts, timezone).time} → `
                         + `${untilDay === editorDay ? '' : shortDayLabel(untilDay) + ' '}${zonedParts(until, timezone).time}`,
-                    small: format(legendLabels.endfollows, durationLabel(defaultDurationValue())),
+                    small: kept ? durationLabel(kept) : format(legendLabels.endfollows, durationLabel(defaultDurationValue())),
                 };
             },
             okLabel: (ts) => `${legendLabels.start || 'Start'} ${zonedParts(ts, timezone).time}`,
             onPick: (ts) => {
-                applyDefaultDuration();
+                const kept = durationKeepingEnd(ts, currentEnd());
+                if (kept) {
+                    durationSelect.value = String(kept);
+                } else {
+                    applyDefaultDuration();
+                }
                 syncStart(ts);
             },
             returnFocus,
@@ -657,16 +706,23 @@ const renderCustomDayEditor = (
                     // Another day: the calendar opens it (with the same time of day, if one was
                     // chosen), its editor then opens the time picker.
                     const previous = hiddenStartInput.value;
-                    hiddenStartInput.value = start > 0
-                        ? String(fromZonedInputValues(dayKey, zonedParts(start, timezone).time, timezone))
-                        : '0';
-                    applyDefaultDuration();
+                    const previousDuration = durationSelect.value;
+                    const end = currentEnd();
+                    const newStart = start > 0 ? fromZonedInputValues(dayKey, zonedParts(start, timezone).time, timezone) : 0;
+                    hiddenStartInput.value = String(newStart);
+                    const kept = durationKeepingEnd(newStart, end);
+                    if (kept) {
+                        durationSelect.value = String(kept);
+                    } else {
+                        applyDefaultDuration();
+                    }
                     pendingStartSheet = true;
                     if (typeof options.onDayRequested === 'function' && options.onDayRequested(dayKey)) {
                         return;
                     }
                     pendingStartSheet = false;
                     hiddenStartInput.value = previous;
+                    durationSelect.value = previousDuration;
                     startEnd.update();
                     startEnd.say(legendLabels.daynotbookable || '');
                 },
@@ -1575,7 +1631,7 @@ export async function init(callsiteoptionid) {
 
     // Wires the sidebar's per-option toggle rows and its "invert selection" button to the
     // calendar picker's slotFilter, purely client-side (all merged options' slots are already
-    // loaded - see slot_calendar_data in slotbooking_form.php). No-op if there is no sidebar
+    // loaded - see add_calendar_data() in slotbooking_form.php). No-op if there is no sidebar
     // (single option) or no calendar picker yet (e.g. list/selectgroups view modes aren't merged).
     const setupSidebar = (picker) => {
         if (!picker) {
@@ -1648,7 +1704,7 @@ export async function init(callsiteoptionid) {
         // region, which must not be picked up by the book-again slot selection.
         const calendarRoot = formRegion.querySelector('[data-region="slot-calendar-picker"]');
         const selectionInput = getSelectionInput(container);
-        const jsonInput = container.querySelector('input[name="slot_calendar_data"]');
+        const calendarDataElement = formRegion.querySelector('[data-region="slot-calendar-data"]');
         const customEditorRoot = container.querySelector('[data-region="slot-custom-editor"]');
         const customStartInput = container.querySelector('input[name="slot_custom_start"]');
         const fixedEditorRoot = container.querySelector('[data-region="slot-fixed-editor"]');
@@ -1710,10 +1766,10 @@ export async function init(callsiteoptionid) {
 
         // Every slot mode (calendar grid, multi-select list, single-select selectgroups and the
         // userdefined custom-day calendar) now sources its selectable slots from the embedded
-        // slot_calendar_data hidden field, filled by the form's definition(). The fixed modes carry a
-        // byte-identical copy of the former get_slots webservice payload, so no round-trip is needed and
-        // the snapshot survives mform reloads alongside the slot_selection state.
-        const slots = parseSlots(jsonInput);
+        // slot-calendar-data element, filled by the form's definition() (see add_calendar_data()). The
+        // fixed modes carry a byte-identical copy of the former get_slots webservice payload, so no
+        // round-trip is needed; the form renders it again on every reload.
+        const slots = parseSlots(calendarDataElement);
 
         if (calendarRoot && customStartInput && customDurationSelect && customEditorRoot && slots.length > 0) {
             const originalDurationRow = customDurationSelect.closest('.form-group, .fitem');
@@ -1771,8 +1827,8 @@ export async function init(callsiteoptionid) {
             };
 
             // Each merged option can allow different durations (own min/max/step - see
-            // durationoptions/defaultduration on each day, slotbooking_form.php
-            // get_custom_open_days()). The <select> is otherwise a static copy of only the PRIMARY
+            // durationoptions/defaultduration, attached to each day by parseSlots() from
+            // slotbooking_form.php get_custom_duration_data()). The <select> is otherwise a static copy of only the PRIMARY
             // option's own duration options, so submitting whatever it already shows after
             // switching to a different option can silently pick a duration that option's own
             // config validation() rejects. Rebuild it for whichever option was actually chosen.
