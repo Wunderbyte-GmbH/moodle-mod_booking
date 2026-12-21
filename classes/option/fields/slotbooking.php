@@ -25,6 +25,8 @@
 namespace mod_booking\option\fields;
 
 use context_course;
+use core\notification;
+use mod_booking\form\condition\slotbooking_form;
 use mod_booking\booking_option;
 use mod_booking\booking_option_settings;
 use mod_booking\semester;
@@ -62,6 +64,9 @@ class slotbooking extends field_base {
 
     /** @var array incompatible fields */
     public static $incompatiblefields = [];
+
+    /** @var int user-defined slots: above this many selectable durations the form warns (no limit is enforced) */
+    public const DURATION_CHOICES_WARNING = 500;
 
     /**
      * Persist JSON fragment in booking_options.json before postsave actions.
@@ -230,6 +235,17 @@ class slotbooking extends field_base {
         $mform->hideIf('slot_custom_duration_step_minutes', 'optiontype', 'neq', MOD_BOOKING_OPTIONTYPE_SLOTBOOKING);
         $mform->hideIf('slot_custom_duration_step_minutes', 'slot_type', 'neq', 'userdefined');
         $mform->addHelpButton('slot_custom_duration_step_minutes', 'slot_custom_duration_step_minutes', 'mod_booking');
+
+        // Many durations make the duration select hard to use and the booking page heavy: warn, but
+        // keep the configuration (the count follows the values last loaded or submitted).
+        $durationchoices = self::duration_choice_count_for_form($formdata, $currentoptionid);
+        if ($durationchoices > self::DURATION_CHOICES_WARNING) {
+            $mform->addElement('static', 'slot_custom_duration_choices_warning', '', html_writer::div(
+                get_string('slot_custom_duration_many_choices', 'mod_booking', $durationchoices),
+                'alert alert-warning mb-0'
+            ));
+            $mform->hideIf('slot_custom_duration_choices_warning', 'slot_type', 'neq', 'userdefined');
+        }
 
         $mform->addElement('text', 'slot_opening_time', get_string('slot_opening_time', 'mod_booking'));
         $mform->setType('slot_opening_time', PARAM_TEXT);
@@ -669,6 +685,13 @@ class slotbooking extends field_base {
             : buffer_math::MODE_SUMMED;
         $record->timemodified = $now;
 
+        if ($record->slot_type === 'userdefined') {
+            $durationchoices = count(slotbooking_form::get_custom_duration_options($record));
+            if ($durationchoices > self::DURATION_CHOICES_WARNING) {
+                notification::warning(get_string('slot_custom_duration_many_choices', 'mod_booking', $durationchoices));
+            }
+        }
+
         if ($existing = $DB->get_record('booking_slot_config', ['optionid' => $optionid], '*', IGNORE_MISSING)) {
             $record->id = $existing->id;
             $record->timecreated = $existing->timecreated;
@@ -677,6 +700,49 @@ class slotbooking extends field_base {
             $record->timecreated = $now;
             $DB->insert_record('booking_slot_config', $record);
         }
+    }
+
+    /**
+     * Number of durations a user-defined option offers, from the values in the option form: the
+     * submitted ones, else the saved slot configuration. 0 when neither is known.
+     *
+     * @param array $formdata option form data
+     * @param int $optionid option id, 0 for a new option
+     * @return int
+     */
+    private static function duration_choice_count_for_form(array $formdata, int $optionid): int {
+        if (isset($formdata['slot_custom_duration_step_minutes'])) {
+            $maxseconds = self::duration_seconds($formdata['slot_custom_max_duration'] ?? 0);
+            $minseconds = self::duration_seconds($formdata['slot_custom_min_duration'] ?? 0);
+            $maxdaysseconds = self::duration_seconds($formdata['slot_custom_max_days'] ?? DAYSECS);
+            return count(slotbooking_form::get_custom_duration_options((object)[
+                'slot_duration_minutes' => max(1, (int)floor($maxseconds / MINSECS)),
+                'slot_interval_minutes' => max(1, (int)floor($minseconds / MINSECS)),
+                'slot_max_days_per_slot' => max(1, (int)ceil($maxdaysseconds / DAYSECS)),
+                'slot_duration_step_minutes' => max(1, (int)$formdata['slot_custom_duration_step_minutes']),
+            ]));
+        }
+        if ($optionid <= 0) {
+            return 0;
+        }
+        $config = singleton_service::get_instance_of_booking_option_settings($optionid)->slotconfig ?? null;
+        if (empty($config) || (string)($config->slot_type ?? '') !== 'userdefined') {
+            return 0;
+        }
+        return count(slotbooking_form::get_custom_duration_options($config));
+    }
+
+    /**
+     * Seconds of a duration element value: posted as ['number' => n, 'timeunit' => seconds] or as seconds.
+     *
+     * @param mixed $value
+     * @return int
+     */
+    private static function duration_seconds($value): int {
+        if (is_array($value)) {
+            return (int)round((float)($value['number'] ?? 0) * (int)($value['timeunit'] ?? 1));
+        }
+        return (int)$value;
     }
 
     /**

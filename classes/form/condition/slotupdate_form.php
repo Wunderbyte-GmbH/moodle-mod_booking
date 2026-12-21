@@ -44,6 +44,9 @@ use stdClass;
  * Self-service / manager "update booking" form built on the booking form's input layer.
  */
 class slotupdate_form extends slotbooking_form {
+    /** @var array|null move context of the edited answer, built once per request (see move_context()) */
+    private ?array $movecontext = null;
+
     /**
      * Permission check: self-service owner (opt-in + ownership) or a manager (moveslots/updatebooking).
      *
@@ -153,8 +156,25 @@ class slotupdate_form extends slotbooking_form {
         if ($optionid <= 0 || $baid <= 0) {
             return $slots;
         }
-        self::require_booking_lib();
-        return array_values(slot_mover::get_move_context($optionid, $baid)['targetslots']);
+        return array_values($this->move_context($optionid, $baid)['targetslots']);
+    }
+
+    /**
+     * The move context of the edited answer (slot_mover::get_move_context()).
+     *
+     * definition() needs its target slots and set_data_for_dynamic_submission() its current slots.
+     * Building it evaluates and prices every slot of the option, so it is built once per request.
+     *
+     * @param int $optionid
+     * @param int $baid
+     * @return array
+     */
+    private function move_context(int $optionid, int $baid): array {
+        if ($this->movecontext === null || (int)$this->movecontext['answer']->id !== $baid) {
+            self::require_booking_lib();
+            $this->movecontext = slot_mover::get_move_context($optionid, $baid);
+        }
+        return $this->movecontext;
     }
 
     /**
@@ -172,7 +192,7 @@ class slotupdate_form extends slotbooking_form {
         $userid = (int)($formdata['userid'] ?? $USER->id);
         $selfservice = !empty($formdata['selfservice']);
 
-        $ctx = slot_mover::get_move_context($optionid, $baid);
+        $ctx = $this->move_context($optionid, $baid);
         $currentkeys = array_values($ctx['currentslotkeys']);
         $lockedkeys = array_map(
             static fn(array $s): string => $s['start'] . ':' . $s['end'],

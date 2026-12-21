@@ -4374,6 +4374,7 @@ $string['slot_compactcalendar_more'] = 'weitere';
 $string['slot_compactcalendar_showmonth'] = 'Monat anzeigen';
 $string['slot_compactcalendar_showweek'] = 'Woche anzeigen';
 $string['slot_custom_duration'] = 'Dauer';
+$string['slot_custom_duration_many_choices'] = 'Diese Einstellung bietet {$a} Dauern zur Auswahl. Eine so lange Liste macht die Auswahl der Dauer unübersichtlich und die Buchungsseite langsam. Wählen Sie eine größere Schrittweite oder eine kürzere maximale Dauer.';
 $string['slot_custom_duration_step_minutes'] = 'Schrittweite der Slot-Dauer (Minuten)';
 $string['slot_custom_duration_step_minutes_help'] = 'Granularität der wählbaren Slot-Länge zwischen minimaler und maximaler Slot-Dauer. Beispiel: Bei einem Minimum von 15 Minuten, einem Maximum von 30 Minuten und einer Schrittweite von 5 Minuten können Nutzer:innen eine Dauer von 15, 20, 25 oder 30 Minuten wählen.';
 $string['slot_custom_max_days'] = 'Maximale Tage pro Slot';
