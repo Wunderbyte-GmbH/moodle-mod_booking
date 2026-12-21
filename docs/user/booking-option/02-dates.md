@@ -21,6 +21,7 @@ The **Dates** section lets you define when a booking option takes place. Options
 2. [Recurring dates from a semester](#2-recurring-dates-from-a-semester)
 3. [Add to calendar](#3-add-to-calendar)
 4. [How dates affect the option display](#4-how-dates-affect-the-option-display)
+5. [Online meeting links (Zoom, Teams, BigBlueButton)](#5-online-meeting-links-zoom-teams-bigbluebutton)
 
 ---
 
@@ -90,6 +91,32 @@ When **Add to Moodle calendar** is set to 1 or 2 and you later remove or change 
 - The option's booking opening and closing times (set under [Availability conditions](04-availability.md)) are separate from the session dates.
 - The `{coursestarttime}` and `{courseendtime}` placeholders in e-mail templates use the earliest/latest session timestamps.
 - Individual session details are available via the `{dates}` and `{option_times}` placeholders.
+
+---
+
+## 5. Online meeting links (Zoom, Teams, BigBlueButton)
+
+Every date can carry the link to its online meeting. Tick **Add a comment or custom field** below the date, choose **Zoom meeting**, **Teams meeting** or **BigBlueButton meeting** as **Field name** and enter the complete link (starting with `https://` or `http://`) as **Value**.
+
+The link is protected: only booked users get it, and only around the date.
+
+| Where | What a booked user sees |
+|-------|-------------------------|
+| Page of the booking option | A button with the name of the field, from 15 minutes before the start until the end of the date. Before that: "The link to access the meeting is available only 15 minutes before the start until the end of the session." Users who are not booked only see "Takes place online". |
+| Mails (`{bookingdetails}`), iCal attachments, Moodle calendar | A link to the page `/mod/booking/link.php`, never the meeting link itself. A click redirects to the meeting from 15 minutes before the start until the end of the date. |
+
+When the link from a mail or calendar cannot redirect to the meeting, the page tells the reason and offers a button to the page of the booking option:
+
+| Situation | Message |
+|-----------|---------|
+| More than 15 minutes before the start | "Your event starts in 2 hours 10 minutes. The link you used will redirect you to the online meeting if you click it again from 15 minutes before the start." |
+| The date has ended | "Your event has ended." |
+| The user is not booked (also: waiting list, reservation, another slot of a slot booking) | "You are not booked for this date. The link to the online meeting is only available with a booking." |
+| The date was deleted or replaced after the link was sent | "The date this link belongs to does not exist anymore. [...]" |
+
+The page asks for a login (guests are sent to the login page), but **not for an enrolment in the course of the booking instance**. Users who booked through a shortcode on another page and cannot enter that course use the link like everybody else.
+
+> The time window (15 minutes before the start until the end of the date) cannot be configured. Make sure the end time of the date covers the whole meeting: after it, the link no longer redirects, also for participants who join late.
 
 ---
 

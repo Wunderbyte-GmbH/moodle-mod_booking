@@ -168,6 +168,24 @@ class booking_option {
     /** @var ?booking_option_settings $settings */
     public ?booking_option_settings $settings = null;
 
+    /** @var string The conference link is open: the user is booked and the date runs or starts soon. */
+    public const CONFERENCELINK_OPEN = 'open';
+
+    /** @var string No conference link: the user is not booked (also waiting list, reservation, other slot). */
+    public const CONFERENCELINK_NOTBOOKED = 'notbooked';
+
+    /** @var string No conference link yet: the date starts later than CONFERENCELINK_MINUTESBEFORE from now. */
+    public const CONFERENCELINK_NOTOPENYET = 'notopenyet';
+
+    /** @var string No conference link anymore: the date is over. */
+    public const CONFERENCELINK_OVER = 'over';
+
+    /** @var string No conference link: the date of the link does not exist (anymore). */
+    public const CONFERENCELINK_DATENOTFOUND = 'datenotfound';
+
+    /** @var int Minutes before the start of a date from which on its conference link is open. */
+    public const CONFERENCELINK_MINUTESBEFORE = 15;
+
     /** @var ?int Seconds */
     public ?int $secondstostart = null;
 
@@ -4802,58 +4820,77 @@ class booking_option {
     }
 
     /**
-     * Function to return false if user has not yet the right to access conference
-     * Returns the link if the user has the right
-     * time before course start is hardcoded to 15 minutes
+     * Whether the user is redirected to the conference link of this option (or of one of its dates) right now.
+     * Why not is told by {@see self::get_conference_link_status()}.
      *
-     * @param ?int $sessionid
+     * @param ?int $sessionid id of the option date, empty for the dates of the option itself
      *
      * @return bool
      */
     public function show_conference_link(?int $sessionid = null): bool {
+        return $this->get_conference_link_status($sessionid) === self::CONFERENCELINK_OPEN;
+    }
+
+    /**
+     * Tells whether the current user gets the conference link of this option (or of one of its dates) right
+     * now, and if not, why. The link is open for booked users from 15 minutes (hardcoded) before the start
+     * until the end of the date.
+     *
+     * The checks run from "who" to "when": a user who is not booked learns nothing about the dates.
+     * For the two time related results, secondstostart or secondspassed of this instance are set.
+     *
+     * @param ?int $sessionid id of the option date, empty for the dates of the option itself
+     *
+     * @return string one of the CONFERENCELINK_ constants of this class
+     */
+    public function get_conference_link_status(?int $sessionid = null): string {
 
         global $USER;
+
+        $this->secondstostart = null;
+        $this->secondspassed = null;
 
         // First check if user is really booked.
         $bookinganswers = booking_answers::get_instance_from_optionid($this->optionid);
 
         if ($bookinganswers->user_status($USER->id) != MOD_BOOKING_STATUSPARAM_BOOKED) {
-                return false;
+            return self::CONFERENCELINK_NOTBOOKED;
         }
 
-        // For session slot options, the user must have booked this very session (slot).
-        if ($sessionid && !slot_answer::user_booked_session($this->optionid, $sessionid, (int)$USER->id)) {
-            return false;
+        if (!$sessionid) {
+            $start = (int)$this->settings->coursestarttime;
+            $end = (int)$this->settings->courseendtime;
+            if (empty($start) && empty($end)) {
+                // An option without dates has no time at which a link could open.
+                return self::CONFERENCELINK_DATENOTFOUND;
+            }
+        } else {
+            // Links in mails and calendars are older than the page: the date may be gone by now.
+            $session = $this->settings->sessions[$sessionid] ?? null;
+            if (empty($session)) {
+                return self::CONFERENCELINK_DATENOTFOUND;
+            }
+            // For session slot options, the user must have booked this very session (slot).
+            if (!slot_answer::user_booked_session($this->optionid, $sessionid, (int)$USER->id)) {
+                return self::CONFERENCELINK_NOTBOOKED;
+            }
+            $start = (int)$session->coursestarttime;
+            $end = (int)$session->courseendtime;
         }
 
         $now = time();
-        $openingtime = strtotime("+15 minutes", $now);
 
-        if (!$sessionid) {
-            $start = $this->settings->coursestarttime;
-            $end = $this->settings->courseendtime;
-        } else {
-            $start = $this->settings->sessions[$sessionid]->coursestarttime;
-            $end = $this->settings->sessions[$sessionid]->courseendtime;
+        if ($end <= $now) {
+            $this->secondspassed = $now - $start;
+            return self::CONFERENCELINK_OVER;
         }
 
-        // If now plus 15 minutes is smaller than coursestarttime, we return the link.
-        if (
-            $start < $openingtime
-            && $end > $now
-        ) {
-            return true;
-        } else {
-            // If we return false here, we first have to calculate secondstostart.
-            $delta = $start - $now;
-
-            if ($delta < 0) {
-                $this->secondspassed = - $delta;
-            } else {
-                $this->secondstostart = $delta;
-            }
-            return false;
+        if ($start >= $now + self::CONFERENCELINK_MINUTESBEFORE * MINSECS) {
+            $this->secondstostart = $start - $now;
+            return self::CONFERENCELINK_NOTOPENYET;
         }
+
+        return self::CONFERENCELINK_OPEN;
     }
 
     /**

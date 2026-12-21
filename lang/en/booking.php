@@ -1181,7 +1181,7 @@ $string['bookinglink'] = "Link to bookingoption";
 $string['bookingmanagererror'] = 'The username entered is not valid. Either it does not exist or there are more then one users with this username (example: if you have mnet and local authentication enabled)';
 $string['bookingmeanwhilefull'] = 'Meanwhile someone took already the last place';
 $string['bookingname'] = 'Booking instance name';
-$string['bookingnotopenyet'] = 'Your event starts in {$a} minutes. The link you used will redirect you if you click it again within 15 minutes before.';
+$string['bookingnotopenyet'] = 'Your event starts in {$a}. The link you used will redirect you to the online meeting if you click it again from 15 minutes before the start.';
 $string['bookingopen'] = 'Open';
 $string['bookingopeningtime'] = 'Bookable from';
 $string['bookingopeningtimerelativeautoapply'] = '⤷ Apply relative booking opening time automatically to new booking options';
@@ -2868,6 +2868,8 @@ $string['maxperuserdontcountpassed'] = 'Max. number of bookings: Ignore courses 
 $string['maxperuserdontcountpassed_desc'] = 'When calculating the maximum number of bookings per user per instance,
 do not count booking options that have already passed';
 $string['maxperuserwarning'] = 'You currently have used {$a->count} out of {$a->limit} maximum available bookings ({$a->eventtype}) for your user account';
+$string['meetinglinkdatenotfound'] = 'The date this link belongs to does not exist anymore. It may have been changed after the link was sent. Please check the current dates of your booking.';
+$string['meetinglinknotbooked'] = 'You are not booked for this date. The link to the online meeting is only available with a booking.';
 $string['messagebody'] = 'Message body';
 $string['messagebutton'] = 'Message';
 $string['messageprovider:bookingconfirmation'] = "Booking confirmations";
