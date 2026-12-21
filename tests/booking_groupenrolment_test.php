@@ -1143,6 +1143,168 @@ final class booking_groupenrolment_test extends booking_advanced_testcase {
     }
 
     /**
+     * The course enrolment made by a booking is handed over to a second booking with the same connected
+     * course: it stays while one of them is active and is removed with the last one, in both orders.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @param string $first the option that is cancelled first
+     * @throws \coding_exception
+     * @throws \dml_exception
+     *
+     * @dataProvider enrolment_handover_provider
+     */
+    public function test_enrolment_removed_with_last_booking_only(string $first): void {
+        $s = $this->setup_session_change_scenario('addtogroup', 'none');
+        $student = $s['student'];
+        $context = context_course::instance($s['groupcourseid']);
+        $second = $first === 'optiona' ? 'optionb' : 'optiona';
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        $this->assertTrue(is_enrolled($context, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s[$first])->user_delete_response($student->id);
+        $this->assertTrue(is_enrolled($context, $student->id), 'The other booking still needs the enrolment.');
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s[$second])->user_delete_response($student->id);
+        $this->assertFalse(is_enrolled($context, $student->id), 'The last booking takes the enrolment with it.');
+        $this->assertEmpty(groups_get_all_groups($s['groupcourseid'], $student->id));
+    }
+
+    /**
+     * Both orders of cancelling two bookings.
+     *
+     * @return array
+     */
+    public static function enrolment_handover_provider(): array {
+        return [
+            'first booking cancelled first' => ['optiona'],
+            'second booking cancelled first' => ['optionb'],
+        ];
+    }
+
+    /**
+     * A user enrolled by hand before booking keeps this enrolment after the last booking was cancelled,
+     * also when two bookings were active in between. A user enrolled by booking is unenrolled as before.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_enrolment_from_before_booking_is_kept(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('addtogroup', 'manual');
+        $student = $s['student'];
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key])->user_delete_response($student->id);
+        }
+
+        $this->assertTrue($DB->record_exists('user_enrolments', ['id' => $s['preenrolueid']]));
+        $this->assertEmpty(groups_get_all_groups($s['groupcourseid'], $student->id));
+
+        // The enrol button on an answer that is enrolled already does not change who made the enrolment.
+        $other = $this->getDataGenerator()->create_user();
+        singleton_service::destroy_instance();
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $bo->user_submit_response($other, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        $bo->enrol_user($other->id, true);
+        $this->assertTrue(is_enrolled(context_course::instance($s['groupcourseid']), $other->id));
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona'])->user_delete_response($other->id);
+        $this->assertFalse(is_enrolled(context_course::instance($s['groupcourseid']), $other->id));
+    }
+
+    /**
+     * Two options select the same group of the connected course. The user stays member of it while one
+     * of the bookings is active, and leaves it with the last one.
+     *
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_selected_group_shared_by_two_options(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('selectedgroups', 'none');
+        $student = $s['student'];
+        $shared = $s['selectedgroups'][$s['optiona']];
+        $ownb = $s['selectedgroups'][$s['optionb']];
+        $DB->set_field(
+            'booking_options',
+            'json',
+            json_encode(['addtogroupsofconnectedcourse' => [$shared, $ownb]]),
+            ['id' => $s['optionb']]
+        );
+        cache::make('mod_booking', 'bookingoptionsettings')->delete($s['optionb']);
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        $this->assertTrue(groups_is_member($shared, $student->id));
+        $this->assertTrue(groups_is_member($ownb, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona'])->user_delete_response($student->id);
+        $this->assertTrue(groups_is_member($shared, $student->id), 'The booking of B still adds the shared group.');
+        $this->assertTrue(groups_is_member($ownb, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optionb'])->user_delete_response($student->id);
+        $this->assertFalse(groups_is_member($shared, $student->id));
+        $this->assertFalse(groups_is_member($ownb, $student->id));
+        $this->assertFalse(is_enrolled(context_course::instance($s['groupcourseid']), $student->id));
+    }
+
+    /**
+     * The group of the option was deleted and nobody booked since. Cancelling must not fail on the
+     * group id the option still holds, and the user keeps the other groups.
+     *
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_cancel_after_group_of_option_was_deleted(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('addtogroup', 'none');
+        $student = $s['student'];
+        $othergroup = $this->getDataGenerator()->create_group(['courseid' => $s['groupcourseid']]);
+
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        groups_add_member($othergroup->id, $student->id);
+        $secondgroup = $this->getDataGenerator()->create_group(['courseid' => $s['groupcourseid']]);
+        groups_add_member($secondgroup->id, $student->id);
+        groups_delete_group((int) $DB->get_field('booking_options', 'groupid', ['id' => $s['optiona']]));
+
+        singleton_service::destroy_instance();
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $this->assertTrue($bo->user_delete_response($student->id));
+        $this->assertTrue(groups_is_member($othergroup->id, $student->id));
+    }
+
+    /**
      * Provides the data that's constant for the test.
      *
      * @return array

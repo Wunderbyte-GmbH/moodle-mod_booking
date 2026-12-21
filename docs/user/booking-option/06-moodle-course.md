@@ -24,6 +24,7 @@ The **Moodle course** section (header: *Moodle course*) lets you connect a booki
 5. [Enrolment status](#5-enrolment-status)
 6. [Auto-duplicate course on option copy](#6-auto-duplicate-course-on-option-copy)
 7. [Roles in the connected course](#7-roles-in-the-connected-course)
+8. [Cancelling and changing sessions: groups and enrolment](#8-cancelling-and-changing-sessions-groups-and-enrolment)
 
 ---
 
@@ -103,6 +104,28 @@ If the admin has enabled the **Duplicate Moodle courses** setting, copying a boo
 - **Teachers** assigned to the booking option can be given a role in the connected course automatically (configured globally by an admin).
 - **Responsible contacts** can also be assigned a configurable role in the connected course.
 - **Booked users** are enrolled with the standard student role (or a role configured in the booking instance settings).
+
+---
+
+## 8. Cancelling and changing sessions: groups and enrolment
+
+Booking can add booked users to groups. Which groups depends on these settings:
+
+| Setting | Where | Group |
+|---------|-------|-------|
+| **Automatically enrol users in group of connected course** (`addtogroup`) | Booking instance | One group per booking option in the connected course, created automatically. |
+| **Enrol users in group(s) of the connected course** (`addtogroupsofconnectedcourse`) | Booking option | Existing groups of the connected course, chosen per option. |
+| **Automatically enrol users in group(s) of the course in which this booking instance is located** (`addtogroupofcurrentcourse`) | Booking instance | Groups of the course of the booking instance, or with "Enrol in specific group for each booked option" one group per option. |
+
+When a booking is cancelled (by the user, by a manager, or by transferring the user to another option), booking undoes what it did:
+
+- **Groups of the connected course:** the user leaves the group(s) of the cancelled option. This does not depend on other enrolments of the user in that course (self enrolment, cohort, an enrolment in the course of the booking instance itself). A group that two options select stays as long as the user has an active booking of one of them. This also applies to users who were enrolled with the **enrol** button of the booking report while "Automatically enrol users in connected course" is off.
+- **Groups of the course of the booking instance:** the user only leaves them when **Unenrol from group when user is unenrolled from corresponding booking option?** is active in the booking instance. With this setting off, the membership is kept on purpose.
+- **Course enrolment** (with "Automatically enrol users in connected course"): the user is unenrolled from the connected course only when booking made the enrolment. A user who was enrolled manually before booking keeps that enrolment. The enrolment also stays while the user has another active booking with the same connected course, or is member of another group of that course.
+
+A user who changes from session A to session B is therefore member of the group of B only, in whatever order the cancellation and the new booking happen.
+
+> **Note:** Booking remembers who made the enrolment from the moment of the booking on. For bookings made before this was introduced, cancelling unenrols the user from the manual enrolment of the connected course as it did before.
 
 ---
 

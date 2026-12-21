@@ -186,6 +186,9 @@ class booking_option {
     /** @var int Minutes before the start of a date from which on its conference link is open. */
     public const CONFERENCELINK_MINUTESBEFORE = 15;
 
+    /** @var string Key in the json of a booking answer: 1 when booking made the course enrolment, 0 when it existed before. */
+    public const JSONKEY_ENROLMENTBYBOOKING = 'enrolmentbybooking';
+
     /** @var ?int Seconds */
     public ?int $secondstostart = null;
 
@@ -2827,6 +2830,11 @@ class booking_option {
             $issyncedanswer = !$isteacher
                 && enrolmentsync::answer_is_course_synced((int)$this->optionid, $userid, (int)$courseid);
 
+            // Remember for the cancellation whether this enrolment is made by booking, see unenrol_user().
+            if (!$isteacher && (int)$courseid === (int)$this->option->courseid) {
+                $this->remember_enrolment_origin($userid, (int)$courseid, (int)$instance->id, $issyncedanswer);
+            }
+
             // The course enrolment sync ignores the enrolments booking makes itself.
             enrolmentsync::$bookingisenrolling = true;
             try {
@@ -2955,23 +2963,38 @@ class booking_option {
     }
 
     /**
-     * Unenrol the user from the course, which has been defined as target course
-     * in the booking option settings
+     * Undo what the booking of this option did in the connected course: group memberships and course enrolment.
+     *
+     * Two separate decisions:
+     * 1. Groups: the user leaves exactly the groups this option added (group of the option or the groups
+     *    selected in the option), unless another active booking of the user adds the same group. This never
+     *    relies on the unenrolment: core only drops the group memberships with the LAST enrolment of a user.
+     * 2. Course enrolment (only with autoenrol): the user is unenrolled when booking made the enrolment
+     *    (see remember_enrolment_origin()), no other active booking needs it and the user is member of no
+     *    other group of the course.
      *
      * @param int $userid
      */
     public function unenrol_user($userid) {
         global $DB;
+        $userid = (int)$userid;
+
         // Trigger given unenrolactions.
         $this->sourcecoursegroup_unenrol_actions($userid);
 
+        $courseid = (int)($this->option->courseid ?? 0);
+        if (empty($courseid)) {
+            return; // No course specified.
+        }
+
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_bookingid($this->bookingid);
+        $otherbookings = $this->get_other_bookings_with_connected_course($userid, $courseid);
+
+        // The groups come first, before any early return: the enrol button adds them without autoenrol as well.
+        $keepenrolment = $this->remove_from_groups_of_connected_course($userid, $courseid, $bookingsettings, $otherbookings);
 
         if (!$bookingsettings->autoenrol) {
             return; // Autoenrol not enabled.
-        }
-        if (!$this->option->courseid) {
-            return; // No course specified.
         }
         if (!enrol_is_enabled('manual')) {
             return; // Manual enrolment not enabled.
@@ -2983,39 +3006,195 @@ class booking_option {
         if (
             !$instances = $DB->get_records(
                 'enrol',
-                ['enrol' => 'manual', 'courseid' => $this->option->courseid, 'status' => ENROL_INSTANCE_ENABLED],
+                ['enrol' => 'manual', 'courseid' => $courseid, 'status' => ENROL_INSTANCE_ENABLED],
                 'sortorder,id ASC'
             )
         ) {
             return; // No manual enrolment instance on this course.
         }
-        if ($bookingsettings->addtogroup == 1) {
-            if (!is_null($this->option->groupid) && ($this->option->groupid > 0)) {
-                $groupsofuser = groups_get_all_groups($this->option->courseid, $userid);
-                $numberofgroups = count($groupsofuser);
-                // When user is member of only 1 group: unenrol from course otherwise remove from group.
-                if ($numberofgroups > 1) {
-                    groups_remove_member($this->option->groupid, $userid);
-                    return;
-                }
-            }
-        } else if (!empty($this->settings->jsonobject->addtogroupsofconnectedcourse)) {
-            // Group(s) of the connected course selected manually in the booking option:
-            // remove the memberships, but - like in the automatic mode - keep the course
-            // enrolment while the user is still member of other groups.
-            $groupsofuser = groups_get_all_groups($this->option->courseid, $userid);
-            foreach ($this->settings->jsonobject->addtogroupsofconnectedcourse as $groupid) {
-                if (isset($groupsofuser[$groupid])) {
-                    groups_remove_member($groupid, $userid);
-                    unset($groupsofuser[$groupid]);
-                }
-            }
-            if (!empty($groupsofuser)) {
-                return;
-            }
+        if ($keepenrolment) {
+            return; // The user is still member of other groups of the course.
+        }
+        if (!empty($otherbookings)) {
+            return; // Another booking of the user enrols into the same course.
+        }
+        if (!$this->enrolment_was_made_by_booking($userid)) {
+            return; // The user was enrolled before booking, this enrolment is not ours.
         }
         $instance = reset($instances); // Use the first manual enrolment plugin in the course.
         $enrol->unenrol_user($instance, $userid); // Unenrol the user.
+    }
+
+    /**
+     * Removes the user from the groups of the connected course that this option added.
+     *
+     * The id of the group is read from the DB and checked against the existing groups: the cached settings
+     * can hold the id of a group that was deleted or created in the meantime, and groups_remove_member()
+     * throws an exception for a group that does not exist.
+     *
+     * @param int $userid
+     * @param int $courseid the connected course
+     * @param booking_settings $bookingsettings
+     * @param array $otherbookings see get_other_bookings_with_connected_course()
+     * @return bool true when the user is member of further groups, so the course enrolment has to stay
+     */
+    private function remove_from_groups_of_connected_course(
+        int $userid,
+        int $courseid,
+        booking_settings $bookingsettings,
+        array $otherbookings
+    ): bool {
+        global $DB;
+
+        $groupsofuser = groups_get_all_groups($courseid, $userid);
+
+        if ($bookingsettings->addtogroup == 1) {
+            // One group per option, its name contains the id of the option: no other booking shares it.
+            $groupid = (int)$DB->get_field('booking_options', 'groupid', ['id' => $this->optionid]);
+            if ($groupid > 0 && isset($groupsofuser[$groupid]) && groups_group_exists($groupid)) {
+                groups_remove_member($groupid, $userid);
+            }
+            unset($groupsofuser[$groupid]);
+            // The user stays in the course while being member of other groups of it.
+            return !empty($groupsofuser);
+        }
+
+        $selectedgroups = (array)($this->settings->jsonobject->addtogroupsofconnectedcourse ?? []);
+        if (empty($selectedgroups)) {
+            return false;
+        }
+
+        // Group(s) of the connected course selected manually in the booking option. Other options can select
+        // the same groups: they are kept while another active booking of the user needs them.
+        $stillneeded = [];
+        foreach ($otherbookings as $otherbooking) {
+            $otherjson = json_decode($otherbooking->optionjson ?? '');
+            if (empty($otherbooking->addtogroup)) {
+                foreach ((array)($otherjson->addtogroupsofconnectedcourse ?? []) as $groupid) {
+                    $stillneeded[(int)$groupid] = true;
+                }
+            }
+        }
+        foreach ($selectedgroups as $groupid) {
+            if (isset($groupsofuser[$groupid]) && !isset($stillneeded[(int)$groupid])) {
+                groups_remove_member($groupid, $userid);
+                unset($groupsofuser[$groupid]);
+            }
+        }
+        // Like in the automatic mode: keep the course enrolment while the user is still member of other groups.
+        return !empty($groupsofuser);
+    }
+
+    /**
+     * The other active bookings of the user that enrol into the same connected course.
+     *
+     * Only booked answers in instances with autoenrol: these are the ones enrol_user() enrols for and
+     * unenrol_user() will unenrol for later.
+     *
+     * @param int $userid
+     * @param int $courseid the connected course
+     * @return array booking answers (id, optionid, json) with addtogroup of the instance and optionjson
+     */
+    private function get_other_bookings_with_connected_course(int $userid, int $courseid): array {
+        global $DB;
+
+        $sql = "SELECT ba.id, ba.optionid, ba.json, b.addtogroup, bo.json AS optionjson
+                  FROM {booking_answers} ba
+                  JOIN {booking_options} bo ON bo.id = ba.optionid
+                  JOIN {booking} b ON b.id = bo.bookingid
+                 WHERE ba.userid = :userid
+                   AND ba.optionid <> :optionid
+                   AND ba.waitinglist = :booked
+                   AND bo.courseid = :courseid
+                   AND b.autoenrol = 1";
+        return $DB->get_records_sql($sql, [
+            'userid' => $userid,
+            'optionid' => $this->optionid,
+            'booked' => MOD_BOOKING_STATUSPARAM_BOOKED,
+            'courseid' => $courseid,
+        ]);
+    }
+
+    /**
+     * Stores in the booking answer whether the enrolment in the connected course is made by booking.
+     *
+     * Booking enrols into the first manual enrolment instance of the course. A user who is enrolled there
+     * already (by a teacher) must not lose this enrolment when the booking is cancelled. The enrolment counts
+     * as made by booking when the user is not enrolled in the instance yet, or when it was made for another
+     * active booking of the user: this booking then takes it over, as the other one can be cancelled first.
+     *
+     * The value is written once per answer. Later calls (enrol button, enrolment tasks) find the user
+     * enrolled by this very booking and must not change it.
+     *
+     * @param int $userid
+     * @param int $courseid the connected course
+     * @param int $enrolid id of the manual enrolment instance booking enrols into
+     * @param bool $issyncedanswer true when booking does not enrol at all, see enrolmentsync::answer_is_course_synced()
+     * @return void
+     */
+    private function remember_enrolment_origin(int $userid, int $courseid, int $enrolid, bool $issyncedanswer): void {
+        global $DB;
+
+        // Read from the DB, not from the answers cache: the json is written back right away.
+        $answers = $DB->get_records(
+            'booking_answers',
+            ['userid' => $userid, 'optionid' => $this->optionid, 'waitinglist' => MOD_BOOKING_STATUSPARAM_BOOKED],
+            'id DESC',
+            'id, json',
+            0,
+            1
+        );
+        if (!$answer = reset($answers)) {
+            return; // Enrolment without a booking answer (enrolwithoutba).
+        }
+        if (self::get_data_from_json($answer, self::JSONKEY_ENROLMENTBYBOOKING) !== null) {
+            return;
+        }
+
+        if ($issyncedanswer) {
+            $bybooking = false;
+        } else if (!$DB->record_exists('user_enrolments', ['enrolid' => $enrolid, 'userid' => $userid])) {
+            $bybooking = true;
+        } else {
+            $bybooking = false;
+            foreach ($this->get_other_bookings_with_connected_course($userid, $courseid) as $otherbooking) {
+                // Bookings from before this information was stored count as made by booking, like they always did.
+                if (self::get_data_from_json($otherbooking, self::JSONKEY_ENROLMENTBYBOOKING) !== 0) {
+                    $bybooking = true;
+                    break;
+                }
+            }
+        }
+
+        self::add_data_to_json($answer, self::JSONKEY_ENROLMENTBYBOOKING, $bybooking ? 1 : 0);
+        $DB->set_field('booking_answers', 'json', $answer->json, ['id' => $answer->id]);
+    }
+
+    /**
+     * Whether the enrolment of the user in the connected course was made by booking this option.
+     *
+     * Reads what remember_enrolment_origin() stored in the latest answer of the user. Without this
+     * information (bookings from before it was stored, users without an answer like responsible contacts)
+     * the enrolment counts as made by booking, which is the behaviour these cases always had.
+     *
+     * @param int $userid
+     * @return bool
+     */
+    private function enrolment_was_made_by_booking(int $userid): bool {
+        global $DB;
+
+        $answers = $DB->get_records(
+            'booking_answers',
+            ['userid' => $userid, 'optionid' => $this->optionid],
+            'id DESC',
+            'id, json',
+            0,
+            1
+        );
+        if (!$answer = reset($answers)) {
+            return true;
+        }
+        return self::get_data_from_json($answer, self::JSONKEY_ENROLMENTBYBOOKING) !== 0;
     }
 
     /**
@@ -3101,6 +3280,11 @@ class booking_option {
             $data->groupid = groups_create_group($newgroupdata);
             if ($data->groupid) {
                 $DB->update_record('booking_options', $data);
+                // The cached settings still hold the old group id (0 or the deleted group). Without this, the
+                // next request works with a group that does not exist, e.g. the cancellation in unenrol_user().
+                $this->option->groupid = $data->groupid;
+                cache_helper::invalidate_by_event('setbackoptionsettings', [$this->optionid]);
+                singleton_service::destroy_booking_option_singleton($this->optionid);
             }
             return $data->groupid;
         }
