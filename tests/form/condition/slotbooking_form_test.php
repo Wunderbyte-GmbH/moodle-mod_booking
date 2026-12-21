@@ -25,9 +25,18 @@
 
 namespace mod_booking;
 
+use cache;
+use DateTimeImmutable;
+use DateTimeZone;
+use DOMDocument;
+use DOMXPath;
 use mod_booking\tests\booking_advanced_testcase;
+use mod_booking\external\get_slots;
 use mod_booking\form\condition\slotbooking_form;
+use mod_booking\form\teacherunavailability_form;
 use mod_booking\local\slotbooking\slot_answer;
+use mod_booking\local\slotbooking\slot_availability;
+use mod_booking\local\slotbooking\slot_rules;
 
 defined('MOODLE_INTERNAL') || die();
 global $CFG;
@@ -269,7 +278,6 @@ final class slotbooking_form_test extends booking_advanced_testcase {
             }
 
             $submitted['slot_selection'] = implode(',', $selected);
-            $submitted['slot_calendar_data'] = json_encode($openslots);
         }
 
         $errors = $form->validation($submitted, []);
@@ -324,7 +332,6 @@ final class slotbooking_form_test extends booking_advanced_testcase {
             'slot_teachers_required_count' => 0,
             'slot_teacher_selection' => json_encode([]),
             'slot_selection' => $openslots[0]['key'] . ',' . $openslots[1]['key'],
-            'slot_calendar_data' => json_encode($openslots),
         ], []);
 
         $this->assertArrayHasKey('slot_selection', $errors);
@@ -376,7 +383,6 @@ final class slotbooking_form_test extends booking_advanced_testcase {
             'slot_teachers_required_count' => 0,
             'slot_teacher_selection' => json_encode([]),
             'slot_selection' => $slot['key'],
-            'slot_calendar_data' => json_encode($openslots),
         ], []);
 
         $this->assertSame([], $errors);
@@ -484,8 +490,6 @@ final class slotbooking_form_test extends booking_advanced_testcase {
         $this->create_booked_slot_answer($option->id, $userid, (int)$secondslot['start'], (int)$secondslot['end']);
         singleton_service::destroy_instance();
 
-        $refreshedslots = $this->invoke_private_static(slotbooking_form::class, 'get_open_slots', [$option->id, $userid]);
-
         $form = new slotbooking_form(null, [], 'post', '', [], true, [
             'id' => $option->id,
             'userid' => $userid,
@@ -499,7 +503,6 @@ final class slotbooking_form_test extends booking_advanced_testcase {
             'slot_teachers_required_count' => 0,
             'slot_teacher_selection' => json_encode([]),
             'slot_selection' => $firstslot['key'] . ',' . $secondslot['key'],
-            'slot_calendar_data' => json_encode($refreshedslots),
         ], []);
 
         $this->assertSame([], $errors);
@@ -682,7 +685,7 @@ final class slotbooking_form_test extends booking_advanced_testcase {
         $html = $form->render();
         $this->assertStringNotContainsString('name="slot_calendar_data"', $html);
         $this->assertStringContainsString('data-region="slot-calendar-data"', $html);
-        $this->assertStringContainsString('data-durationoptions=', $html);
+        $this->assertStringContainsString('data-name="durationoptions"', $html);
     }
 
     /**
@@ -709,6 +712,477 @@ final class slotbooking_form_test extends booking_advanced_testcase {
             'slot_duration_step_minutes' => 15,
         ]);
         $this->assertCount(count($options), array_unique($options), 'No two durations share a label.');
+    }
+
+    /**
+     * Fixed, rolling and session options in list and calendar view mode.
+     *
+     * @return array[]
+     */
+    public static function calendar_data_mode_provider(): array {
+        $modes = [];
+        foreach (['fixed', 'rolling', 'session'] as $type) {
+            foreach (['list', 'calendar'] as $viewmode) {
+                $modes[$type . '_' . $viewmode] = [$type, $viewmode];
+            }
+        }
+        return $modes;
+    }
+
+    /**
+     * Every slot type and view mode embeds its slots in the calendar data element, never as a form
+     * input, and the payload is the one the get_slots webservice returns.
+     *
+     * @dataProvider calendar_data_mode_provider
+     * @param string $type slot type
+     * @param string $viewmode list or calendar
+     * @return void
+     */
+    public function test_calendar_data_matches_get_slots(string $type, string $viewmode): void {
+        [$option, $userid] = $this->create_slot_option_with_config($this->standard_config($type, $viewmode));
+
+        $html = $this->render_booking_form((int)$option->id, $userid);
+        $this->assertStringNotContainsString('name="slot_calendar_data"', $html);
+
+        $data = $this->calendar_data($html);
+        $this->assertNotEmpty($data['slots']);
+        $this->assertNull($data['durations'], 'Only user-defined options send duration options.');
+
+        $expected = json_decode(get_slots::execute((int)$option->id, $userid)['slots'], true);
+        $this->assertSame($expected, $data['slots']);
+    }
+
+    /**
+     * Options merged into the calendar (sidebar) are part of the calendar data, like get_slots
+     * returns them with additionalids.
+     *
+     * @return void
+     */
+    public function test_calendar_data_contains_merged_options(): void {
+        [$first, $userid] = $this->create_slot_option_with_config($this->standard_config('fixed', 'calendar'));
+        [$second] = $this->create_slot_option_with_config($this->standard_config('rolling', 'calendar'));
+
+        $data = $this->calendar_data($this->render_booking_form((int)$first->id, $userid, [(int)$second->id]));
+
+        $optionids = array_values(array_unique(array_map(static fn(array $slot): int => (int)$slot['optionid'], $data['slots'])));
+        sort($optionids);
+        $this->assertSame([(int)$first->id, (int)$second->id], $optionids);
+
+        $expected = json_decode(get_slots::execute((int)$first->id, $userid, (string)$second->id)['slots'], true);
+        $this->assertSame($expected, $data['slots']);
+    }
+
+    /**
+     * User-defined options merged into the calendar keep their own duration options, sent once per
+     * option. An option without slot configuration sends none.
+     *
+     * @return void
+     */
+    public function test_userdefined_merged_options_have_own_durations(): void {
+        $this->setTimezone('Europe/Vienna', 'Europe/Vienna');
+        $vienna = new DateTimeZone('Europe/Vienna');
+        $from = (new DateTimeImmutable('2050-06-06 00:00', $vienna))->getTimestamp();
+        $until = (new DateTimeImmutable('2050-06-20 00:00', $vienna))->getTimestamp();
+
+        [$first, $userid] = $this->create_userdefined_option_around_the_clock($from, $until);
+        [$second] = $this->create_slot_option_with_config([
+            'slot_type' => 'userdefined',
+            'booking_interface' => 'calendar',
+            'slot_duration_minutes' => 240,
+            'slot_interval_minutes' => 30,
+            'slot_start_interval_minutes' => 30,
+            'slot_max_days_per_slot' => 1,
+            'opening_time' => '08:00',
+            'closing_time' => '18:00',
+            'valid_from' => $from,
+            'valid_until' => $until,
+            'days_of_week' => '1,2,3,4,5,6,7',
+            'max_participants_per_slot' => 1,
+            'max_slots_per_user' => 1,
+        ]);
+        $firstsettings = singleton_service::get_instance_of_booking_option_settings((int)$first->id);
+        $plain = self::getDataGenerator()->get_plugin_generator('mod_booking')->create_option((object)[
+            'bookingid' => $firstsettings->bookingid,
+            'text' => 'Option without slots',
+            'course' => $firstsettings->courseid,
+        ]);
+        singleton_service::destroy_instance();
+
+        $data = $this->calendar_data(
+            $this->render_booking_form((int)$first->id, $userid, [(int)$second->id, (int)$plain->id])
+        );
+
+        $this->assertIsArray($data['durations']);
+        $durationkeys = array_map('intval', array_keys($data['durations']));
+        sort($durationkeys);
+        $this->assertSame([(int)$first->id, (int)$second->id], $durationkeys);
+
+        foreach ([$first, $second] as $option) {
+            $config = singleton_service::get_instance_of_booking_option_settings((int)$option->id)->slotconfig;
+            $expected = slotbooking_form::get_custom_duration_options($config);
+            $this->assertSame(
+                array_map('strval', array_keys($expected)),
+                array_map('strval', array_keys($data['durations'][(string)$option->id]['options'])),
+                'Each option keeps its own durations.'
+            );
+            $this->assertSame(
+                $this->invoke_private_static(slotbooking_form::class, 'get_default_custom_duration', [$config, $expected]),
+                (int)$data['durations'][(string)$option->id]['defaultduration']
+            );
+        }
+        $this->assertNotSame(
+            array_keys($data['durations'][(string)$first->id]['options']),
+            array_keys($data['durations'][(string)$second->id]['options'])
+        );
+
+        $days = array_filter($data['slots'], static fn(array $day): bool => (int)$day['optionid'] === (int)$second->id);
+        $this->assertNotEmpty($days, 'The merged option has its own days.');
+        foreach ($data['slots'] as $day) {
+            $this->assertArrayNotHasKey('durationoptions', $day);
+        }
+    }
+
+    /**
+     * Slots with different prices keep their own price in the calendar data.
+     *
+     * @return void
+     */
+    public function test_calendar_data_carries_price_per_slot(): void {
+        [$option, $userid] = $this->create_slot_option_with_config($this->standard_config('fixed', 'calendar'));
+        $this->add_price_rule((int)$option->id, '10:00', '12:00', 5.0);
+
+        $data = $this->calendar_data($this->render_booking_form((int)$option->id, $userid));
+
+        $prices = [];
+        foreach ($data['slots'] as $slot) {
+            $prices[date('H:i', (int)$slot['start'])] = (float)$slot['price'];
+        }
+        $this->assertArrayHasKey('09:00', $prices);
+        $this->assertArrayHasKey('10:00', $prices);
+        $this->assertEqualsWithDelta($prices['09:00'] + 5.0, $prices['10:00'], 0.001);
+    }
+
+    /**
+     * The calendar data is built again on every reload, so a slot booked by someone else in the
+     * meantime is no longer offered, even when the browser still sends an old copy.
+     *
+     * @return void
+     */
+    public function test_reload_builds_fresh_calendar_data(): void {
+        $config = $this->standard_config('fixed', 'calendar');
+        $config['max_participants_per_slot'] = 1;
+        [$option, $userid] = $this->create_slot_option_with_config($config);
+
+        $before = $this->calendar_data($this->render_booking_form((int)$option->id, $userid))['slots'];
+        $slot = $before[0];
+        $this->assertTrue((bool)$slot['bookable']);
+
+        $other = self::getDataGenerator()->create_user();
+        $this->create_booked_slot_answer((int)$option->id, (int)$other->id, (int)$slot['start'], (int)$slot['end']);
+        singleton_service::destroy_instance();
+        slot_availability::clear_request_cache();
+
+        // A reload posts the form again, here with the old copy the former hidden field carried.
+        $html = $this->render_booking_form((int)$option->id, $userid, [], [
+            'slot_calendar_data' => json_encode($before),
+            'slot_selection' => $slot['key'],
+        ]);
+        $after = array_column($this->calendar_data($html)['slots'], null, 'key');
+
+        // A full slot is either left out or shown as not bookable.
+        $this->assertFalse((bool)($after[$slot['key']]['bookable'] ?? false), 'The slot is full now.');
+        $this->assertStringNotContainsString(s(json_encode($before)), $html, 'The old copy is not used.');
+    }
+
+    /**
+     * Validation never trusts slot data sent by the browser: a full slot stays full, even when a
+     * manipulated copy says it is open.
+     *
+     * @return void
+     */
+    public function test_validation_ignores_posted_calendar_data(): void {
+        $config = $this->standard_config('fixed', 'list');
+        $config['max_participants_per_slot'] = 1;
+        [$option, $userid] = $this->create_slot_option_with_config($config);
+
+        $openslots = $this->invoke_private_static(slotbooking_form::class, 'get_open_slots', [$option->id, $userid]);
+        $slot = $openslots[0];
+        $other = self::getDataGenerator()->create_user();
+        $this->create_booked_slot_answer((int)$option->id, (int)$other->id, (int)$slot['start'], (int)$slot['end']);
+        singleton_service::destroy_instance();
+        slot_availability::clear_request_cache();
+
+        $fake = $openslots;
+        $fake[0]['bookable'] = true;
+        $fake[0]['status'] = 'open';
+        $fake[0]['price'] = 0;
+
+        $form = new slotbooking_form(null, [], 'post', '', [], true, ['id' => $option->id, 'userid' => $userid], true);
+        $errors = $form->validation([
+            'id' => $option->id,
+            'userid' => $userid,
+            'slot_validation_error_target' => 'slot_selection',
+            'slot_max_selection' => 1,
+            'slot_teachers_required_count' => 0,
+            'slot_teacher_selection' => json_encode([]),
+            'slot_selection' => $slot['key'],
+            'slot_calendar_data' => json_encode($fake),
+        ], []);
+
+        $this->assertArrayHasKey('slot_selection', $errors);
+    }
+
+    /**
+     * Size of the calendar data of a rolling option: one entry per candidate start, and each entry
+     * stays small. Guards against the payload growing per slot (it is sent on every load and reload).
+     *
+     * @return void
+     */
+    public function test_rolling_calendar_data_size(): void {
+        $this->setTimezone('UTC', 'UTC');
+        $config = $this->standard_config('rolling', 'calendar');
+        $config['opening_time'] = '00:00';
+        $config['closing_time'] = '24:00';
+        $config['days_of_week'] = '1,2,3,4,5,6,7';
+        $config['slot_interval_minutes'] = 15;
+        $config['valid_from'] = strtotime('2050-01-03 00:00:00 UTC');
+        $config['valid_until'] = strtotime('2050-01-09 23:59:59 UTC');
+        [$option, $userid] = $this->create_slot_option_with_config($config);
+
+        $html = $this->render_booking_form((int)$option->id, $userid);
+        $slots = $this->calendar_data($html)['slots'];
+        $perday = array_count_values(array_column($slots, 'daykey'));
+
+        // A start every 15 minutes, a 60 minute slot has to end by midnight: 96 - 3 starts per day.
+        $this->assertSame(93, max($perday));
+        $this->assertGreaterThanOrEqual(7, count($perday));
+        $this->assertLessThanOrEqual(8, count($perday));
+
+        $bytesperslot = strlen(json_encode($slots)) / count($slots);
+        $this->assertLessThan(1024, $bytesperslot, 'A calendar slot entry should stay below 1 KB.');
+    }
+
+    /**
+     * A fine duration step over several days makes a long duration list for one option: every step
+     * is one entry. Documents the size the calendar data carries for such an option.
+     *
+     * @return void
+     */
+    public function test_fine_duration_step_makes_long_duration_list(): void {
+        $options = slotbooking_form::get_custom_duration_options((object)[
+            'slot_duration_minutes' => 7 * DAYMINS,
+            'slot_interval_minutes' => 60,
+            'slot_max_days_per_slot' => 7,
+            'slot_duration_step_minutes' => 1,
+        ]);
+
+        $this->assertCount(7 * DAYMINS - 60 + 1, $options);
+        $this->assertSame(60 * MINSECS, array_key_first($options));
+        $this->assertSame(7 * DAYSECS, array_key_last($options));
+        $this->assertCount(count($options), array_unique($options), 'No two durations share a label.');
+    }
+
+    /**
+     * Options with the same durations share one duration configuration in the calendar data.
+     *
+     * @return void
+     */
+    public function test_userdefined_same_durations_are_sent_once(): void {
+        $this->setTimezone('Europe/Vienna', 'Europe/Vienna');
+        $vienna = new DateTimeZone('Europe/Vienna');
+        $from = (new DateTimeImmutable('2050-06-06 00:00', $vienna))->getTimestamp();
+        $until = (new DateTimeImmutable('2050-06-20 00:00', $vienna))->getTimestamp();
+        [$first, $userid] = $this->create_userdefined_option_around_the_clock($from, $until);
+        [$second] = $this->create_userdefined_option_around_the_clock($from, $until);
+        [$third] = $this->create_userdefined_option_around_the_clock($from, $until);
+
+        $html = $this->render_booking_form((int)$first->id, $userid, [(int)$second->id, (int)$third->id]);
+
+        $this->assertSame(1, preg_match('/<script[^>]*data-name="durationoptions"[^>]*>(.*?)<\\/script>/s', $html, $match));
+        $shared = json_decode($match[1], true);
+        $this->assertCount(1, $shared['configs'], 'Three options with the same durations send them once.');
+        $this->assertCount(3, $shared['byoption']);
+        $this->assertCount(1, array_unique($shared['byoption']));
+
+        $durations = $this->calendar_data($html)['durations'];
+        $this->assertSame($durations[(string)$first->id], $durations[(string)$third->id]);
+    }
+
+    /**
+     * Labels can not end the script element that holds the data, and invalid UTF-8 is replaced
+     * instead of losing the whole calendar.
+     *
+     * @return void
+     */
+    public function test_calendar_data_html_is_safe(): void {
+        $html = slotbooking_form::calendar_data_html([
+            ['key' => '1:2', 'timelabel' => '</script><b>x</b> & more'],
+            ['key' => '3:4', 'timelabel' => "broken \xC3\x28"],
+        ]);
+
+        $this->assertStringNotContainsString('</script><b>', $html);
+        $this->assertSame(1, substr_count($html, '</script>'));
+        $slots = $this->calendar_data($html)['slots'];
+        $this->assertSame('</script><b>x</b> & more', $slots[0]['timelabel']);
+        $this->assertSame('3:4', $slots[1]['key'], 'Invalid UTF-8 does not drop the data.');
+    }
+
+    /**
+     * Data that can not be encoded at all leaves a trace for developers and an empty, valid list.
+     *
+     * @return void
+     */
+    public function test_calendar_data_html_reports_unencodable_data(): void {
+        $html = slotbooking_form::calendar_data_html([['key' => '1:2', 'price' => NAN]]);
+
+        $this->assertDebuggingCalled();
+        $this->assertSame([], $this->calendar_data($html)['slots']);
+    }
+
+    /**
+     * The teacher unavailability form sends its slots in the calendar data element, not as a form input.
+     *
+     * @return void
+     */
+    public function test_teacher_unavailability_form_uses_calendar_data_element(): void {
+        global $USER;
+        [$option] = $this->create_slot_option_with_config($this->standard_config('fixed', 'calendar'));
+        $settings = singleton_service::get_instance_of_booking_option_settings((int)$option->id);
+
+        $form = new teacherunavailability_form(null, null, 'post', '', [], true, [
+            'id' => (int)$settings->cmid,
+            'optionid' => (int)$option->id,
+            'teacherid' => (int)$USER->id,
+        ], true);
+        $form->set_data_for_dynamic_submission();
+        $html = $form->render();
+
+        $this->assertStringNotContainsString('name="slot_calendar_data"', $html);
+        $this->assertIsArray($this->calendar_data($html)['slots']);
+    }
+
+    /**
+     * Configuration of a small fixed, rolling or session option in 2050.
+     *
+     * @param string $type slot type
+     * @param string $viewmode list or calendar
+     * @return array
+     */
+    private function standard_config(string $type, string $viewmode): array {
+        $config = [
+            'slot_type' => $type,
+            'booking_interface' => $viewmode,
+            'slot_duration_minutes' => 60,
+            'slot_interval_minutes' => 60,
+            'slot_start_interval_minutes' => 30,
+            'slot_max_days_per_slot' => 1,
+            'opening_time' => '09:00',
+            'closing_time' => '12:00',
+            'valid_from' => strtotime('2050-01-07 00:00:00 UTC'),
+            'valid_until' => strtotime('2050-01-10 23:59:59 UTC'),
+            'days_of_week' => '1,5',
+            'max_participants_per_slot' => 3,
+            'max_slots_per_user' => 3,
+        ];
+        if ($type === 'session') {
+            $config['opening_time'] = '00:00';
+            $config['closing_time'] = '23:59';
+            $config['days_of_week'] = '1,2,3,4,5,6,7';
+            $config['optiondates'] = [
+                [strtotime('2050-01-07 09:00:00 UTC'), strtotime('2050-01-07 10:00:00 UTC')],
+                [strtotime('2050-01-10 09:00:00 UTC'), strtotime('2050-01-10 10:00:00 UTC')],
+            ];
+        }
+        return $config;
+    }
+
+    /**
+     * Render the booking form like the dynamic form does.
+     *
+     * @param int $optionid
+     * @param int $userid
+     * @param int[] $additionalids options merged into the calendar
+     * @param array $posted further submitted values (a reload)
+     * @return string
+     */
+    private function render_booking_form(int $optionid, int $userid, array $additionalids = [], array $posted = []): string {
+        $formdata = ['id' => $optionid, 'userid' => $userid] + $posted;
+        if (!empty($additionalids)) {
+            $formdata['additionalids'] = json_encode($additionalids);
+        }
+        $form = new slotbooking_form(null, [], 'post', '', [], true, $formdata, true);
+        return $form->render();
+    }
+
+    /**
+     * The calendar data embedded in a rendered form (slotbooking_form::add_calendar_data()).
+     *
+     * @param string $html rendered form
+     * @return array{slots: array, durations: array|null}
+     */
+    private function calendar_data(string $html): array {
+        $document = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+        libxml_clear_errors();
+        $xpath = new DOMXPath($document);
+
+        $elements = $xpath->query('//*[@data-region="slot-calendar-data"]');
+        $this->assertSame(1, $elements->length, 'The form has one calendar data element.');
+        $element = $elements->item(0);
+
+        $this->assertFalse($element->hasAttribute('data-slots'), 'The data is not html-escaped into an attribute.');
+        $scripts = [];
+        foreach ($xpath->query('./script[@type="application/json"]', $element) as $script) {
+            $scripts[$script->getAttribute('data-name')] = json_decode($script->textContent, true);
+        }
+        $slots = $scripts['slots'] ?? null;
+        $this->assertIsArray($slots);
+
+        // Duration options are sent once per distinct configuration: resolve them per option.
+        $durations = null;
+        if (isset($scripts['durationoptions'])) {
+            $durations = [];
+            foreach ($scripts['durationoptions']['byoption'] as $optionid => $key) {
+                $durations[(string)$optionid] = $scripts['durationoptions']['configs'][$key];
+            }
+        }
+        return ['slots' => $slots, 'durations' => $durations];
+    }
+
+    /**
+     * Add a price rule that changes the price of slots in a time range.
+     *
+     * @param int $optionid
+     * @param string $from HH:MM
+     * @param string $to HH:MM
+     * @param float $delta added to the price
+     * @return void
+     */
+    private function add_price_rule(int $optionid, string $from, string $to, float $delta): void {
+        global $DB;
+        $ruleid = (int)$DB->insert_record('booking_slot_rule', (object)[
+            'optionid' => $optionid,
+            'ruletype' => 'price',
+            'priority' => 1,
+            'activefrom' => 0,
+            'activeuntil' => 0,
+            'weekdays' => '',
+            'timerangestart' => $from,
+            'timerangeend' => $to,
+            'timecreated' => time(),
+        ]);
+        $DB->insert_record('booking_slot_rule_price', (object)[
+            'ruleid' => $ruleid,
+            'pricecategoryidentifier' => 'default',
+            'mode' => 'delta',
+            'value' => $delta,
+            'currency' => 'EUR',
+            'timecreated' => time(),
+        ]);
+        cache::make('mod_booking', 'slotrulepricesbyoption')->purge();
+        slot_rules::reset_caches();
+        singleton_service::destroy_instance();
     }
 
     /**

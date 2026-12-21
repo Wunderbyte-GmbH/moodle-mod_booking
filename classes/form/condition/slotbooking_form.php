@@ -342,8 +342,8 @@ class slotbooking_form extends dynamic_form {
                 $durationdata[$additionaloptionid] = self::get_custom_duration_data($additionaloptionid);
             }
 
-            // The duration options depend on the option only, so they are sent once per option
-            // (keyed by optionid) instead of being repeated in every day entry.
+            // The duration options depend on the option only, so they are sent once per distinct
+            // configuration (see calendar_data_html()) instead of being repeated in every day entry.
             self::add_calendar_data($mform, $customdays, array_filter($durationdata));
 
             $mform->addElement('hidden', 'slot_legend_mine_label', get_string('slot_legend_mine', 'mod_booking'));
@@ -956,8 +956,8 @@ class slotbooking_form extends dynamic_form {
      * Duration options and default duration of a user-defined slot option.
      *
      * Each merged option can allow different durations (own min/max/step): the JS rebuilds the
-     * duration <select> for whichever option the user picks. Sent once per option, see
-     * add_calendar_data().
+     * duration <select> for whichever option the user picks. Sent once per distinct configuration,
+     * see calendar_data_html().
      *
      * @param int $optionid
      * @return array|null ['options' => [seconds => label], 'defaultduration' => seconds], null without slot config
@@ -988,9 +988,9 @@ class slotbooking_form extends dynamic_form {
     /**
      * Embed the selectable slots for the picker JS (amd/src/condition/slotBooking.js).
      *
-     * The data is put into data attributes of an html element, not into a hidden input: a dynamic
-     * form posts all its inputs on every reload and submit, and the server builds this data again in
-     * definition() anyway, so posting it back only costs bandwidth (several MB for long windows).
+     * The data is put into an html element, not into a hidden input: a dynamic form posts all its
+     * inputs on every reload and submit, and the server builds this data again in definition()
+     * anyway, so posting it back only costs bandwidth (several MB for long windows).
      *
      * @param \MoodleQuickForm $mform
      * @param array $slots day entries (user-defined) or picker slots (fixed slots)
@@ -998,15 +998,71 @@ class slotbooking_form extends dynamic_form {
      * @return void
      */
     private static function add_calendar_data(\MoodleQuickForm $mform, array $slots, array $durationdata = []): void {
-        $attributes = [
-            'data-region' => 'slot-calendar-data',
-            'data-slots' => json_encode(array_values($slots)),
-            'hidden' => 'hidden',
-        ];
+        $mform->addElement('html', self::calendar_data_html($slots, $durationdata));
+    }
+
+    /**
+     * The calendar data element read by the picker JS (mod_booking/slotbooking/calendar_data).
+     *
+     * The JSON sits in <script type="application/json"> elements: unlike a data attribute it is not
+     * html-escaped (every quote would become &quot;), and the browser never runs it. Duration
+     * options are sent once per distinct configuration; options with the same durations share it.
+     *
+     * @param array $slots day entries (user-defined), picker slots (fixed slots) or other calendar entries
+     * @param array $durationdata per optionid: ['options' => [seconds => label], 'defaultduration' => seconds]
+     * @return string
+     */
+    public static function calendar_data_html(array $slots, array $durationdata = []): string {
+        $content = self::json_script('slots', array_values($slots), '[]');
         if (!empty($durationdata)) {
-            $attributes['data-durationoptions'] = json_encode($durationdata);
+            $content .= self::json_script('durationoptions', self::share_duration_data($durationdata), '{}');
         }
-        $mform->addElement('html', html_writer::div('', 'booking-slot-calendar-data', $attributes));
+        return html_writer::div($content, 'booking-slot-calendar-data', [
+            'data-region' => 'slot-calendar-data',
+            'hidden' => 'hidden',
+        ]);
+    }
+
+    /**
+     * Duration data with each distinct configuration once.
+     *
+     * @param array $durationdata per optionid, see get_custom_duration_data()
+     * @return array{configs: array<string, array>, byoption: array<string, string>}
+     */
+    private static function share_duration_data(array $durationdata): array {
+        $configs = [];
+        $keys = [];
+        $byoption = [];
+        foreach ($durationdata as $optionid => $data) {
+            $serialized = serialize($data);
+            if (!isset($keys[$serialized])) {
+                $keys[$serialized] = 'c' . count($keys);
+                $configs[$keys[$serialized]] = $data;
+            }
+            $byoption[(string)$optionid] = $keys[$serialized];
+        }
+        return ['configs' => $configs, 'byoption' => $byoption];
+    }
+
+    /**
+     * A <script type="application/json"> element with the data.
+     *
+     * "<" and "&" are escaped inside the JSON, so a label can never end the script element. When the
+     * data cannot be encoded, the fallback is sent and the reason is reported for developers, instead
+     * of an empty calendar without any trace.
+     *
+     * @param string $name read by the JS as script[data-name="..."]
+     * @param array $data
+     * @param string $fallback JSON sent when the data cannot be encoded
+     * @return string
+     */
+    private static function json_script(string $name, array $data, string $fallback): string {
+        $json = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false) {
+            debugging('The slot calendar data "' . $name . '" could not be encoded: ' . json_last_error_msg(), DEBUG_DEVELOPER);
+            $json = $fallback;
+        }
+        return html_writer::tag('script', $json, ['type' => 'application/json', 'data-name' => $name]);
     }
 
     /**

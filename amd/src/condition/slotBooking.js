@@ -37,6 +37,7 @@ import {
 } from 'mod_booking/slotbooking/slot_day_renderers';
 import {periodLabel, setupBookBar, showBarMessage} from 'mod_booking/slotbooking/book_bar';
 import {openChangeReview} from 'mod_booking/slotbooking/change_review';
+import {readDurationOptions, readSlots} from 'mod_booking/slotbooking/calendar_data';
 import {
     openTimeSheet,
     openDateSheet,
@@ -180,29 +181,17 @@ const getValidationTriggerButton = (container) => {
     return getActiveContinueButton(container) || getInlineStartContinueButton(container);
 };
 
-const parseJson = (value, fallback) => {
-    try {
-        const parsed = JSON.parse(value || '');
-        return parsed && typeof parsed === 'object' ? parsed : fallback;
-    } catch {
-        return fallback;
-    }
-};
-
-// The selectable slots come from the data attributes of the slot-calendar-data element
-// (slotbooking_form::add_calendar_data()), not from a form input, so the dynamic form does not
-// post them back. User-defined day entries get the duration options of their option attached
-// here: the server sends them once per option instead of once per day.
+// The selectable slots come from the slot-calendar-data element (slotbooking_form::calendar_data_html()),
+// not from a form input, so the dynamic form does not post them back. User-defined day entries get the
+// duration options of their option attached here: the server sends each distinct configuration once
+// instead of once per day.
 const parseSlots = (dataElement) => {
     if (!dataElement) {
         return [];
     }
 
-    const slots = parseJson(dataElement.dataset.slots, []);
-    if (!Array.isArray(slots)) {
-        return [];
-    }
-    const durationData = parseJson(dataElement.dataset.durationoptions, {});
+    const slots = readSlots(dataElement);
+    const durationData = readDurationOptions(dataElement);
     slots.forEach(slot => {
         const data = durationData[String(slot.optionid)];
         if (data && slot.durationoptions === undefined) {

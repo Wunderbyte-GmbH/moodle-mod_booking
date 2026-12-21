@@ -28,6 +28,7 @@ use context;
 use context_module;
 use core_form\dynamic_form;
 use html_writer;
+use mod_booking\form\condition\slotbooking_form;
 use mod_booking\local\slotbooking\slot_availability;
 use mod_booking\singleton_service;
 use moodle_url;
@@ -178,7 +179,6 @@ class teacherunavailability_form extends dynamic_form {
         $data->scopeoptionid = $scopeoptionid;
         $data->markmode = $markmode;
         $data->viewmode = $viewmode;
-        $data->slot_calendar_data = json_encode($entries);
         $data->slot_selection = implode(',', array_keys($selectedset));
 
         foreach ($entries as $index => $entry) {
@@ -448,8 +448,8 @@ class teacherunavailability_form extends dynamic_form {
 
         $entries = $this->get_slot_entries($effectivedata);
 
-        $mform->addElement('hidden', 'slot_calendar_data', json_encode($entries));
-        $mform->setType('slot_calendar_data', PARAM_RAW_TRIMMED);
+        // The slots for the picker JS: no form input, so the dynamic form does not post them back.
+        $mform->addElement('html', slotbooking_form::calendar_data_html($entries));
 
         $mform->addElement('hidden', 'slot_selection', '');
         $mform->setType('slot_selection', PARAM_RAW_TRIMMED);
