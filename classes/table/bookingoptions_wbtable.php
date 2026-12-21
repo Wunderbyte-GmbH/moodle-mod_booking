@@ -24,6 +24,7 @@
 
 namespace mod_booking\table;
 
+use mod_booking\hook\option_cancel_refund;
 use mod_booking\local\bookingstracker\responses_url;
 use core_completion\progress;
 use mod_booking\bo_availability\conditions\alreadybooked;
@@ -1843,7 +1844,11 @@ class bookingoptions_wbtable extends wunderbyte_table {
             $optioninfo = $settings->return_booking_option_information($USER, false);
             $optionhasprice = empty($optioninfo['price']) ? false : true;
 
-            if ($optionhasprice && class_exists('local_shopping_cart\shopping_cart')) {
+            if (
+                $optionhasprice
+                && class_exists('local_shopping_cart\shopping_cart')
+                && !option_cancel_refund::is_handled_for((int)$optionid, $context)
+            ) {
                 // The option costs something and shopping cart is installed:
                 // We have to cancel the shopping-cart way!
                 if ($values->status == 1) {
@@ -1882,7 +1887,8 @@ class bookingoptions_wbtable extends wunderbyte_table {
                     ) . "</div>";
                 }
             } else {
-                // The option has no price or shopping cart is not installed, so we cancel the default booking way.
+                // The option has no price, shopping cart is not installed or another plugin refunds the buyers,
+                // so we cancel the default booking way.
                 if ($values->status == 1) {
                     // If booking option is already cancelled, we want to show the "undo cancel" button.
                     $ddoptions[] = '<div class="dropdown-item">' . html_writer::link(

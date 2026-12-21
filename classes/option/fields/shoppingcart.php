@@ -124,8 +124,13 @@ class shoppingcart extends field_base {
     ) {
 
         if (class_exists('local_shopping_cart\shopping_cart_handler')) {
-            // We only run this line to make sure we have the constants.
-            $schhandler = new shopping_cart_handler('mod_booking', 'option');
+            // The context lets the cart offer (or enforce) the payment account of the option's course.
+            $schhandler = new shopping_cart_handler(
+                'mod_booking',
+                'option',
+                (int)($formdata['id'] ?? 0),
+                self::option_context((int)($formdata['cmid'] ?? 0), (int)($formdata['id'] ?? 0))
+            );
 
             $schhandler->definition($mform, $formdata);
         }
@@ -159,8 +164,14 @@ class shoppingcart extends field_base {
     public static function save_data(stdClass &$formdata, stdClass &$option, int $index = 0) {
 
         if (class_exists('local_shopping_cart\shopping_cart_handler')) {
-            // We only run this line to make sure we have the constants.
-            $schhandler = new shopping_cart_handler('mod_booking', 'option');
+            // The context lets the cart enforce the payment account of the option's course.
+            $optionid = (int)($formdata->id ?? $option->id ?? 0);
+            $schhandler = new shopping_cart_handler(
+                'mod_booking',
+                'option',
+                $optionid,
+                self::option_context((int)($formdata->cmid ?? 0), $optionid)
+            );
             $schhandler->save_data($formdata, $option);
         }
     }
@@ -179,6 +190,23 @@ class shoppingcart extends field_base {
             $schhandler = new shopping_cart_handler('mod_booking', 'option', $data->id);
             $schhandler->set_data($data);
         }
+    }
+
+    /**
+     * Context of a booking option: its booking module, from the cmid or, if missing, from the option.
+     *
+     * @param int $cmid Course module id of the booking instance, 0 if unknown.
+     * @param int $optionid Booking option id, 0 for a new option.
+     * @return \context|null
+     */
+    private static function option_context(int $cmid, int $optionid): ?\context {
+        if (empty($cmid) && !empty($optionid)) {
+            $cmid = (int)(singleton_service::get_instance_of_booking_option_settings($optionid)->cmid ?? 0);
+        }
+        if (empty($cmid)) {
+            return null;
+        }
+        return \context_module::instance($cmid, IGNORE_MISSING) ?: null;
     }
 
     /**
