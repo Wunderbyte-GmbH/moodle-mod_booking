@@ -22,7 +22,6 @@ use mod_booking\event\bookingoption_canceluntil_changed;
 use mod_booking\singleton_service;
 use mod_booking\task\check_canceluntil;
 use mod_booking_generator;
-use PHPUnit\Framework\Attributes\CoversClass;
 use stdClass;
 
 defined('MOODLE_INTERNAL') || die();
@@ -37,9 +36,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @category   test
  * @copyright  2026 Wunderbyte GmbH
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers \mod_booking\local\canceluntil_tracker
+ * @covers \mod_booking\event\bookingoption_canceluntil_changed
  */
-#[CoversClass(canceluntil_tracker::class)]
-#[CoversClass(bookingoption_canceluntil_changed::class)]
 final class canceluntil_tracker_test extends \advanced_testcase {
     /** @var int Start of the option's date. */
     private int $start;

@@ -18,7 +18,6 @@ namespace mod_booking;
 
 use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\optionpurchasable;
-use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -32,9 +31,9 @@ require_once($CFG->dirroot . '/mod/booking/lib.php');
  * @category   test
  * @copyright  2026 Wunderbyte GmbH
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers \mod_booking\bo_availability\conditions\optionpurchasable
+ * @covers \mod_booking\hook\option_purchasable
  */
-#[CoversClass(optionpurchasable::class)]
-#[CoversClass(hook\option_purchasable::class)]
 final class condition_optionpurchasable_test extends \advanced_testcase {
     /** @var \stdClass Course. */
     private \stdClass $course;
