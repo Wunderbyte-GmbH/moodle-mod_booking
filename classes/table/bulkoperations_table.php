@@ -54,7 +54,8 @@ class bulkoperations_table extends wunderbyte_table {
      *
      * @param string $uniqueid unique id for the table
      * @param \context $context context used for the options filter sql (visibility checks)
-     * @param array $args shortcode style args (customfields, columns, filter, download, ...)
+     * @param array $args shortcode style args (customfields, columns, filter, customfieldfilter, download, ...).
+     *                    Without customfieldfilter, the plugin setting booking/bulkoperationscustomfieldfilter applies.
      * @param int $bookingid if given, restrict the table to options of this booking instance
      * @param int $cmid if given, the dynamic forms triggered by the action buttons run in module context
      * @return self
@@ -66,6 +67,16 @@ class bulkoperations_table extends wunderbyte_table {
         int $bookingid = 0,
         int $cmid = 0
     ): self {
+
+        // Without an own customfieldfilter argument, the customfields chosen in the plugin setting
+        // get a filter. An argument (also an empty one) always wins, so a shortcode can still
+        // define its own filters or none at all.
+        if (!isset($args['customfieldfilter'])) {
+            $configuredfilters = (string) get_config('booking', 'bulkoperationscustomfieldfilter');
+            if ($configuredfilters !== '') {
+                $args['customfieldfilter'] = $configuredfilters;
+            }
+        }
 
         $table = new self($uniqueid);
         // The table lists all options, also invisible ones, and offers the bulk operations.

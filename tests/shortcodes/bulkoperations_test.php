@@ -31,6 +31,7 @@ use mod_booking\table\bulkoperations_table;
 use cache_helper;
 use coding_exception;
 use context_system;
+use local_wunderbyte_table\filters\types\customfieldfilter;
 use local_wunderbyte_table\wunderbyte_table;
 use mod_booking_generator;
 use stdClass;
@@ -136,6 +137,107 @@ final class bulkoperations_test extends booking_advanced_testcase {
 
         $values = (object) ['id' => $orphanedoption->id, 'bookingid' => $orphaned->id];
         $this->assertSame('', $table->col_action($values));
+    }
+
+    /**
+     * The customfields chosen in the plugin setting get a filter in the bulk operations table,
+     * an own customfieldfilter argument wins and a field never gets two filters.
+     *
+     * @covers \mod_booking\table\bulkoperations_table::create_table
+     * @covers \mod_booking\shortcodes::apply_bulkoperations_filter
+     * @covers \mod_booking\shortcodes::apply_customfieldfilter
+     */
+    public function test_bulkoperations_customfield_filter_setting(): void {
+        global $PAGE;
+
+        $this->setAdminUser();
+        $context = context_system::instance();
+
+        // A text field, a field of the type dynamic and one of the type dynamicformat.
+        $category = $this->getDataGenerator()->create_custom_field_category([
+            'name' => 'BulkFields',
+            'component' => 'mod_booking',
+            'area' => 'booking',
+            'itemid' => 0,
+            'contextid' => $context->id,
+        ]);
+        $category->save();
+        $dynamicconfig = '{"required":"0","uniquevalues":"0",'
+            . '"dynamicsql":"SELECT username as id, username as data FROM {user}",'
+            . '"autocomplete":"0","defaultvalue":"","multiselect":"1"}';
+        foreach (['spt1' => 'text', 'dynuser' => 'dynamic', 'dynformatuser' => 'dynamicformat'] as $shortname => $type) {
+            $this->getDataGenerator()->create_custom_field([
+                'categoryid' => $category->get('id'),
+                'name' => "Field $shortname",
+                'shortname' => $shortname,
+                'type' => $type,
+                'configdata' => $type === 'text' ? '{"required":"0","uniquevalues":"0","visibility":"2"}' : $dynamicconfig,
+            ])->save();
+        }
+        cache_helper::purge_by_event('setbackoptionstable');
+        cache_helper::invalidate_by_definition('mod_booking', 'customfields');
+
+        $bdata = self::provide_bdata();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $student = $this->getDataGenerator()->create_user();
+        $bdata['course'] = $course->id;
+        $bdata['bookingmanager'] = $this->getDataGenerator()->create_user()->username;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $plugingenerator->create_option((object) [
+            'bookingid' => $booking->id,
+            'text' => 'Option with customfields',
+            'maxanswers' => 5,
+            'importing' => 1,
+            'spt1' => 'tennis',
+            'dynuser' => $student->username,
+            'dynformatuser' => $student->username,
+        ]);
+        $PAGE->set_url(new \moodle_url('/mod/booking/tests/bulkoperations_test.php'));
+
+        // Without the setting, no customfield gets a filter.
+        $table = bulkoperations_table::create_table('bulkoperations_cf_none', $context, []);
+        $datafields = $table->subcolumns['datafields'];
+        $this->assertArrayNotHasKey('spt1', $datafields);
+        $this->assertArrayNotHasKey('dynuser', $datafields);
+        $this->assertArrayNotHasKey('dynformatuser', $datafields);
+
+        // The fields of the setting get a filter: system wide and in the table of a single instance.
+        set_config('bulkoperationscustomfieldfilter', 'spt1,dynuser,dynformatuser', 'booking');
+        $instancecontext = \context_module::instance($booking->cmid);
+        $tables = [
+            bulkoperations_table::create_table('bulkoperations_cf_setting', $context, []),
+            bulkoperations_table::create_table('bulkoperations_cf_tab', $instancecontext, [], (int) $booking->id, $booking->cmid),
+        ];
+        foreach ($tables as $table) {
+            $datafields = $table->subcolumns['datafields'];
+            foreach (['spt1', 'dynuser', 'dynformatuser'] as $shortname) {
+                $this->assertArrayHasKey($shortname, $datafields);
+                $this->assertSame("Field $shortname", $datafields[$shortname]['localizedname']);
+                $this->assertTrue(is_a($datafields[$shortname]['wbfilterclass'], customfieldfilter::class, true));
+            }
+            // The table renders with these filters (the filter options are counted with the sql of the filters).
+            $this->assertStringContainsString('Option with customfields', $table->outhtml(10, true));
+        }
+
+        // An own argument wins over the setting, also an empty one.
+        $table = bulkoperations_table::create_table('bulkoperations_cf_args', $context, ['customfieldfilter' => 'dynuser']);
+        $datafields = $table->subcolumns['datafields'];
+        $this->assertArrayHasKey('dynuser', $datafields);
+        $this->assertArrayNotHasKey('spt1', $datafields);
+        $this->assertArrayNotHasKey('dynformatuser', $datafields);
+        $table = bulkoperations_table::create_table('bulkoperations_cf_emptyargs', $context, ['customfieldfilter' => '']);
+        $this->assertArrayNotHasKey('spt1', $table->subcolumns['datafields']);
+
+        // A field that is already a column has its filter. The setting must not add a second one,
+        // wunderbyte_table throws filteridentifierconflict for that.
+        $table = bulkoperations_table::create_table('bulkoperations_cf_column', $context, ['customfields' => 'spt1']);
+        $datafields = $table->subcolumns['datafields'];
+        $this->assertArrayHasKey('spt1', $datafields);
+        $this->assertArrayHasKey('dynuser', $datafields);
+        $this->assertStringContainsString('Option with customfields', $table->outhtml(10, true));
     }
 
     /**

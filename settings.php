@@ -644,6 +644,24 @@ if ($ADMIN->fulltree) {
             )
         );
 
+        // Custom fields that get a filter in the bulk operations table (bulkoperations.php, the tab
+        // "Bulk operations" of a booking instance and the [bulkoperations] shortcode without
+        // an own customfieldfilter argument).
+        $bulkoperationscustomfieldfilter = new admin_setting_configmultiselect(
+            'booking/bulkoperationscustomfieldfilter',
+            get_string('bulkoperationscustomfieldfilter', 'mod_booking') . ' ' . get_string('badge:pro', 'mod_booking'),
+            get_string('bulkoperationscustomfieldfilter_desc', 'mod_booking'),
+            [],
+            $customfieldsforviewoptions
+        );
+        // The filters of a table are cached, so a changed selection needs fresh table caches.
+        $bulkoperationscustomfieldfilter->set_updatedcallback(function () {
+            cache_helper::purge_by_event('setbackfilters');
+            cache_helper::purge_by_event('setbackencodedtables');
+            cache_helper::purge_by_event('changesinwunderbytetable');
+        });
+        $settings->add($bulkoperationscustomfieldfilter);
+
         // Custom fields to be shown on detail page (optionview.php).
         $settings->add(
             new admin_setting_configmultiselect(

@@ -2206,7 +2206,10 @@ class shortcodes {
             self::apply_bookinginstance_filter($table);
         }
 
-        $customfieldfilter = explode(',', ($args['customfieldfilter'] ?? ''));
+        $customfieldfilter = array_map('trim', explode(',', ($args['customfieldfilter'] ?? '')));
+        // A column can only have one filter (wunderbyte_table throws filteridentifierconflict otherwise).
+        // Customfields that already got their filter above, as column or via the filter argument, are left out.
+        $customfieldfilter = array_diff($customfieldfilter, array_keys($table->subcolumns['datafields'] ?? []));
         if (!empty($customfieldfilter)) {
             self::apply_customfieldfilter($table, $customfieldfilter);
         }

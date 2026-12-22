@@ -38,7 +38,21 @@ Without that permission, the shortcode returns `nopermissiontoaccesscontent`.
 | `download="1"` | Show the download button. |
 | `filter="institution,coursestarttime,spt1"` | Define filter widgets to expose. Custom field shortnames are supported here too. |
 | `intrangefilter="titleprefix"` | Add integer-range filters for the given columns. |
-| `customfieldfilter="shortname1,shortname2"` | Add custom-field filters explicitly through the helper. |
+| `customfieldfilter="shortname1,shortname2"` | Add filters for the given booking option custom fields. Without this parameter, the fields of the plugin setting apply (see below). `customfieldfilter=""` shows no custom field filters. |
+
+---
+
+## Custom field filters from the plugin settings
+
+The plugin setting **"Bulk operations: custom fields that are to be displayed as filter options"** (`booking/bulkoperationscustomfieldfilter`, Site administration → Plugins → Activity modules → Booking) switches on filters for booking option custom fields. All booking option custom fields can be selected, also fields of the types `dynamic` and `dynamicformat`.
+
+The selected fields get a filter in every bulk operations table:
+
+- on the page **Bulk operations** (`mod/booking/bulkoperations.php`),
+- in the tab **Bulk operations** of a booking instance,
+- in the shortcode `[bulkoperations]`, as long as it has no own `customfieldfilter` parameter.
+
+A shortcode with its own `customfieldfilter` parameter uses the fields of the parameter instead of the setting. A custom field that is already filtered because it is named in `customfields` or `filter` gets no second filter.
 
 ---
 

@@ -1451,6 +1451,8 @@ $string['bulkcheckusercolumn'] = 'Empfänger:in';
 $string['bulkcheckwaiting'] = 'seit {$a}';
 $string['bulkoperations'] = 'Zeige Liste von Buchungsoptionen um Massenoperationen zu ermöglichen';
 $string['bulkoperationsbutton'] = 'Feld laden, um es für alle ausgewählten Buchungsoptionen zu bearbeiten';
+$string['bulkoperationscustomfieldfilter'] = 'Bulk-Operationen: Benutzerdefinierte Felder, die als Filtermöglichkeit angezeigt werden sollen';
+$string['bulkoperationscustomfieldfilter_desc'] = 'Die ausgewählten benutzerdefinierten Buchungsoptionsfelder erhalten einen Filter in der Tabelle der Bulk-Operationen: auf der Seite "Bulk-Operationen", im Reiter "Bulk-Operationen" einer Buchungsinstanz und im Shortcode [bulkoperations]. Ein Shortcode mit eigenem Argument customfieldfilter="shortname1,shortname2" verwendet stattdessen die Felder seines Arguments.';
 $string['bulkoperationsheader'] = 'Daten der ausgewählten Buchungsoptionen überschreiben';
 $string['bulkoperationspro'] = 'Bulk-Operationen (PRO)';
 $string['bulkoperationsqueued'] = 'Die Änderungen an {$a} Buchungsoption(en) werden im Hintergrund durchgeführt. Dies kann eine Weile dauern.';

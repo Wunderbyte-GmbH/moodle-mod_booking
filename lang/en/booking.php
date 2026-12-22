@@ -1452,6 +1452,8 @@ $string['bulkcheckusercolumn'] = 'Recipient';
 $string['bulkcheckwaiting'] = 'for {$a}';
 $string['bulkoperations'] = 'Show list of bookingoptions to enable bulk operations';
 $string['bulkoperationsbutton'] = 'Load field to edit all selected booking options';
+$string['bulkoperationscustomfieldfilter'] = 'Bulk operations: custom fields that are to be displayed as filter options';
+$string['bulkoperationscustomfieldfilter_desc'] = 'The selected custom booking option fields get a filter in the bulk operations table: on the page "Bulk operations", in the tab "Bulk operations" of a booking instance and in the shortcode [bulkoperations]. A shortcode with an own argument customfieldfilter="shortname1,shortname2" uses the fields of its argument instead.';
 $string['bulkoperationsheader'] = 'Update data for selected bookingoption(s)';
 $string['bulkoperationspro'] = 'Bulk Operations (PRO)';
 $string['bulkoperationsqueued'] = 'The changes to {$a} booking option(s) will be applied in the background. This may take a while.';
