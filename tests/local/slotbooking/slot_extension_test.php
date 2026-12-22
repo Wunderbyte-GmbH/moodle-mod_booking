@@ -101,7 +101,10 @@ final class slot_extension_test extends booking_advanced_testcase {
         });
         $data = slot_extension::export_for_template($optionid, $answer, $this->start, $end);
         $this->assertTrue($data['taken']);
-        $this->assertSame(userdate($nextstart, get_string('strftimetime24', 'langconfig')), explode(',', $data['freeuntil'])[0]);
+        // An end at midnight is shown as "24:00" of the day before, so the expected text depends on when the test runs.
+        $freeuntil = userdate($nextstart, get_string('strftimetime24', 'langconfig'));
+        $freeuntil = $freeuntil === '00:00' ? '24:00' : $freeuntil;
+        $this->assertSame($freeuntil, explode(',', $data['freeuntil'])[0]);
         $this->assertSame('+30 min', $data['choices'][0]['step']);
         $this->assertSame('+0.5 EUR', end($data['choices'][0]['rows'])['value']);
 
