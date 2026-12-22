@@ -26,7 +26,6 @@ namespace mod_booking;
 
 use mod_booking\local\ticket\ticket_pdf;
 use mod_booking\local\ticket\ticket_template_installer;
-use stdClass;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -145,7 +144,9 @@ final class ticket_pdf_test extends \advanced_testcase {
      * @return bool
      */
     protected function pdf_contains_text(string $pdf, string $needle): bool {
-        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $matches);
+        // TCPDF frames every stream as "stream\n<data>\nendstream". Do not accept an optional \r:
+        // compressed data can end in 0x0D, which the pattern would cut off, so gzuncompress fails.
+        preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $matches);
         $this->assertNotEmpty($matches[1], 'The PDF has no content streams.');
 
         $needle = mb_convert_encoding($needle, 'UTF-16BE', 'UTF-8');
