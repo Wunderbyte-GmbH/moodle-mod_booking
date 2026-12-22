@@ -1942,6 +1942,7 @@ $string['coursedate'] = 'Date';
 $string['coursedoesnotexist'] = 'The Coursenumber {$a} does not exist';
 $string['courseduplicating'] = 'DO NOT REMOVE this item. Moodle course is being copied with next run of CRON task.';
 $string['courseendtime'] = 'End time of the course';
+$string['courseendtimesortable'] = 'End time of the course (sortable)';
 $string['coursehidden'] = 'Hidden course';
 $string['courseid'] = 'Course to subscribe to';
 $string['courselink'] = "Link to course related to bookingoption";
@@ -1955,6 +1956,7 @@ $string['coursesheader'] = 'Moodle course';
 $string['courseshortname'] = 'Shortname of the course';
 $string['coursestart'] = 'Start';
 $string['coursestarttime'] = 'Start time of the course';
+$string['coursestarttimesortable'] = 'Start time of the course (sortable)';
 $string['courseurl'] = 'Course URL';
 $string['createcompetencylink'] = '<a href="{$a}" class="btn btn-outline-secondary" target="_blank" rel="noopener noreferrer">
 Create new competency (in framework) </a>';

@@ -175,6 +175,30 @@ class booking_options extends base {
             ->set_is_sortable(true)
             ->add_callback([format::class, 'userdate']);
 
+        // Course start time in a sortable format (e.g. for spreadsheet exports).
+        $columns[] = (new column(
+            'coursestarttimesortable',
+            new lang_string('coursestarttimesortable', 'mod_booking'),
+            $this->get_entity_name()
+        ))
+            ->add_joins($this->get_joins())
+            ->set_type(column::TYPE_TIMESTAMP)
+            ->add_field("{$tablealias}.coursestarttime")
+            ->set_is_sortable(true)
+            ->add_callback(static fn(?int $value): string => $value ? userdate($value, '%Y-%m-%d %H:%M', 99, false) : '');
+
+        // Course end time in a sortable format (e.g. for spreadsheet exports).
+        $columns[] = (new column(
+            'courseendtimesortable',
+            new lang_string('courseendtimesortable', 'mod_booking'),
+            $this->get_entity_name()
+        ))
+            ->add_joins($this->get_joins())
+            ->set_type(column::TYPE_TIMESTAMP)
+            ->add_field("{$tablealias}.courseendtime")
+            ->set_is_sortable(true)
+            ->add_callback(static fn(?int $value): string => $value ? userdate($value, '%Y-%m-%d %H:%M', 99, false) : '');
+
         // Option ID.
         $columns[] = (new column(
             'id',

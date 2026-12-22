@@ -1942,6 +1942,7 @@ $string['coursedate'] = 'Kurstermin';
 $string['coursedoesnotexist'] = 'Die Kursnummer {$a} existiert nicht';
 $string['courseduplicating'] = 'Diesen Eintrag NICHT ENTFERNEN. Moodle-Kurs wird mit der nächsten Ausführung des CRON-Tasks kopiert.';
 $string['courseendtime'] = 'Kursende';
+$string['courseendtimesortable'] = 'Kursende (sortierbar)';
 $string['coursehidden'] = 'Verborgener Kurs';
 $string['courseid'] = 'Kurs, in den eingeschrieben wird';
 $string['courselink'] = "Link zum Kurs in Beziehung mit Buchungsoption";
@@ -1955,6 +1956,7 @@ $string['coursesheader'] = 'Moodle-Kurs';
 $string['courseshortname'] = 'Kurzname (shortname) des Kurses';
 $string['coursestart'] = 'Starten';
 $string['coursestarttime'] = 'Kursbeginn';
+$string['coursestarttimesortable'] = 'Kursbeginn (sortierbar)';
 $string['courseurl'] = 'Kurs-URL';
 $string['createcompetencylink'] = '<a href="{$a}" class="btn btn-outline-secondary" target="_blank" rel="noopener noreferrer">
 Neue Kompetenz erstellen (in Kompetenzrahmen) </a>';

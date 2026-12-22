@@ -342,6 +342,64 @@ final class reportbuilder_test extends core_reportbuilder_testcase {
     }
 
     /**
+     * Sortable course start and end time columns render as "Y-m-d H:i" in the user's timezone and sort by timestamp.
+     *
+     * @covers \mod_booking\reportbuilder\local\entities\booking_options
+     */
+    public function test_sortable_course_time_columns(): void {
+        global $DB;
+        $this->set_up_scenario();
+        $this->setTimezone('Europe/Vienna');
+
+        // Option 1: winter time (UTC+1).
+        $DB->update_record('booking_options', (object) [
+            'id' => $this->option1->id,
+            'coursestarttime' => gmmktime(8, 30, 0, 3, 5, 2050),
+            'courseendtime' => gmmktime(16, 0, 0, 3, 5, 2050),
+        ]);
+        // Option 2: no dates.
+        $DB->update_record('booking_options', (object) [
+            'id' => $this->option2->id,
+            'coursestarttime' => 0,
+            'courseendtime' => 0,
+        ]);
+        // Option 3: summer time (UTC+2), the local date is one day after the UTC date.
+        $DB->update_record('booking_options', (object) [
+            'id' => $this->option3->id,
+            'coursestarttime' => gmmktime(22, 15, 0, 7, 1, 2050),
+            'courseendtime' => gmmktime(23, 0, 0, 7, 1, 2050),
+        ]);
+        $this->setAdminUser();
+
+        /** @var core_reportbuilder_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_reportbuilder');
+        $report = $generator->create_report([
+            'name' => 'Sortable course times',
+            'source' => booking_options_datasource::class,
+            'default' => 0,
+        ]);
+        $generator->create_column(['reportid' => $report->get('id'), 'uniqueidentifier' => 'booking_options:text']);
+        $generator->create_column([
+            'reportid' => $report->get('id'),
+            'uniqueidentifier' => 'booking_options:coursestarttimesortable',
+            'sortenabled' => 1,
+            'sortdirection' => SORT_DESC,
+        ]);
+        $generator->create_column([
+            'reportid' => $report->get('id'),
+            'uniqueidentifier' => 'booking_options:courseendtimesortable',
+        ]);
+
+        $content = array_map('array_values', $this->get_custom_report_content($report->get('id')));
+
+        $this->assertEquals([
+            ['Option3', '2050-07-02 00:15', '2050-07-02 01:00'],
+            ['Option1', '2050-03-05 09:30', '2050-03-05 17:00'],
+            ['Option2', '', ''],
+        ], $content);
+    }
+
+    /**
      * Booking messages datasource: sent messages from the standard log with recipient, sender, option and rule.
      *
      * @covers \mod_booking\reportbuilder\datasource\booking_messages_datasource
