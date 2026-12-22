@@ -1182,7 +1182,7 @@ $string['bookinglink'] = "Buchungsinstanzlink";
 $string['bookingmanagererror'] = 'Der angegebene Nutzername ist ungültig. Entweder existiert der/die Nutzer/in nicht oder es gibt mehrere Nutzer:innen mit dem selben Nutzernamen (Dies ist zum Beispiel der Fall, wenn Sie MNET und lokale Authentifizierung gleichzeitig aktiviert haben)';
 $string['bookingmeanwhilefull'] = 'Leider hat inzwischen jemand anderer den letzten Platz gebucht';
 $string['bookingname'] = 'Buchungsinstanzname';
-$string['bookingnotopenyet'] = 'Ihr Event startet erst in {$a} Minuten. Dieser Link wird Sie ab 15 Minuten vor dem Event weiterleiten.';
+$string['bookingnotopenyet'] = 'Ihr Event startet erst in {$a}. Dieser Link wird Sie ab 15 Minuten vor dem Beginn zum Online-Meeting weiterleiten.';
 $string['bookingopen'] = 'Offen';
 $string['bookingopeningtime'] = 'Buchbar ab';
 $string['bookingopeningtimerelativeautoapply'] = '⤷ Relativen Buchungsstart bei neuen Buchungsoptionen automatisch anwenden';
@@ -2882,6 +2882,8 @@ $string['maxperuserdontcountpassed'] = 'Max. Anz. Buchungen: Vergangene ignorier
 $string['maxperuserdontcountpassed_desc'] = 'Buchungen von Buchungsoptionen, die bereits vergangen sind, bei der Berechnung
 der maximalen Anzahl an Buchungen nicht mitzählen';
 $string['maxperuserwarning'] = 'Sie haben zur Zeit ein Limit von {$a->count}/{$a->limit} Buchungen';
+$string['meetinglinkdatenotfound'] = 'Der Termin, zu dem dieser Link gehört, existiert nicht mehr. Möglicherweise wurde er geändert, nachdem der Link verschickt wurde. Bitte sehen Sie bei Ihrer Buchung nach, welche Termine aktuell gelten.';
+$string['meetinglinknotbooked'] = 'Sie sind für diesen Termin nicht gebucht. Der Link zum Online-Meeting steht nur mit einer Buchung zur Verfügung.';
 $string['messagebody'] = 'Nachrichtentext';
 $string['messagebutton'] = 'Nachricht';
 $string['messageprovider:bookingconfirmation'] = "Buchungsbestätigungen";

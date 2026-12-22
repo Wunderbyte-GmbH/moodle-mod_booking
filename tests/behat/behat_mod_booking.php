@@ -412,7 +412,8 @@ class behat_mod_booking extends behat_base {
      * Visit a page of mod_booking with the ids of a booking option filled in.
      *
      * Placeholders in the url: {cmid} and {optionid} of the option in the booking
-     * instance, {userid} of the logged in user.
+     * instance, {optiondateid} of the first date of the option (0 if it has none),
+     * {userid} of the logged in user.
      *
      * @Given /^I visit the booking page "([^"]*)" for option "([^"]*)" in booking "([^"]*)"$/
      * @param string $url local url with placeholders
@@ -429,9 +430,18 @@ class behat_mod_booking extends behat_base {
             'text' => $optiontext,
         ], '*', MUST_EXIST);
 
+        $optiondates = $DB->get_records(
+            'booking_optiondates',
+            ['optionid' => (int)$option->id],
+            'coursestarttime ASC, id ASC',
+            'id',
+            0,
+            1
+        );
+
         $url = str_replace(
-            ['{cmid}', '{optionid}', '{userid}'],
-            [(int)$cm->id, (int)$option->id, (int)$this->get_session_user()->id],
+            ['{cmid}', '{optionid}', '{optiondateid}', '{userid}'],
+            [(int)$cm->id, (int)$option->id, (int)(key($optiondates) ?? 0), (int)$this->get_session_user()->id],
             $url
         );
         $this->getSession()->visit($this->locate_path($url));

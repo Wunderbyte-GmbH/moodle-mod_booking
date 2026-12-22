@@ -27,6 +27,8 @@
 namespace mod_booking;
 
 use mod_booking\tests\booking_advanced_testcase;
+use cache;
+use context_course;
 use coding_exception;
 use mod_booking_generator;
 use mod_booking\bo_availability\bo_info;
@@ -625,6 +627,681 @@ final class booking_groupenrolment_test extends booking_advanced_testcase {
         );
         $this->assertNotEmpty($autogroupid);
         $this->assertTrue(groups_is_member($autogroupid, $student->id));
+    }
+
+    /**
+     * Session change: a user leaves option A and gets option B instead. Whatever group mechanism,
+     * enrolment situation, actor or order: afterwards the user is member of the group of B only,
+     * and an enrolment the user had independently of booking is untouched.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     * @covers \mod_booking\booking_option::user_delete_response
+     * @covers \mod_booking\booking_option::transfer_users_to_otheroption
+     *
+     * @param string $mode group mechanism, see session_change_provider()
+     * @param string $preenrol none, self or manual: enrolment in the group course before booking
+     * @param string $actor who changes the session and in which order
+     * @throws \coding_exception
+     * @throws \dml_exception
+     *
+     * @dataProvider session_change_provider
+     */
+    public function test_group_membership_after_session_change(string $mode, string $preenrol, string $actor): void {
+        global $DB;
+
+        $asuser = strpos($actor, 'user_') === 0;
+        if ($mode === 'currentcourse_optiongroup' && $preenrol === 'none') {
+            $this->markTestSkipped('Not a real case: group members of the booking course must be enrolled in it.');
+        }
+        if ($mode === 'addtogroup_samecourse' && $preenrol === 'none' && $asuser) {
+            $this->markTestSkipped('Not a real case: a user booking by themselves is enrolled in the booking course.');
+        }
+
+        $s = $this->setup_session_change_scenario($mode, $preenrol);
+        $student = $s['student'];
+
+        // Users booking by themselves need access to the booking course. When the groups live in
+        // another course, this enrolment does not touch what is tested.
+        if ($asuser && $s['groupcourseid'] !== $s['bookingcourseid']) {
+            $this->getDataGenerator()->enrol_user($student->id, $s['bookingcourseid']);
+        }
+
+        $book = function (int $optionid, bool $asuser) use ($student, $s) {
+            singleton_service::destroy_instance();
+            if ($asuser) {
+                $this->setUser($student);
+                booking_bookit::bookit('option', $optionid, $student->id);
+                booking_bookit::bookit('option', $optionid, $student->id);
+            } else {
+                $this->setAdminUser();
+                $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $optionid);
+                $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+            }
+        };
+        $cancel = function (int $optionid, bool $asuser) use ($student, $s) {
+            singleton_service::destroy_instance();
+            if ($asuser) {
+                $this->setUser($student);
+                booking_bookit::bookit('option', $optionid, $student->id);
+                booking_bookit::bookit('option', $optionid, $student->id);
+            } else {
+                $this->setAdminUser();
+                $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $optionid);
+                $bo->user_delete_response($student->id);
+            }
+        };
+
+        $book($s['optiona'], $asuser);
+
+        // Precondition: the booking of A made the user member of the group of A.
+        $groupa = $this->session_change_group_of($s, $s['optiona']);
+        $this->assertNotEmpty($groupa, 'Group of A must exist after booking A.');
+        $this->assertTrue(groups_is_member($groupa, $student->id), 'Booking A must add the user to the group of A.');
+
+        switch ($actor) {
+            case 'user_cancel_then_book':
+            case 'manager_cancel_then_book':
+                $cancel($s['optiona'], $asuser);
+                $book($s['optionb'], $asuser);
+                break;
+            case 'user_book_then_cancel':
+            case 'manager_book_then_cancel':
+                $book($s['optionb'], $asuser);
+                $cancel($s['optiona'], $asuser);
+                break;
+            case 'manager_transfer':
+                singleton_service::destroy_instance();
+                $this->setAdminUser();
+                $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+                $result = $bo->transfer_users_to_otheroption($s['optionb'], [$student->id]);
+                $this->assertTrue($result->success, 'Transfer must succeed.');
+                break;
+        }
+        singleton_service::destroy_instance();
+
+        $groupa = $this->session_change_group_of($s, $s['optiona']);
+        $groupb = $this->session_change_group_of($s, $s['optionb']);
+        $this->assertNotEmpty($groupb, 'Group of B must exist after booking B.');
+
+        $usergroups = array_keys(groups_get_all_groups($s['groupcourseid'], $student->id));
+        $this->assertFalse(groups_is_member($groupa, $student->id), 'User must no longer be member of the group of A.');
+        $this->assertTrue(groups_is_member($groupb, $student->id), 'User must be member of the group of B.');
+        $this->assertEquals([$groupb], $usergroups, 'Group of B must be the only group of the user.');
+
+        if ($s['expectenrolled']) {
+            $this->assertTrue(
+                is_enrolled(context_course::instance($s['groupcourseid']), $student->id),
+                'User must still be enrolled in the group course.'
+            );
+        }
+        if (!empty($s['preenrolueid'])) {
+            $this->assertTrue(
+                $DB->record_exists('user_enrolments', ['id' => $s['preenrolueid']]),
+                'The enrolment the user had before booking must not be removed.'
+            );
+        }
+    }
+
+    /**
+     * Full matrix of group mechanism x previous enrolment x actor/order.
+     *
+     * @return array
+     */
+    public static function session_change_provider(): array {
+        $modes = ['addtogroup', 'addtogroup_samecourse', 'currentcourse_optiongroup', 'selectedgroups'];
+        $preenrols = ['none', 'self', 'manual'];
+        $actors = [
+            'user_cancel_then_book',
+            'user_book_then_cancel',
+            'manager_cancel_then_book',
+            'manager_book_then_cancel',
+            'manager_transfer',
+        ];
+        $cases = [];
+        foreach ($modes as $mode) {
+            foreach ($preenrols as $preenrol) {
+                foreach ($actors as $actor) {
+                    $cases["$mode / $preenrol / $actor"] = [$mode, $preenrol, $actor];
+                }
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * The group the given option enrols into, read fresh from the DB.
+     *
+     * @param array $s scenario from setup_session_change_scenario()
+     * @param int $optionid
+     * @return int group id, 0 if none
+     */
+    private function session_change_group_of(array $s, int $optionid): int {
+        global $DB;
+        switch ($s['mode']) {
+            case 'addtogroup':
+            case 'addtogroup_samecourse':
+                return (int) $DB->get_field('booking_options', 'groupid', ['id' => $optionid]);
+            case 'currentcourse_optiongroup':
+                $group = groups_get_group_by_idnumber(
+                    $s['groupcourseid'],
+                    MOD_BOOKING_ENROL_GROUPTYPE_SOURCECOURSE . $optionid
+                );
+                return $group ? (int) $group->id : 0;
+            case 'selectedgroups':
+                return $s['selectedgroups'][$optionid];
+        }
+        return 0;
+    }
+
+    /**
+     * Creates courses, booking instance, options A and B and the student for a session change.
+     *
+     * @param string $mode
+     * @param string $preenrol
+     * @return array
+     */
+    private function setup_session_change_scenario(string $mode, string $preenrol): array {
+        global $DB;
+
+        $this->setAdminUser();
+        $standarddata = self::provide_standard_data();
+        $bookingcourse = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $connectedcourse = $this->getDataGenerator()->create_course();
+        $bookingmanager = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user();
+
+        $bdata = $standarddata['booking'];
+        $bdata['course'] = $bookingcourse->id;
+        $bdata['bookingmanager'] = $bookingmanager->username;
+        $bdata['cancancelbook'] = 1;
+
+        $optioncourseid = 0;
+        switch ($mode) {
+            case 'addtogroup':
+                $bdata['autoenrol'] = 1;
+                $bdata['addtogroup'] = 1;
+                $optioncourseid = $connectedcourse->id;
+                $groupcourseid = $connectedcourse->id;
+                break;
+            case 'addtogroup_samecourse':
+                $bdata['autoenrol'] = 1;
+                $bdata['addtogroup'] = 1;
+                $optioncourseid = $bookingcourse->id;
+                $groupcourseid = $bookingcourse->id;
+                break;
+            case 'currentcourse_optiongroup':
+                $bdata['addtogroupofcurrentcourse'] = [MOD_BOOKING_ENROL_INTO_GROUP_OF_BOOKINGOPTION];
+                $bdata['unenrolfromgroupofcurrentcourse'] = "1";
+                $groupcourseid = $bookingcourse->id;
+                break;
+            case 'selectedgroups':
+                $bdata['autoenrol'] = 1;
+                $bdata['addtogroup'] = 0;
+                $optioncourseid = $connectedcourse->id;
+                $groupcourseid = $connectedcourse->id;
+                break;
+            default:
+                throw new coding_exception("Unknown mode $mode");
+        }
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        // Enrolment in the group course the user has independently of booking.
+        $preenrolueid = 0;
+        if ($preenrol !== 'none') {
+            if ($preenrol === 'self') {
+                $DB->set_field(
+                    'enrol',
+                    'status',
+                    ENROL_INSTANCE_ENABLED,
+                    ['courseid' => $groupcourseid, 'enrol' => 'self']
+                );
+            }
+            $this->getDataGenerator()->enrol_user($student->id, $groupcourseid, 'student', $preenrol);
+            $instance = $DB->get_record('enrol', ['courseid' => $groupcourseid, 'enrol' => $preenrol], '*', MUST_EXIST);
+            $preenrolueid = (int) $DB->get_field(
+                'user_enrolments',
+                'id',
+                ['enrolid' => $instance->id, 'userid' => $student->id],
+                MUST_EXIST
+            );
+        }
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $standarddata['option'];
+        $option['bookingid'] = $booking->id;
+        $option['enrolmentstatus'] = 2; // Enrol users immediately on booking.
+        unset($option['importing']); // Like the option form: the CSV import skips the group creation on save.
+        if (!empty($optioncourseid)) {
+            $option['courseid'] = $optioncourseid;
+            $option['chooseorcreatecourse'] = 1; // As the option form stores a chosen course.
+            $option['resetgroupid'] = 0;
+        }
+        $option['text'] = 'Session A';
+        $optiona = $plugingenerator->create_option((object) $option);
+        $option['text'] = 'Session B';
+        $optionb = $plugingenerator->create_option((object) $option);
+
+        $selectedgroups = [];
+        if ($mode === 'selectedgroups') {
+            foreach ([$optiona, $optionb] as $opt) {
+                $group = $this->getDataGenerator()->create_group(['courseid' => $groupcourseid, 'name' => 'G ' . $opt->id]);
+                $selectedgroups[$opt->id] = (int) $group->id;
+                $DB->set_field(
+                    'booking_options',
+                    'json',
+                    json_encode(['addtogroupsofconnectedcourse' => [$group->id]]),
+                    ['id' => $opt->id]
+                );
+                cache::make('mod_booking', 'bookingoptionsettings')->delete($opt->id);
+            }
+        }
+        singleton_service::destroy_instance();
+        $settings = singleton_service::get_instance_of_booking_option_settings($optiona->id);
+
+        return [
+            'mode' => $mode,
+            'student' => $student,
+            'cmid' => (int) $settings->cmid,
+            'optiona' => (int) $optiona->id,
+            'optionb' => (int) $optionb->id,
+            'groupcourseid' => (int) $groupcourseid,
+            'bookingcourseid' => (int) $bookingcourse->id,
+            'selectedgroups' => $selectedgroups,
+            'preenrolueid' => $preenrolueid,
+            // Without a connected course and a previous enrolment, booking never enrols the user.
+            'expectenrolled' => !empty($optioncourseid) || $preenrol !== 'none',
+        ];
+    }
+
+    /**
+     * H3: the group of the connected course was deleted and is recreated by the next booking.
+     * Cancelling must remove the user from the recreated group, not from the stale group id.
+     *
+     * @covers \mod_booking\booking_option::create_group
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_group_removed_after_group_recreated_at_booking(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $standarddata = self::provide_standard_data();
+        $course1 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $course2 = $this->getDataGenerator()->create_course();
+        $othergroup = $this->getDataGenerator()->create_group(['courseid' => $course2->id, 'name' => 'other']);
+        $bookingmanager = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course1->id);
+
+        $bdata = $standarddata['booking'];
+        $bdata['course'] = $course1->id;
+        $bdata['bookingmanager'] = $bookingmanager->username;
+        $bdata['cancancelbook'] = 1;
+        $bdata['autoenrol'] = 1;
+        $bdata['addtogroup'] = 1;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $standarddata['option'];
+        $option['bookingid'] = $booking->id;
+        $option['courseid'] = $course2->id;
+        $option['chooseorcreatecourse'] = 1; // As the option form stores a chosen course.
+        $option['resetgroupid'] = 0;
+        unset($option['importing']); // Like the option form: the group is created on save.
+        $option['enrolmentstatus'] = 2;
+        $option1 = $plugingenerator->create_option((object) $option);
+
+        $oldgroupid = (int) $DB->get_field('booking_options', 'groupid', ['id' => $option1->id]);
+        $this->assertNotEmpty($oldgroupid);
+        groups_delete_group($oldgroupid);
+
+        // A second group keeps the user above one membership, so the removal path is taken.
+        $settings = singleton_service::get_instance_of_booking_option_settings($option1->id);
+        $this->setUser($student);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        groups_add_member($othergroup->id, $student->id);
+
+        $newgroupid = (int) $DB->get_field('booking_options', 'groupid', ['id' => $option1->id]);
+        $this->assertNotEquals($oldgroupid, $newgroupid, 'Booking must recreate the deleted group.');
+        $this->assertTrue(groups_is_member($newgroupid, $student->id));
+
+        singleton_service::destroy_instance();
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+
+        $this->assertFalse(groups_is_member($newgroupid, $student->id), 'User must be removed from the recreated group.');
+        $this->assertTrue(groups_is_member($othergroup->id, $student->id));
+    }
+
+    /**
+     * H3b: options imported by CSV ('importing') get no group on save, so the groups of the
+     * connected course are created at the first booking. The user books B, then cancels A:
+     * the user must stay member of the group of B.
+     *
+     * @covers \mod_booking\booking_option::create_group
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_imported_options_group_created_at_booking_book_then_cancel(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $standarddata = self::provide_standard_data();
+        $course1 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $course2 = $this->getDataGenerator()->create_course();
+        $bookingmanager = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user();
+
+        $bdata = $standarddata['booking'];
+        $bdata['course'] = $course1->id;
+        $bdata['bookingmanager'] = $bookingmanager->username;
+        $bdata['autoenrol'] = 1;
+        $bdata['addtogroup'] = 1;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $standarddata['option']; // Contains 'importing' => 1, like the CSV import.
+        $option['bookingid'] = $booking->id;
+        $option['courseid'] = $course2->id;
+        $option['enrolmentstatus'] = 2;
+        $option['text'] = 'Session A';
+        $optiona = $plugingenerator->create_option((object) $option);
+        $option['text'] = 'Session B';
+        $optionb = $plugingenerator->create_option((object) $option);
+
+        // Imported options have no group yet.
+        singleton_service::destroy_instance();
+        $this->assertEmpty($DB->get_field('booking_options', 'groupid', ['id' => $optiona->id]));
+
+        $settings = singleton_service::get_instance_of_booking_option_settings($optiona->id);
+        $boa = singleton_service::get_instance_of_booking_option($settings->cmid, $optiona->id);
+        $boa->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        singleton_service::destroy_instance();
+        $bob = singleton_service::get_instance_of_booking_option($settings->cmid, $optionb->id);
+        $bob->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+
+        $groupa = (int) $DB->get_field('booking_options', 'groupid', ['id' => $optiona->id]);
+        $groupb = (int) $DB->get_field('booking_options', 'groupid', ['id' => $optionb->id]);
+        $this->assertTrue(groups_is_member($groupa, $student->id));
+        $this->assertTrue(groups_is_member($groupb, $student->id));
+
+        singleton_service::destroy_instance();
+        $boa = singleton_service::get_instance_of_booking_option($settings->cmid, $optiona->id);
+        $boa->user_delete_response($student->id);
+
+        $this->assertFalse(groups_is_member($groupa, $student->id), 'User must leave the group of A.');
+        $this->assertTrue(groups_is_member($groupb, $student->id), 'User must stay member of the group of B.');
+        $this->assertTrue(is_enrolled(context_course::instance($course2->id), $student->id), 'User must stay enrolled.');
+    }
+
+    /**
+     * H4: a manager enrols a booked user by hand (enrol button) while autoenrol is off.
+     * Cancelling the booking must remove the group membership added by that enrolment.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_manual_enrol_button_without_autoenrol(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $standarddata = self::provide_standard_data();
+        $course1 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $course2 = $this->getDataGenerator()->create_course();
+        $bookingmanager = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user();
+
+        $bdata = $standarddata['booking'];
+        $bdata['course'] = $course1->id;
+        $bdata['bookingmanager'] = $bookingmanager->username;
+        $bdata['autoenrol'] = 0;
+        $bdata['addtogroup'] = 1;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $standarddata['option'];
+        $option['bookingid'] = $booking->id;
+        $option['courseid'] = $course2->id;
+        $option['chooseorcreatecourse'] = 1; // As the option form stores a chosen course.
+        $option['resetgroupid'] = 0;
+        $option['enrolmentstatus'] = 2;
+        $option1 = $plugingenerator->create_option((object) $option);
+        $settings = singleton_service::get_instance_of_booking_option_settings($option1->id);
+
+        $bo = singleton_service::get_instance_of_booking_option($settings->cmid, $option1->id);
+        $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        $bo->enrol_user($student->id, true);
+
+        $groupid = (int) $DB->get_field('booking_options', 'groupid', ['id' => $option1->id]);
+        $this->assertTrue(groups_is_member($groupid, $student->id), 'Enrol button must add the user to the group.');
+
+        singleton_service::destroy_instance();
+        $bo = singleton_service::get_instance_of_booking_option($settings->cmid, $option1->id);
+        $bo->user_delete_response($student->id);
+
+        $this->assertFalse(groups_is_member($groupid, $student->id), 'Cancelling must remove the group membership.');
+    }
+
+    /**
+     * H5 (by design): with "unenrol from group of current course" off, the option group
+     * membership in the current course is kept after cancelling. Documents the configuration cause.
+     *
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_currentcourse_group_kept_when_unenrol_flag_off(): void {
+        $this->setAdminUser();
+        $standarddata = self::provide_standard_data();
+        $course1 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $bookingmanager = $this->getDataGenerator()->create_user();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course1->id);
+
+        $bdata = $standarddata['booking'];
+        $bdata['course'] = $course1->id;
+        $bdata['bookingmanager'] = $bookingmanager->username;
+        $bdata['cancancelbook'] = 1;
+        $bdata['addtogroupofcurrentcourse'] = [MOD_BOOKING_ENROL_INTO_GROUP_OF_BOOKINGOPTION];
+        $bdata['unenrolfromgroupofcurrentcourse'] = 0;
+        $booking = $this->getDataGenerator()->create_module('booking', $bdata);
+
+        /** @var mod_booking_generator $plugingenerator */
+        $plugingenerator = self::getDataGenerator()->get_plugin_generator('mod_booking');
+        $option = $standarddata['option'];
+        $option['bookingid'] = $booking->id;
+        $option['enrolmentstatus'] = 2;
+        $option1 = $plugingenerator->create_option((object) $option);
+        $settings = singleton_service::get_instance_of_booking_option_settings($option1->id);
+
+        $this->setUser($student);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        $group = groups_get_group_by_idnumber($course1->id, MOD_BOOKING_ENROL_GROUPTYPE_SOURCECOURSE . $option1->id);
+        $this->assertNotEmpty($group);
+        $this->assertTrue(groups_is_member($group->id, $student->id));
+
+        singleton_service::destroy_instance();
+        booking_bookit::bookit('option', $settings->id, $student->id);
+        booking_bookit::bookit('option', $settings->id, $student->id);
+
+        $this->assertTrue(groups_is_member($group->id, $student->id), 'By design: membership kept when the flag is off.');
+    }
+
+    /**
+     * The course enrolment made by a booking is handed over to a second booking with the same connected
+     * course: it stays while one of them is active and is removed with the last one, in both orders.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @param string $first the option that is cancelled first
+     * @throws \coding_exception
+     * @throws \dml_exception
+     *
+     * @dataProvider enrolment_handover_provider
+     */
+    public function test_enrolment_removed_with_last_booking_only(string $first): void {
+        $s = $this->setup_session_change_scenario('addtogroup', 'none');
+        $student = $s['student'];
+        $context = context_course::instance($s['groupcourseid']);
+        $second = $first === 'optiona' ? 'optionb' : 'optiona';
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        $this->assertTrue(is_enrolled($context, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s[$first])->user_delete_response($student->id);
+        $this->assertTrue(is_enrolled($context, $student->id), 'The other booking still needs the enrolment.');
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s[$second])->user_delete_response($student->id);
+        $this->assertFalse(is_enrolled($context, $student->id), 'The last booking takes the enrolment with it.');
+        $this->assertEmpty(groups_get_all_groups($s['groupcourseid'], $student->id));
+    }
+
+    /**
+     * Both orders of cancelling two bookings.
+     *
+     * @return array
+     */
+    public static function enrolment_handover_provider(): array {
+        return [
+            'first booking cancelled first' => ['optiona'],
+            'second booking cancelled first' => ['optionb'],
+        ];
+    }
+
+    /**
+     * A user enrolled by hand before booking keeps this enrolment after the last booking was cancelled,
+     * also when two bookings were active in between. A user enrolled by booking is unenrolled as before.
+     *
+     * @covers \mod_booking\booking_option::enrol_user
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_enrolment_from_before_booking_is_kept(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('addtogroup', 'manual');
+        $student = $s['student'];
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key])->user_delete_response($student->id);
+        }
+
+        $this->assertTrue($DB->record_exists('user_enrolments', ['id' => $s['preenrolueid']]));
+        $this->assertEmpty(groups_get_all_groups($s['groupcourseid'], $student->id));
+
+        // The enrol button on an answer that is enrolled already does not change who made the enrolment.
+        $other = $this->getDataGenerator()->create_user();
+        singleton_service::destroy_instance();
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $bo->user_submit_response($other, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        $bo->enrol_user($other->id, true);
+        $this->assertTrue(is_enrolled(context_course::instance($s['groupcourseid']), $other->id));
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona'])->user_delete_response($other->id);
+        $this->assertFalse(is_enrolled(context_course::instance($s['groupcourseid']), $other->id));
+    }
+
+    /**
+     * Two options select the same group of the connected course. The user stays member of it while one
+     * of the bookings is active, and leaves it with the last one.
+     *
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_selected_group_shared_by_two_options(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('selectedgroups', 'none');
+        $student = $s['student'];
+        $shared = $s['selectedgroups'][$s['optiona']];
+        $ownb = $s['selectedgroups'][$s['optionb']];
+        $DB->set_field(
+            'booking_options',
+            'json',
+            json_encode(['addtogroupsofconnectedcourse' => [$shared, $ownb]]),
+            ['id' => $s['optionb']]
+        );
+        cache::make('mod_booking', 'bookingoptionsettings')->delete($s['optionb']);
+
+        foreach (['optiona', 'optionb'] as $key) {
+            singleton_service::destroy_instance();
+            $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s[$key]);
+            $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        }
+        $this->assertTrue(groups_is_member($shared, $student->id));
+        $this->assertTrue(groups_is_member($ownb, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona'])->user_delete_response($student->id);
+        $this->assertTrue(groups_is_member($shared, $student->id), 'The booking of B still adds the shared group.');
+        $this->assertTrue(groups_is_member($ownb, $student->id));
+
+        singleton_service::destroy_instance();
+        singleton_service::get_instance_of_booking_option($s['cmid'], $s['optionb'])->user_delete_response($student->id);
+        $this->assertFalse(groups_is_member($shared, $student->id));
+        $this->assertFalse(groups_is_member($ownb, $student->id));
+        $this->assertFalse(is_enrolled(context_course::instance($s['groupcourseid']), $student->id));
+    }
+
+    /**
+     * The group of the option was deleted and nobody booked since. Cancelling must not fail on the
+     * group id the option still holds, and the user keeps the other groups.
+     *
+     * @covers \mod_booking\booking_option::unenrol_user
+     *
+     * @throws \coding_exception
+     * @throws \dml_exception
+     */
+    public function test_cancel_after_group_of_option_was_deleted(): void {
+        global $DB;
+
+        $s = $this->setup_session_change_scenario('addtogroup', 'none');
+        $student = $s['student'];
+        $othergroup = $this->getDataGenerator()->create_group(['courseid' => $s['groupcourseid']]);
+
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $bo->user_submit_response($student, 0, 0, 0, MOD_BOOKING_VERIFIED);
+        groups_add_member($othergroup->id, $student->id);
+        $secondgroup = $this->getDataGenerator()->create_group(['courseid' => $s['groupcourseid']]);
+        groups_add_member($secondgroup->id, $student->id);
+        groups_delete_group((int) $DB->get_field('booking_options', 'groupid', ['id' => $s['optiona']]));
+
+        singleton_service::destroy_instance();
+        $bo = singleton_service::get_instance_of_booking_option($s['cmid'], $s['optiona']);
+        $this->assertTrue($bo->user_delete_response($student->id));
+        $this->assertTrue(groups_is_member($othergroup->id, $student->id));
     }
 
     /**
