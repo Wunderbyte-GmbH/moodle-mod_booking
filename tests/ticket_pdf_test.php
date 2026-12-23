@@ -161,6 +161,35 @@ final class ticket_pdf_test extends \advanced_testcase {
     }
 
     /**
+     * The helper finds the text in a compressed stream whose last byte is a carriage return.
+     *
+     * Regression test for a flaky failure of test_render_produces_pdf_without_issue: the pattern
+     * of the helper took an optional \r before "\nendstream" away from the stream, so the stream
+     * could not be uncompressed and the text was not found.
+     */
+    public function test_pdf_contains_text_in_stream_ending_with_carriage_return(): void {
+        $name = 'Wunderbyte Sommerfest';
+        $text = mb_convert_encoding($name, 'UTF-16BE', 'UTF-8');
+
+        // A zlib stream ends with the Adler-32 checksum of the uncompressed data, and the last byte
+        // of it is (1 + sum of all bytes) modulo 256 for short data. Every added "A" (65, an odd
+        // number) changes it, so all 256 values are reached within 256 steps.
+        $padding = '';
+        do {
+            $padding .= 'A';
+            $stream = gzcompress($text . $padding);
+        } while (!str_ends_with($stream, "\r") && strlen($padding) < 256);
+        $this->assertStringEndsWith("\r", $stream, 'The test could not build a stream that ends with \r.');
+
+        // Framed like TCPDF does it.
+        $pdf = "%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /Length " . strlen($stream) . " >>\n"
+            . "stream\n" . $stream . "\nendstream\nendobj\n%%EOF";
+
+        $this->assertTrue($this->pdf_contains_text($pdf, $name));
+        $this->assertFalse($this->pdf_contains_text($pdf, 'Winterfest'));
+    }
+
+    /**
      * An unknown template id yields an empty string instead of an exception.
      */
     public function test_render_with_missing_template_is_safe(): void {
