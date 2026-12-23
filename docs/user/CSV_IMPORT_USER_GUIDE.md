@@ -44,6 +44,15 @@ This guide explains how to import or update booking options in bulk using a CSV 
 3. Upload your CSV file and confirm.
 4. The system shows a preview and a result log. Rows with errors are skipped; valid rows are saved.
 
+### Large files
+
+The file is uploaded once and then treated in small portions. A progress bar shows how many rows are done, for the preview ("Checking the file: 200 of 1000 rows") and for the import ("Importing: 200 of 1000 rows"). Files with a thousand rows or more can be imported this way without running into the time limit of the server.
+
+- **Keep the page open** until the import has finished. The browser asks for one portion after the other; when the page is closed or reloaded, the import stops at that point.
+- Every row is saved on its own. If the import is interrupted (connection lost, page closed, server error), a message tells after how many rows it stopped: the rows before this point are imported, the others are not.
+- To finish an interrupted import, upload a file with the missing rows. If your file has the column `identifier`, you can simply upload the whole file again: existing options are updated, not duplicated. Without `identifier`, uploading the whole file again creates the already imported options a second time.
+- A row that cannot be saved is reported with its line number ("Line 57: ...") and does not stop the other rows.
+
 ---
 
 ## 2. File format rules

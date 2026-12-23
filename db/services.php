@@ -308,6 +308,14 @@ $functions = [
         'capabilities' => 'mod/booking:updatebooking',
         'ajax'         => 1,
     ],
+    'mod_booking_import_csv_chunk' => [
+        'classname'    => 'mod_booking\\external\\import_csv_chunk',
+        'methodname'   => 'execute',
+        'description'  => 'Import or preview the next rows of an uploaded CSV file with booking options.',
+        'type'         => 'write',
+        'capabilities' => 'mod/booking:importoptions, mod/booking:updatebooking',
+        'ajax'         => 1,
+    ],
     'mod_booking_rate_option' => [
         'classname'   => 'mod_booking\\external\\rate_option',
         'methodname'  => 'execute',
