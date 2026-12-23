@@ -35,6 +35,7 @@ import Templates from 'core/templates';
 import {getString} from 'core/str';
 import Notification from 'core/notification';
 import Config from 'core/config';
+import {readSlots} from 'mod_booking/slotbooking/calendar_data';
 
 /**
  * Parse a JSON-encoded array from a hidden input value.
@@ -54,18 +55,12 @@ const parseJsonArray = (input) => {
     }
 };
 
-// The move targets: data attribute of the slot-calendar-data element (slotupdate_form::get_calendar_slots()),
-// not a form input, so the dynamic form does not post them back.
-const parseCalendarSlots = (container) => {
-    const element = container.querySelector('[data-region="slotupdate-form"] [data-region="slot-calendar-data"]')
-        || container.querySelector('[data-region="slot-calendar-data"]');
-    try {
-        const parsed = JSON.parse(element?.dataset.slots || '[]');
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-};
+// The move targets: the slot-calendar-data element (slotupdate_form::get_calendar_slots()), not a form
+// input, so the dynamic form does not post them back.
+const parseCalendarSlots = (container) => readSlots(
+    container.querySelector('[data-region="slotupdate-form"] [data-region="slot-calendar-data"]')
+        || container.querySelector('[data-region="slot-calendar-data"]')
+);
 
 /**
  * Current slot keys selected in the form (comma separated hidden input or a <select>).

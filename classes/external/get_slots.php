@@ -26,6 +26,7 @@ declare(strict_types=1);
 
 namespace mod_booking\external;
 
+use context_module;
 use context_system;
 use core_external\external_api;
 use core_external\external_function_parameters;

@@ -23,21 +23,13 @@ import DynamicForm from 'core_form/dynamicform';
 import {get_string as getString} from 'core/str';
 import Notification from 'core/notification';
 import {init as initSlotCalendarPicker} from 'mod_booking/slotCalendarPicker';
+import {readSlots} from 'mod_booking/slotbooking/calendar_data';
 
 const CHECKBOX_PREFIX = 'slot_selection_cb_';
 
-const parseSlots = (jsonInput) => {
-    if (!jsonInput) {
-        return [];
-    }
-
-    try {
-        const parsed = JSON.parse(jsonInput.value || '[]');
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-};
+// The slots come from the slot-calendar-data element (teacherunavailability_form::definition()), not from a
+// form input, so the dynamic form does not post them back.
+const parseSlots = (container) => readSlots(container.querySelector('[data-region="slot-calendar-data"]'));
 
 const getSelectionInput = (container) => {
     return container.querySelector('input[name="slot_selection"]');
@@ -74,7 +66,7 @@ const syncHiddenFromCheckboxes = (container) => {
         return;
     }
 
-    const slots = parseSlots(container.querySelector('input[name="slot_calendar_data"]'));
+    const slots = parseSlots(container);
     const selected = [];
 
     checkboxes.forEach((checkbox) => {
@@ -168,8 +160,7 @@ const setupInteractiveUi = (container) => {
         return;
     }
 
-    const jsonInput = container.querySelector('input[name="slot_calendar_data"]');
-    const slots = parseSlots(jsonInput);
+    const slots = parseSlots(container);
     const calendarRoot = container.querySelector('[data-region="slot-calendar-picker"]');
 
     if (calendarRoot && !calendarRoot.dataset.slotCalendarInitialized) {

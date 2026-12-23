@@ -4362,6 +4362,7 @@ $string['slot_compactcalendar_more'] = 'more';
 $string['slot_compactcalendar_showmonth'] = 'Show the month';
 $string['slot_compactcalendar_showweek'] = 'Show the week';
 $string['slot_custom_duration'] = 'Duration';
+$string['slot_custom_duration_many_choices'] = 'This configuration offers {$a} durations to choose from. Such a long list makes the duration selection hard to use and the booking page slow. Consider a larger duration step or a shorter maximum length.';
 $string['slot_custom_duration_step_minutes'] = 'Slot duration step (minutes)';
 $string['slot_custom_duration_step_minutes_help'] = 'Granularity of the selectable slot length between the minimal and maximal slot length. For example, with a minimum of 15 minutes, a maximum of 30 minutes, and a step of 5 minutes, users can choose a duration of 15, 20, 25 or 30 minutes.';
 $string['slot_custom_max_days'] = 'Max days for one slot';
