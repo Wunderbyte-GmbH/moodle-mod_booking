@@ -1,9 +1,10 @@
+* Test: The new PHPUnit test upgrade_schema_test compares db/install.xml with db/upgrade.php: every table and every field that is not part of the last release (the git tag with the highest plugin version) has to appear in an upgrade step that is not part of that release either. A table that is only added to install.xml exists on new installations, but not on upgraded sites. The check against the release needs the git tags and is skipped without them.
+
 ## Version 10.3.0 (2026122200)
-* New feature: Hook option_purchasable: another plugin can block the purchase of a booking option and give the reason; the option then shows "Currently not bookable" instead of the button (Wunderbyte-GmbH/Wunderbyte-GmbH#2642). Without a plugin that answers the hook nothing changes.
-* New feature: Hook option_cancel_refund: another plugin can take over the refund of all buyers when a booking option is cancelled (Wunderbyte-GmbH/Wunderbyte-GmbH#2650).
-* New feature: Event bookingoption_canceluntil_changed: fired when the effective cancellation deadline or the first start of a booking option changes, also when the change comes from the settings of the booking instance; a nightly task (check_canceluntil) finds changes the save did not see (Wunderbyte-GmbH/Wunderbyte-GmbH#2640). New table booking_canceluntil.
-* Improvement: Booking option form: the context of the option is passed to the shopping cart, so the payment account of an option can be fixed per course (Wunderbyte-GmbH/Wunderbyte-GmbH#2633).
-* Bugfix: The table booking_canceluntil is created on upgrade; it was only part of a new installation.
+* New feature: Hook option_purchasable: another plugin can block the purchase of a booking option and give the reason; the option then shows "Currently not bookable" instead of the button. Without a plugin that answers the hook nothing changes.
+* New feature: Hook option_cancel_refund: another plugin can take over the refund of all buyers when a booking option is cancelled.
+* New feature: Event bookingoption_canceluntil_changed: fired when the effective cancellation deadline or the first start of a booking option changes, also when the change comes from the settings of the booking instance; a nightly task (check_canceluntil) finds changes the save did not see. New table booking_canceluntil.
+* Improvement: Booking option form: the context of the option is passed to the shopping cart, so the payment account of an option can be fixed per course.
 
 ## Version 10.2.4 (2026122100)
 * New feature: Bookings tracker (report2.php): a shopping cart icon next to the last name opens the cashier's desk for this user. When local_shopping_cart is installed, the tables that list users have a new column right after the last name, with the shopping cart icon as header and in every row. A click opens the cashier's desk (cashier.php) of the shopping cart in a new tab, with the user of the row already selected. The column is shown to users with the capability local/shopping_cart:cashier, cannot be sorted and is not part of the download.

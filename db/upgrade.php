@@ -6194,7 +6194,7 @@ function xmldb_booking_upgrade($oldversion) {
 
     if ($oldversion < 2026122200) {
         // Last known cancellation deadline of each booking option, to detect changes
-        // (event bookingoption_canceluntil_changed, Wunderbyte-GmbH/Wunderbyte-GmbH#2640).
+        // (event bookingoption_canceluntil_changed).
         $table = new xmldb_table('booking_canceluntil');
         $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
         $table->add_field('optionid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
