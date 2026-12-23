@@ -23,6 +23,8 @@ import DynamicForm from 'core_form/dynamicform';
 import {showNotification} from 'mod_booking/notifications';
 import {get_string as getString} from 'core/str';
 import Templates from 'core/templates';
+import Ajax from 'core/ajax';
+import Notification from 'core/notification';
 
 const SELECTORS = {
     FORMCONTAINER: '#mbo_csv_import_form',
@@ -166,15 +168,22 @@ const setupTablePagination = (container, rowsperpageLabel = DEFAULTLABELS.rowspe
  */
 const buildPreviewContext = (response) => {
     const columns = (response.columns || []).map(col => ({name: col}));
+    // Rows of an import in chunks already bring their cells, rows of a one-step preview a map column => value.
+    const buildCells = (row) => {
+        if (row.cells) {
+            return row.cells.map(value => ({value}));
+        }
+        return (response.columns || []).map(col => ({
+            value: row.data && row.data[col] !== undefined ? row.data[col] : ''
+        }));
+    };
     const validrows = (response.validrows || []).map(row => ({
         linenumber: row.linenumber,
-        cells: (response.columns || []).map(col => ({value: row.data && row.data[col] !== undefined ? row.data[col] : ''}))
+        cells: buildCells(row),
     }));
     const skippedrows = (response.skippedrows || []).map(row => ({
         linenumber: row.linenumber,
-        cells: (response.columns || []).map(col => ({
-            value: row.data && row.data[col] !== undefined ? row.data[col] : ''
-        })),
+        cells: buildCells(row),
         reason: row.reason || ''
     }));
     return {
@@ -186,6 +195,127 @@ const buildPreviewContext = (response) => {
         hasvalidrows: validrows.length > 0,
         hasskippedrows: skippedrows.length > 0,
     };
+};
+
+/**
+ * Show a progress bar in the given container.
+ *
+ * @param {HTMLElement} container
+ * @returns {Function} update(done, total, stringkey) sets the bar and its label
+ */
+const renderProgress = (container) => {
+    container.innerHTML = '';
+
+    const wrapper = document.createElement('div');
+    wrapper.id = 'mbo_csv_import_progress';
+    wrapper.className = 'mt-3 mb-4';
+
+    const label = document.createElement('div');
+    label.className = 'mb-1';
+    label.setAttribute('aria-live', 'polite');
+
+    const progress = document.createElement('div');
+    progress.className = 'progress';
+    const bar = document.createElement('div');
+    bar.className = 'progress-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    progress.appendChild(bar);
+
+    wrapper.appendChild(label);
+    wrapper.appendChild(progress);
+    container.appendChild(wrapper);
+
+    return async(done, total, stringkey) => {
+        const percent = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 100;
+        bar.style.width = `${percent}%`;
+        bar.setAttribute('aria-valuenow', `${percent}`);
+        try {
+            label.textContent = await getString(stringkey, 'mod_booking', {done, total});
+        } catch (err) {
+            label.textContent = `${done} / ${total}`;
+        }
+    };
+};
+
+/**
+ * Treat an uploaded file chunk by chunk.
+ *
+ * The form submission only stored the file on the server. Every call of the web service treats
+ * the next rows and tells where to go on, so no single request has to last for the whole file.
+ *
+ * @param {object} prepared response of the form submission (iid, total, preview, cmid, dateparseformat)
+ * @param {Function} updateProgress function returned by renderProgress()
+ * @returns {Promise<object>} collected result; "failure" holds the error when a request failed
+ */
+const processChunks = async(prepared, updateProgress) => {
+    const result = {
+        imported: 0,
+        processed: 0,
+        validrows: [],
+        skippedrows: [],
+        lineerrors: [],
+        generalerrors: [],
+        warnings: [],
+        failure: null,
+    };
+    const progresskey = prepared.preview ? 'importpreviewprogress' : 'importprogress';
+    let offset = 0;
+    let done = false;
+
+    await updateProgress(0, prepared.total, progresskey);
+
+    while (!done) {
+        let chunk;
+        try {
+            chunk = await Ajax.call([{
+                methodname: 'mod_booking_import_csv_chunk',
+                args: {
+                    cmid: prepared.cmid,
+                    iid: prepared.iid,
+                    offset,
+                    preview: !!prepared.preview,
+                    dateparseformat: prepared.dateparseformat,
+                },
+            }])[0];
+        } catch (err) {
+            // No retry: rows of the failed request might be saved already and would be imported twice.
+            result.failure = err;
+            break;
+        }
+
+        result.imported += chunk.imported;
+        result.processed = chunk.nextoffset;
+        result.validrows.push(...chunk.validrows);
+        result.skippedrows.push(...chunk.skippedrows);
+        result.lineerrors.push(...chunk.lineerrors);
+        result.generalerrors.push(...chunk.generalerrors);
+        result.warnings.push(...chunk.warnings);
+
+        offset = chunk.nextoffset;
+        done = chunk.done;
+        await updateProgress(Math.min(offset, prepared.total), prepared.total, progresskey);
+    }
+
+    return result;
+};
+
+/**
+ * Readable text of a failed request. A request that died on the server (timeout) brings no message.
+ *
+ * @param {object} err
+ * @returns {string}
+ */
+const getFailureMessage = (err) => {
+    const message = err && (err.message || err.error);
+    if (!message) {
+        return '';
+    }
+    // The text ends up in the HTML of a notification.
+    const escaper = document.createElement('div');
+    escaper.textContent = `${message}`.trim().replace(/[.:]?$/, '.');
+    return escaper.innerHTML;
 };
 
 /**
@@ -266,6 +396,187 @@ export const init = () => {
         resetUploadActionState();
     });
 
+    /**
+     * Show the preview tables with the buttons to go back or to upload.
+     *
+     * @param {object} response
+     */
+    const showPreviewResult = (response) => {
+        const errors = response.errors;
+        if (errors && errors.generalerrors) {
+            errors.generalerrors.forEach(
+                (error) => showNotification(error, 'danger', false));
+        }
+
+        const templateContext = buildPreviewContext(response);
+        const renderPreview = async() => {
+            const {html, js} = await Templates.renderForPromise('mod_booking/importer/csvpreview', templateContext);
+            Templates.replaceNodeContents(previewContainer, html, js);
+            const labels = await getPreviewActionLabels();
+            setupTablePagination(previewContainer, labels.rowsperpage);
+            const submitButton = formContainer.querySelector(SELECTORS.SUBMITBUTTON);
+            if (!submitButton) {
+                return;
+            }
+
+            const actionButtons = renderPreviewActions({
+                formContainer,
+                previewContainer,
+                labels,
+                onBack: () => {
+                    clearPreview();
+                },
+                onUpload: () => {
+                    if (state.uploadInProgress) {
+                        return;
+                    }
+
+                    state.uploadInProgress = true;
+                    if (state.uploadActionButton) {
+                        state.uploadActionButton.disabled = true;
+                    }
+                    if (state.backActionButton) {
+                        state.backActionButton.disabled = true;
+                    }
+
+                    submitButton.click();
+                }
+            });
+
+            if (actionButtons) {
+                state.backActionButton = actionButtons.backButton;
+                state.uploadActionButton = actionButtons.confirmSubmitButton;
+            }
+
+            setFormVisibility(false);
+            previewContainer.scrollIntoView({behavior: 'smooth', block: 'start'});
+        };
+
+        renderPreview().catch(err => {
+            resetUploadActionState();
+            // eslint-disable-next-line no-console
+            console.error(err);
+        });
+    };
+
+    /**
+     * Show the result of an import: reload the form and show notifications.
+     *
+     * @param {object} response
+     */
+    const showImportResult = (response) => {
+        // Normal import: clear any previous preview, reload form, show result notifications.
+        clearPreview();
+
+        const errors = response.errors;
+
+        dynamicForm.load({
+            id: response.id,
+            cmid: response.cmid,
+            settingscallback: response.settingscallback,
+            previewcallback: response.previewcallback,
+        });
+
+        // Display errors notifications if defined.
+        if (errors != [] && errors !== undefined) {
+            if (errors.warnings !== undefined && errors.warnings != []) {
+                errors.warnings.forEach(
+                    (warning) => showNotification(warning, "warning", false));
+            }
+            if (errors.lineerrors !== undefined) {
+                errors.lineerrors.forEach(
+                    (error) => showNotification(error, "danger", false));
+            }
+            if (errors.generalerrors !== undefined) {
+                errors.generalerrors.forEach(
+                    (error) => showNotification(error, "danger", false));
+            }
+        }
+
+        // Display general success status.
+        if (response.interrupted) {
+            // The notification about the interruption already says how far the import got.
+            return;
+        }
+        if (response.success == 1) {
+
+            getString('importsuccess', 'mod_booking', response.numberofsuccessfullyupdatedrecords).then(message => {
+                showNotification(message, 'success', false);
+                return;
+            }).catch(err => {
+                // eslint-disable-next-line no-console
+                console.error(err);
+            });
+            if (response.callbackresponse !== null && response.callbackresponse !== undefined
+                    && response.callbackresponse.message !== null) {
+                showNotification(response.callbackresponse.message, 'success', false);
+            }
+        } else {
+            getString('importfailed', 'mod_booking').then(message => {
+                showNotification(message, 'danger', false);
+                return;
+            }).catch(err => {
+                // eslint-disable-next-line no-console
+                console.error(err);
+            });
+        }
+    };
+
+    /**
+     * The file is stored on the server: treat it in chunks, then show the result.
+     *
+     * @param {object} prepared response of the form submission
+     */
+    const runChunked = async(prepared) => {
+        if (prepared.success != 1) {
+            // The file itself cannot be used (empty, wrong delimiter, missing column). Nothing to treat.
+            const errors = prepared.errors || {};
+            showImportResult({...prepared, success: 0, errors: {generalerrors: errors.generalerrors || []}});
+            return;
+        }
+
+        // No second submission while the rows are treated.
+        setFormVisibility(false);
+        const updateProgress = renderProgress(previewContainer);
+        const result = await processChunks(prepared, updateProgress);
+
+        if (result.failure) {
+            const key = prepared.preview ? 'importpreviewinterrupted' : 'importinterrupted';
+            const message = await getString(key, 'mod_booking', {
+                done: result.processed,
+                total: prepared.total,
+                message: getFailureMessage(result.failure),
+            });
+            showNotification(message, 'danger', false);
+            if (prepared.preview) {
+                // Nothing was saved, so there is nothing to report: back to the form.
+                clearPreview();
+                return;
+            }
+        }
+
+        if (prepared.preview) {
+            showPreviewResult({
+                columns: prepared.columns,
+                validrows: result.validrows,
+                skippedrows: result.skippedrows,
+            });
+            return;
+        }
+
+        showImportResult({
+            ...prepared,
+            success: result.imported > 0 ? 1 : 0,
+            interrupted: !!result.failure,
+            numberofsuccessfullyupdatedrecords: result.imported,
+            errors: {
+                warnings: result.warnings,
+                lineerrors: result.lineerrors,
+                generalerrors: result.generalerrors,
+            },
+        });
+    };
+
     // If a user imports an element, trigger treatment of input.
     dynamicForm.addEventListener(dynamicForm.events.FORM_SUBMITTED, (e) => {
         e.preventDefault();
@@ -280,120 +591,16 @@ export const init = () => {
             previewField.value = '0';
         }
 
-        if (response.preview) {
-            // Preview mode: render the preview table without reloading the form.
-            const errors = response.errors;
-            if (errors && errors.generalerrors) {
-                errors.generalerrors.forEach(
-                    (error) => showNotification(error, 'danger', false));
-            }
-
-            const templateContext = buildPreviewContext(response);
-            const renderPreview = async() => {
-                const {html, js} = await Templates.renderForPromise('mod_booking/importer/csvpreview', templateContext);
-                Templates.replaceNodeContents(previewContainer, html, js);
-                const labels = await getPreviewActionLabels();
-                setupTablePagination(previewContainer, labels.rowsperpage);
-                const submitButton = formContainer.querySelector(SELECTORS.SUBMITBUTTON);
-                if (!submitButton) {
-                    return;
-                }
-
-                const actionButtons = renderPreviewActions({
-                    formContainer,
-                    previewContainer,
-                    labels,
-                    onBack: () => {
-                        clearPreview();
-                    },
-                    onUpload: () => {
-                        if (state.uploadInProgress) {
-                            return;
-                        }
-
-                        state.uploadInProgress = true;
-                        if (state.uploadActionButton) {
-                            state.uploadActionButton.disabled = true;
-                        }
-                        if (state.backActionButton) {
-                            state.backActionButton.disabled = true;
-                        }
-
-                        submitButton.click();
-                    }
-                });
-
-                if (actionButtons) {
-                    state.backActionButton = actionButtons.backButton;
-                    state.uploadActionButton = actionButtons.confirmSubmitButton;
-                }
-
-                setFormVisibility(false);
-                previewContainer.scrollIntoView({behavior: 'smooth', block: 'start'});
-            };
-
-            renderPreview().catch(err => {
-                resetUploadActionState();
-                // eslint-disable-next-line no-console
-                console.error(err);
+        if (response.chunked) {
+            runChunked(response).catch(err => {
+                clearPreview();
+                Notification.exception(err);
             });
-
+        } else if (response.preview) {
+            // Preview in one step: render the preview table without reloading the form.
+            showPreviewResult(response);
         } else {
-            // Normal import: clear any previous preview, reload form, show result notifications.
-            clearPreview();
-
-            const errors = response.errors;
-
-            dynamicForm.load({
-                id: response.id,
-                cmid: response.cmid,
-                settingscallback: response.settingscallback,
-                previewcallback: response.previewcallback,
-            });
-
-            // Display errors notifications if defined.
-            if (errors != [] && errors !== undefined) {
-
-                // eslint-disable-next-line no-console
-                console.log("errors.warnings: ", errors.warnings);
-
-                if (errors.warnings !== undefined && errors.warnings != []) {
-                    errors.warnings.forEach(
-                        (warning) => showNotification(warning, "warning", false));
-                }
-                if (errors.lineerrors !== undefined) {
-                    errors.lineerrors.forEach(
-                        (error) => showNotification(error, "danger", false));
-                }
-                if (errors.generalerrors !== undefined) {
-                    errors.generalerrors.forEach(
-                        (error) => showNotification(error, "danger", false));
-                }
-            }
-
-            // Display general success status.
-            if (response.success == 1) {
-
-                getString('importsuccess', 'mod_booking', response.numberofsuccessfullyupdatedrecords).then(message => {
-                    showNotification(message, 'success', false);
-                    return;
-                }).catch(err => {
-                    // eslint-disable-next-line no-console
-                    console.error(err);
-                });
-                if (response.callbackresponse !== null && response.callbackresponse !== undefined
-                        && response.callbackresponse.message !== null) {
-                    showNotification(response.callbackresponse.message, 'success', false);
-                }
-            } else {
-                getString('importfailed', 'mod_booking').then(message => {
-                    showNotification(message, 'danger', false);
-                    return;
-                }).catch(err => {
-                    // eslint-disable-next-line no-console
-                    console.error(err);
-                });
-            }
+            showImportResult(response);
         }
     });
 

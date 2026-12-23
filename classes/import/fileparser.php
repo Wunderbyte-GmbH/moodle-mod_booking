@@ -24,6 +24,7 @@
 
 namespace mod_booking\import;
 
+use core_php_time_limit;
 use csv_import_reader;
 use DateTime;
 use Exception;
@@ -45,6 +46,16 @@ require_once($CFG->libdir . "/csvlib.class.php");
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class fileparser {
+    /**
+     * @var int Maximum number of rows one call of process_csv_chunk() treats.
+     */
+    public const CHUNK_MAXROWS = 100;
+
+    /**
+     * @var int Seconds after which process_csv_chunk() starts no further row.
+     */
+    public const CHUNK_MAXSECONDS = 10;
+
     /**
      * @var string
      */
@@ -175,6 +186,8 @@ class fileparser {
      * @throws \dml_exception
      */
     public function process_csv_data($content) {
+        // The whole file is treated in this one request: do not stop at the default time limit of PHP.
+        core_php_time_limit::raise();
         $data = [];
         $iid = csv_import_reader::get_new_iid($this->pluginname);
         if (empty($iid)) {
@@ -273,6 +286,8 @@ class fileparser {
      * @return array
      */
     public function preview_csv_data($content): array {
+        // The whole file is treated in this one request: do not stop at the default time limit of PHP.
+        core_php_time_limit::raise();
         $iid = csv_import_reader::get_new_iid($this->pluginname);
         if (empty($iid)) {
             $this->errors[] = "Could not get new import id.";
@@ -350,6 +365,188 @@ class fileparser {
         }
 
         return $this->exit_preview_records($cir, $validrows, $skippedrows);
+    }
+
+    /**
+     * First step of an import in chunks: parses the CSV content, checks its columns and keeps it on the server.
+     *
+     * No row is treated here. csv_import_reader stores the parsed content in a temporary file of the
+     * current user. The returned import id (iid) leads back to this file, so that the rows can be
+     * treated by several short requests, see process_csv_chunk().
+     *
+     * @param string $content raw CSV content
+     * @return array with the keys success (1 or 0), iid, total (number of data rows), columns and errors
+     */
+    public function prepare_csv_data(string $content): array {
+        $result = [
+            'success' => 0,
+            'iid' => 0,
+            'total' => 0,
+            'columns' => [],
+            'errors' => [],
+        ];
+
+        $iid = csv_import_reader::get_new_iid($this->pluginname);
+        $cir = new csv_import_reader($iid, $this->pluginname);
+        $readcount = $cir->load_csv_content($content, $this->encoding, $this->delimiter, null, $this->enclosure);
+
+        if (empty($readcount)) {
+            $this->errors[] = $cir->get_error();
+        } else if (($fieldnames = $cir->get_columns()) == false) {
+            $this->errors[] = $cir->get_error();
+            $this->errors[] = get_string('checkdelimiteroremptycontent', 'mod_booking');
+        } else {
+            $this->fieldnames = $fieldnames;
+            $fieldnameerror = $this->validate_fieldnames();
+            if (!empty($fieldnameerror)) {
+                $this->errors[] = $fieldnameerror;
+            }
+        }
+
+        if ($this->errors !== []) {
+            // Nothing will be imported from this file, so it is not kept.
+            $cir->cleanup();
+            $cir->close();
+            $result['errors']['generalerrors'] = $this->errors;
+            return $result;
+        }
+
+        $cir->close();
+        $result['success'] = 1;
+        $result['iid'] = (int)$iid;
+        // The first line holds the column names.
+        $result['total'] = $readcount - 1;
+        $result['columns'] = $this->fieldnames;
+        return $result;
+    }
+
+    /**
+     * Treats the next rows of a CSV file that was stored with prepare_csv_data().
+     *
+     * Starts at the data row $offset (0 is the first row after the column names) and stops when the
+     * file ends, after $maxrows rows or when $maxseconds have passed, whatever comes first. The caller
+     * goes on with the returned nextoffset until done is true. Then the temporary file is removed.
+     *
+     * Every row is saved on its own, there is no transaction around the chunk: a request that fails
+     * leaves the rows before it imported.
+     *
+     * @param int $iid import id returned by prepare_csv_data()
+     * @param int $offset number of data rows to skip
+     * @param bool $preview true to roll back every row after it was saved (dry run)
+     * @param int $maxrows maximum number of rows to treat in this call
+     * @param int $maxseconds no further row is started after this number of seconds
+     * @return array with the keys done, nextoffset, processed, imported, validrows, skippedrows,
+     *               lineerrors, generalerrors and warnings
+     */
+    public function process_csv_chunk(
+        int $iid,
+        int $offset,
+        bool $preview = false,
+        int $maxrows = self::CHUNK_MAXROWS,
+        int $maxseconds = self::CHUNK_MAXSECONDS
+    ): array {
+        // A single row can be slow (recurring options, mails). The time budget only decides whether
+        // another row is started, so the limit of PHP has to leave room for the last one.
+        core_php_time_limit::raise($maxseconds + 300);
+
+        $cir = new csv_import_reader($iid, $this->pluginname);
+        $fieldnames = $cir->get_columns();
+        if ($fieldnames == false) {
+            // The file is gone (already finished, cleaned up) or belongs to another user.
+            throw new moodle_exception('importfilenotfound', 'mod_booking');
+        }
+        $this->fieldnames = $fieldnames;
+
+        $cir->init();
+        for ($i = 0; $i < $offset; $i++) {
+            if ($cir->next() === false) {
+                break;
+            }
+        }
+
+        $validrows = [];
+        $skippedrows = [];
+        $processed = 0;
+        $imported = 0;
+        $done = true;
+        // Real time on purpose: the budget protects the request, it has nothing to do with a mocked clock.
+        $starttime = microtime(true);
+
+        while ($line = $cir->next()) {
+            if ($processed >= $maxrows || ($processed > 0 && (microtime(true) - $starttime) >= $maxseconds)) {
+                // This row is read again by the next call, because the calls work with offsets.
+                $done = false;
+                break;
+            }
+
+            // Line 1 of the file holds the column names.
+            $linenumber = $offset + $processed + 2;
+            $processed++;
+
+            $csvrecord = array_combine($fieldnames, $line);
+            // Only the columns of the file are shown in the preview, not the values added by the server.
+            $cells = array_map(fn($value) => (string)$value, array_values($line));
+
+            // Add static values from settings.
+            foreach ($this->settings->columnswithvalues as $key => $value) {
+                $csvrecord[$key] = $value;
+            }
+
+            $errorsbefore = count($this->csverrors);
+            if (!$this->validate_data($csvrecord, $line)) {
+                $reason = strip_tags(implode(' ', array_slice($this->csverrors, $errorsbefore)));
+                $skippedrows[] = ['linenumber' => $linenumber, 'cells' => $cells, 'reason' => $reason];
+                continue;
+            }
+
+            $data = $csvrecord;
+            // Add the dateformat from settings to data so it can be used in date parsing.
+            if (!empty($this->settings->dateformat)) {
+                $data['dateparseformat'] = $this->settings->dateformat;
+            }
+
+            $callbackresponse = $this->execute_callback($data, $preview);
+            if ($callbackresponse['success'] == 0) {
+                $skippedrows[] = [
+                    'linenumber' => $linenumber,
+                    'cells' => $cells,
+                    'reason' => $callbackresponse['message'],
+                ];
+                // The message of the exception alone does not tell which of many rows failed.
+                $this->errors[] = get_string(
+                    'importlineerror',
+                    'mod_booking',
+                    (object)['line' => $linenumber, 'message' => $callbackresponse['message']]
+                );
+                continue;
+            }
+
+            $imported++;
+            $validrows[] = ['linenumber' => $linenumber, 'cells' => $cells];
+        }
+
+        if ($done) {
+            // Only the file of this import: the user might run another import in a second tab.
+            $cir->cleanup();
+        }
+        $cir->close();
+
+        if (!$preview && $imported > 0) {
+            $this->trigger_records_imported_event($imported);
+        }
+
+        return [
+            'done' => $done,
+            'nextoffset' => $offset + $processed,
+            'processed' => $processed,
+            'imported' => $imported,
+            // The rows themselves are only needed to show the preview.
+            'validrows' => $preview ? $validrows : [],
+            'skippedrows' => $preview ? $skippedrows : [],
+            'lineerrors' => $this->csverrors,
+            'generalerrors' => $this->errors,
+            'warnings' => $this->csvwarnings,
+        ];
     }
 
     /**

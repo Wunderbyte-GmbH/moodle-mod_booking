@@ -62,7 +62,79 @@ class bookingoptionsimporter {
     }
 
     /**
+     * First step of the import in chunks: checks the CSV file and keeps it on the server.
+     *
+     * The import form calls this for the preview and for the import itself. No row is treated here.
+     * The page then asks for the rows chunk by chunk (web service mod_booking_import_csv_chunk), so
+     * that a large file does not have to be treated within the time limit of a single request.
+     *
+     * @param stdClass $data ajaxdata from import form
+     * @param string $content raw CSV content
+     * @return array result of fileparser::prepare_csv_data() plus what the page needs for the chunks
+     */
+    public static function prepare_bookingoptions_csv_import(stdClass $data, string $content): array {
+        $settings = self::define_settings(
+            self::define_bookingoption_columns(),
+            self::get_callbackfunction(),
+            true,
+            $data->delimiter_name,
+            $data->encoding,
+            $data->dateparseformat,
+        );
+
+        $parser = new fileparser($settings);
+        $result = $parser->prepare_csv_data($content);
+
+        $result['chunked'] = true;
+        $result['preview'] = !empty($data->previewmode);
+        $result['dateparseformat'] = $data->dateparseformat;
+        return $result;
+    }
+
+    /**
+     * Treats the next rows of a CSV file stored by prepare_bookingoptions_csv_import().
+     *
+     * Delimiter and encoding are not needed any more: the stored file is already normalised.
+     *
+     * @param int $cmid course module id of the booking instance
+     * @param int $iid import id returned by prepare_bookingoptions_csv_import()
+     * @param int $offset number of data rows that were already treated
+     * @param bool $preview true for a dry run that saves nothing
+     * @param string $dateparseformat date format of the file
+     * @param int $maxrows maximum number of rows to treat in this call
+     * @param int $maxseconds no further row is started after this number of seconds
+     * @return array see fileparser::process_csv_chunk()
+     */
+    public static function process_bookingoptions_csv_chunk(
+        int $cmid,
+        int $iid,
+        int $offset,
+        bool $preview,
+        string $dateparseformat,
+        int $maxrows = fileparser::CHUNK_MAXROWS,
+        int $maxseconds = fileparser::CHUNK_MAXSECONDS
+    ): array {
+        $settings = self::define_settings(
+            self::define_bookingoption_columns(),
+            self::get_callbackfunction(),
+            true,
+            null,
+            null,
+            $dateparseformat,
+        );
+
+        // Every entry should have this value here.
+        $settings->set_columnswithvalues(['cmid' => $cmid]);
+
+        $parser = new fileparser($settings);
+        return $parser->process_csv_chunk($iid, $offset, $preview, $maxrows, $maxseconds);
+    }
+
+    /**
      * Return ajax formdata.
+     *
+     * Both buttons of the form (preview and upload) only prepare the file, the rows are treated in
+     * chunks afterwards. The key previewcallback makes the form show the preview button.
      *
      * @return array formdata for filepicker
      *
@@ -70,8 +142,8 @@ class bookingoptionsimporter {
     public static function return_ajaxformdata(): array {
         $ajaxformdata = [
             'id' => 'mbo_csv_import_form',
-            'settingscallback' => 'mod_booking\importer\bookingoptionsimporter::execute_bookingoptions_csv_import',
-            'previewcallback' => 'mod_booking\importer\bookingoptionsimporter::execute_bookingoptions_csv_import_preview',
+            'settingscallback' => 'mod_booking\\importer\\bookingoptionsimporter::prepare_bookingoptions_csv_import',
+            'previewcallback' => 'mod_booking\\importer\\bookingoptionsimporter::prepare_bookingoptions_csv_import',
         ];
         return $ajaxformdata;
     }
