@@ -3165,6 +3165,7 @@ $string['optionlabel'] = 'Label';
 $string['optionmenu'] = 'This booking option';
 $string['optionmoved'] = 'Bookingoption moved';
 $string['optionnoimage'] = 'No image';
+$string['optionnotshown'] = 'This booking option is not available.';
 $string['optionparent'] = 'Parent';
 $string['optionsdownloadfields'] = 'Booking options overview - Download (CSV, XLSX...)';
 $string['optionsfield'] = 'Booking option field';

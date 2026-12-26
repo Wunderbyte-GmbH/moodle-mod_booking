@@ -542,6 +542,34 @@ class booking_option {
     }
 
     /**
+     * Whether a booking option may be shown to a user at all, see the hook restrict_options.
+     *
+     * This is the rule of the lists for a single option. Who has booked it (also waiting list and reservation) can
+     * always see it. The other access rules, like {@see self::can_view_option_details()}, apply in addition.
+     *
+     * @param int $optionid
+     * @param int $userid User who looks at the option, 0 for a visitor who is not logged in.
+     * @return bool
+     */
+    public static function is_shown_to_user(int $optionid, int $userid): bool {
+        global $DB;
+        [$restriction, $params] = booking::get_options_restriction($userid);
+        if ($restriction === '') {
+            return true;
+        }
+        $sql = "SELECT 1 FROM {booking_options} WHERE id = :restrictedoptionid AND $restriction";
+        if ($DB->record_exists_sql($sql, $params + ['restrictedoptionid' => $optionid])) {
+            return true;
+        }
+        $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
+        if ($userid <= 0 || empty($settings->id)) {
+            return false;
+        }
+        $answers = singleton_service::get_instance_of_booking_answers($settings);
+        return $answers->user_status($userid) <= MOD_BOOKING_STATUSPARAM_RESERVED;
+    }
+
+    /**
      * Return if user can rate.
      *
      * @return bool

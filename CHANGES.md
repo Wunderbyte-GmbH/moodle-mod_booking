@@ -1,3 +1,4 @@
+* New feature: Hook restrict_options: another plugin can restrict which booking options are shown to a user, e.g. only those of published providers. The answer is a condition in the SQL of the list, so it applies to all lists and shortcodes without a query per option. It also applies to the page of a booking option (optionview.php), its description and the global search. The own bookings of a user stay visible. Without a plugin that answers the hook nothing changes.
 * Test: The new PHPUnit test upgrade_schema_test compares db/install.xml with db/upgrade.php: every table and every field that is not part of the last release (the git tag with the highest plugin version) has to appear in an upgrade step that is not part of that release either. A table that is only added to install.xml exists on new installations, but not on upgraded sites. The check against the release needs the git tags and is skipped without them.
 
 ## Version 10.3.0 (2026122200)

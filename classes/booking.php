@@ -27,11 +27,14 @@ namespace mod_booking;
 use mod_booking\local\bookingstracker\responses_url;
 use cache_helper;
 use context_module;
+use core\di;
+use core\hook\manager as hook_manager;
 use course_modinfo;
 use html_writer;
 use local_entities\local\entities\entitydate;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\customfield\booking_handler;
+use mod_booking\hook\restrict_options;
 use mod_booking\local\autocreateoption;
 use mod_booking\local\modechecker;
 use mod_booking\local\slotbooking\slot_availability;
@@ -1228,7 +1231,7 @@ class booking {
         int $teacherid = 0
     ) {
 
-        global $DB;
+        global $DB, $USER;
 
         $columns = $DB->get_columns('booking_options', true);
 
@@ -1424,7 +1427,29 @@ class booking {
             $where .= " AND " . $additionalwhere;
         }
 
+        // Other plugins can restrict which options are listed. Not for one precise record (see above) and not for the
+        // options a user has booked: these stay visible to her.
+        if (empty($wherearray['id']) && $userid === null) {
+            [$restriction, $restrictionparams] = self::get_options_restriction((int)$USER->id);
+            if ($restriction !== '') {
+                $where .= " AND " . $restriction;
+                $params = array_merge($params, $restrictionparams);
+            }
+        }
+
         return [$fields, $from, $where, $params, $filter];
+    }
+
+    /**
+     * Which booking options may be shown to a user, asked through the hook restrict_options.
+     *
+     * @param int $userid User who looks at the options, 0 for a visitor who is not logged in.
+     * @return array Condition on the columns of {booking_options} (empty if nothing is restricted) and its parameters.
+     */
+    public static function get_options_restriction(int $userid): array {
+        $hook = new restrict_options($userid);
+        di::get(hook_manager::class)->dispatch($hook);
+        return [$hook->get_sql(), $hook->get_params()];
     }
 
     /**
