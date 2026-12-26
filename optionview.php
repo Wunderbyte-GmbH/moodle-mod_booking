@@ -101,6 +101,22 @@ if ($forcelogin) {
     bo_info::force_real_login($loginreturnurl);
 }
 
+// Another plugin can keep the option from being shown, e.g. while its provider is not published. The page then tells
+// nothing about it, not even the title.
+if (!booking_option::is_shown_to_user($optionid, isguestuser() ? 0 : (int)$USER->id)) {
+    $PAGE->set_title(get_string('optionnotshown', 'mod_booking'));
+    $PAGE->set_pagelayout('base');
+    header('HTTP/1.1 404 Not Found');
+    echo $OUTPUT->header();
+    echo $OUTPUT->notification(get_string('optionnotshown', 'mod_booking'), \core\output\notification::NOTIFY_INFO, false);
+    if (!isloggedin() || isguestuser()) {
+        // Who may see it, e.g. because of a booking, gets there by logging in.
+        echo html_writer::link(new moodle_url($url, ['forcelogin' => 1]), get_string('login'), ['class' => 'btn btn-secondary']);
+    }
+    echo $OUTPUT->footer();
+    exit;
+}
+
 $booking = singleton_service::get_instance_of_booking_by_cmid($cmid);
 $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
 $ba = singleton_service::get_instance_of_booking_answers($settings);

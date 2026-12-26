@@ -3179,6 +3179,7 @@ $string['optionlabel'] = 'Bezeichnung';
 $string['optionmenu'] = 'Diese Buchungsoption';
 $string['optionmoved'] = 'Buchungsoption verschoben';
 $string['optionnoimage'] = 'Kein Bild';
+$string['optionnotshown'] = 'Diese Buchungsoption ist nicht verfügbar.';
 $string['optionparent'] = 'Übergeordnetes Element';
 $string['optionsdownloadfields'] = 'Buchungsübersicht - Download (CSV, XLSX...)';
 $string['optionsfield'] = 'Buchungsoptionsfeld';
