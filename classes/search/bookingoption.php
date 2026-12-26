@@ -29,6 +29,7 @@ use context_module;
 use core_search\document;
 use core_search\document_factory;
 use core_search\manager;
+use mod_booking\booking_option;
 use mod_booking\local\search\optioncontent;
 use mod_booking\local\search\searchconfig;
 use moodle_url;
@@ -133,6 +134,8 @@ class bookingoption extends \core_search\base_mod {
      * @return int
      */
     public function check_access($id) {
+        global $USER;
+
         if (isguestuser() || !isloggedin()) {
             return manager::ACCESS_DENIED;
         }
@@ -155,6 +158,11 @@ class bookingoption extends \core_search\base_mod {
         }
 
         if (!empty($record->invisible) && !has_capability('mod/booking:canseeinvisibleoptions', $context)) {
+            return manager::ACCESS_DENIED;
+        }
+
+        // Another plugin can keep the option from being shown.
+        if (!booking_option::is_shown_to_user((int)$record->id, (int)$USER->id)) {
             return manager::ACCESS_DENIED;
         }
 
