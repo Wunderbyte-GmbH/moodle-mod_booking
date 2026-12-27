@@ -35,7 +35,6 @@ use mod_booking\booking_option;
 use mod_booking\output\bookingoption_description;
 use mod_booking\permissions;
 use mod_booking\singleton_service;
-use moodle_exception;
 
 /**
  * External Service for get booking option description.
@@ -67,8 +66,6 @@ class get_booking_option_description extends external_api {
      * @return array
      */
     public static function execute(int $optionid, int $userid): array {
-        global $USER;
-
         $params = self::validate_parameters(
             self::execute_parameters(),
             ['optionid' => $optionid, 'userid' => $userid]
@@ -82,9 +79,7 @@ class get_booking_option_description extends external_api {
         // status) needs the book for others (or cashier) rights.
         \mod_booking\form\condition\customform_form::require_userid_access($params['userid'], $params['optionid']);
 
-        if (!booking_option::is_shown_to_user($params['optionid'], isguestuser() ? 0 : (int)$USER->id)) {
-            throw new moodle_exception('optionnotshown', 'mod_booking');
-        }
+        booking_option::require_shown($params['optionid']);
 
         $booking = singleton_service::get_instance_of_booking_by_optionid($optionid);
 

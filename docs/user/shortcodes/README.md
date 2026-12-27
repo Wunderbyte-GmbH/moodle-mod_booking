@@ -270,7 +270,7 @@ If an option is missing from one list only, the arguments of this shortcode excl
 1. The option is set to [invisible](../booking-option/01-general.md#7-visibility).
 2. Another plugin hides it. Plugins can restrict which booking options a user sees, e.g. a marketplace that only shows the options of published providers. *Site administration → Development → Hooks overview* names the plugins that do so, next to the hook `mod_booking\hook\restrict_options`. The reason is then found in that plugin, not in Booking.
 
-Such a restriction applies to all lists, to the page of the option, to its description and to the global search. No argument of a shortcode can switch it off. Users still see the options they have booked themselves.
+Such a restriction applies to all lists, to the page of the option (also in the Moodle app), to its description, to the shortcode `[bookingoptionview]` and to the global search. No argument of a shortcode can switch it off. Users still see the options they have booked themselves.
 
 `onlyfilterforcolumns` and similar arguments of other plugins do not hide anything. They only choose which filters are offered above a list.
 

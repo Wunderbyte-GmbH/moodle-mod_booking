@@ -32,6 +32,7 @@ use mod_booking\bo_availability\bo_info;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\booking;
 use mod_booking\booking_bookit;
+use mod_booking\booking_option;
 use mod_booking\local\connectedcourse;
 use mod_booking\local\mobile\customformstore;
 use mod_booking\local\mobile\mobileformbuilder;
@@ -126,6 +127,9 @@ class mobile {
         if (empty($args['optionid'])) {
             throw new moodle_exception('nooptionid', 'mod_booking');
         }
+
+        // Another plugin can keep the option from being shown.
+        booking_option::require_shown((int)$args['optionid']);
 
         $settings = singleton_service::get_instance_of_booking_option_settings($args['optionid']);
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_cmid($settings->cmid);

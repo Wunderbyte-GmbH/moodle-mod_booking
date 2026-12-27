@@ -570,6 +570,19 @@ class booking_option {
     }
 
     /**
+     * Stops when a booking option may not be shown to the current user, see {@see self::is_shown_to_user()}.
+     *
+     * @param int $optionid
+     * @throws moodle_exception
+     */
+    public static function require_shown(int $optionid): void {
+        global $USER;
+        if (!self::is_shown_to_user($optionid, isguestuser() ? 0 : (int)$USER->id)) {
+            throw new moodle_exception('optionnotshown', 'mod_booking');
+        }
+    }
+
+    /**
      * Return if user can rate.
      *
      * @return bool

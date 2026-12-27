@@ -738,6 +738,16 @@ class shortcodes {
             return $error['warning'] . get_string('shortcode:error', 'mod_booking');
         }
 
+        // Another plugin can keep an option from being shown. Further options are left out silently.
+        $viewerid = isguestuser() ? 0 : (int)$USER->id;
+        if (!booking_option::is_shown_to_user($optionid, $viewerid)) {
+            return $error['warning'] . get_string('optionnotshown', 'mod_booking');
+        }
+        $additionaloptionids = array_values(array_filter(
+            $additionaloptionids,
+            fn(int $id): bool => booking_option::is_shown_to_user($id, $viewerid)
+        ));
+
         // All option ids must share the same slot_type (e.g. 'fixed', 'rolling', 'session',
         // 'userdefined'). Mixing types in one merged calendar isn't supported - rather than
         // silently dropping the mismatched ones, refuse to render and explain why.
