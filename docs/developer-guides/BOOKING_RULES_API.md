@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Booking Rules — Developer API
 
@@ -222,6 +222,8 @@ class send_myaction implements booking_rule_action {
 ## 5. Registering your components
 
 Components are auto-discovered by the `rules_info`, `conditions_info`, and `actions_info` classes, which scan their respective directories. No explicit registration is needed — placing your class in the correct directory is sufficient.
+
+A booking extension can bring rule types and conditions too, in the namespaces `bookingextension_<name>\rules\rules` and `bookingextension_<name>\rules\conditions`. Actions are only found in mod_booking.
 
 To verify your component is discovered:
 

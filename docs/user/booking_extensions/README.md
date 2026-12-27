@@ -34,6 +34,10 @@ A booking extension can:
 - **Register new Moodle events** — events that can be used as triggers in [booking rules](../booking_rules/README.md).
 - **Implement custom confirmation workflows** — override the standard booking confirmation flow (via `confirmbooking_interface`).
 - **Add data to the booking option view page** — extra content shown on the option detail page.
+- **Decide about bookings** — who may book for others, who may not book an option, whose bookings are visible.
+- **Add elements to the booking form, placeholders, rule types and rule conditions.**
+
+Plugins that are not booking extensions can work with Booking through hooks, events and web services, see the [developer guides](https://github.com/Wunderbyte-GmbH/moodle-mod_booking/blob/main/docs/developer-guides/README.md).
 
 ---
 

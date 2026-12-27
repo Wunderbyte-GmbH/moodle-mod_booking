@@ -23,6 +23,9 @@ namespace mod_booking\hook;
  * applies to every list of booking options, to the page of a single option, to its description and to the global
  * search. It does not apply to the own bookings of a user. Without a callback nothing is restricted.
  *
+ * Use it for the question whether a user may see an option at all. What belongs on one page is chosen with the arguments of
+ * the shortcode, e.g. a custom field. See docs/developer-guides/HOOKS_API.md, also for the places where it does not apply.
+ *
  * Lists are cached by their SQL. A plugin whose answer depends on data that can change purges the lists with
  * cache_helper::purge_by_event('setbackoptionstable') when it does.
  *

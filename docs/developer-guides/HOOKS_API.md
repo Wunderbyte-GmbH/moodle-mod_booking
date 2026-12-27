@@ -1,0 +1,171 @@
+[Back to the developer guides](README.md)
+
+# Hooks — Developer API
+
+mod_booking asks other plugins at certain points with [Moodle hooks](https://moodledev.io/docs/apis/core/hooks). Any plugin type can answer them, it does not have to be a booking extension. Without a plugin that answers, Booking behaves as if the hook did not exist.
+
+| Hook (`mod_booking\hook\…`) | Question or purpose |
+|------|---------|
+| [`restrict_options`](#restrict_options) | Which booking options may be shown to this user? |
+| [`option_purchasable`](#option_purchasable) | May this option be booked or bought now? |
+| [`option_cancel_refund`](#option_cancel_refund) | Does a plugin refund the buyers itself when the option is cancelled? |
+| [`booking_review`](#slot-booking-summaries) | Rows for *Review booking* of a slot booking |
+| [`booking_change_review`](#slot-booking-summaries) | Rows for *Review change* of a slot booking |
+| [`booking_extension_review`](#slot-booking-summaries) | Rows for *Extend booking* of a slot booking |
+
+**For administrators:** *Site administration → Development → Hooks overview* (`/admin/hooks.php`) lists every hook with the plugins that answer it. Look there first when booking options are missing or cannot be booked and Booking itself gives no reason.
+
+---
+
+## Answering a hook
+
+Register the callback in `db/hooks.php` of your plugin:
+
+```php
+defined('MOODLE_INTERNAL') || die();
+
+$callbacks = [
+    [
+        'hook' => \mod_booking\hook\restrict_options::class,
+        'callback' => [\local_myplugin\hook_callbacks::class, 'restrict_options'],
+    ],
+];
+```
+
+Then increase the version of your plugin or purge the caches, so that Moodle finds the callback.
+
+---
+
+## `restrict_options`
+
+Restricts which booking options are shown, e.g. only those of published providers. The answer is a condition for the SQL of the list. A list therefore needs no extra query per option.
+
+| Member | Meaning |
+|--------|---------|
+| `userid` | User who looks at the options, `0` for a visitor who is not logged in. In lists, a guest login comes with the id of the guest user; `isguestuser($hook->userid)` recognises it. |
+| `add_condition(string $sql, array $params = [])` | Shows only the options that meet the condition. Conditions of several plugins are combined with AND, so a plugin can only narrow the result. |
+
+```php
+public static function restrict_options(\mod_booking\hook\restrict_options $hook): void {
+    if ($hook->userid && has_capability('local/myplugin:viewall', \context_system::instance(), $hook->userid)) {
+        return; // Nothing is restricted for this user.
+    }
+    $hook->add_condition(
+        "bookingid NOT IN (SELECT b.id
+                             FROM {booking} b
+                             JOIN {local_myplugin_closed} c ON c.courseid = b.course
+                            WHERE c.closed = :mypluginclosed)",
+        ['mypluginclosed' => 1]
+    );
+}
+```
+
+### Rules for the condition
+
+- Write the columns of `{booking_options}` **without a table alias** (`id`, `bookingid`, `text`…). Inside of a subquery, use aliases of your own.
+- Columns of custom fields are not available. Use a subquery on `{customfield_data}`.
+- Start the parameter names with the name of your plugin. A name that is used twice throws a `coding_exception`.
+- The condition must work on all databases Moodle supports.
+- The hook is asked for every list. Keep the callback cheap and remember results within the request.
+- Lists are cached by their SQL. When data changes that your condition reads, purge them:
+
+```php
+\cache_helper::purge_by_event('setbackoptionstable');
+```
+
+- Return the same SQL for as many users as possible. Users with the same condition share a cached list, users with different conditions never do.
+
+### Where it applies
+
+| Place | Behaviour |
+|-------|-----------|
+| Lists of booking options built with `booking::get_options_filter_sql()`: booking activity, shortcodes (also those of other plugins), lists in the Moodle app, web service `mod_booking_bookings` | The option is missing |
+| Page of the option (`optionview.php`) | "This booking option is not available", status 404, without the title |
+| Web service `mod_booking_get_booking_option_description` | Error |
+| Global search (options and sub-bookings) | The option is not found |
+
+### Where it does not apply
+
+- **Own bookings.** Users always see the options they have booked, are on the waiting list for or have reserved.
+- **Booking.** The hook only hides. Answer `option_purchasable` too when the option must not be booked.
+- **A single option that is addressed by its id** in other places than those above: the shortcode `[bookingoptionview]`, the page of the option in the Moodle app and the steps of a booking (`mod_booking_load_pre_booking_page`).
+- **Management:** bookings tracker, reports, the search for options in forms.
+- **Calendar events** that were already created for an option.
+
+To ask for one option in your own code, use `\mod_booking\booking_option::is_shown_to_user($optionid, $userid)`.
+
+---
+
+## `option_purchasable`
+
+Blocks booking, e.g. while the seller may not sell. The option stays visible and shows the reason in place of the booking button.
+
+| Member | Meaning |
+|--------|---------|
+| `optionid`, `context`, `userid` | Option, its module context and the user who wants to book |
+| `set_not_purchasable(string $reason = '')` | Blocks booking. Without a reason, "Currently not bookable" is shown. With several plugins, the first reason counts. |
+
+```php
+public static function option_purchasable(\mod_booking\hook\option_purchasable $hook): void {
+    if (\local_myplugin\seller::is_blocked($hook->context)) {
+        $hook->set_not_purchasable(get_string('sellerblocked', 'local_myplugin'));
+    }
+}
+```
+
+- The hook is asked per option and user, also for every option of a list. Remember results within the request.
+- Users with `mod/booking:overrideboconditions` in the system context are not blocked.
+- It also applies to options without a price. When only sales must stop, check the price in the callback.
+
+---
+
+## `option_cancel_refund`
+
+Asked in the actions of a booking option that has a price, when the shopping cart is installed. Normally the shopping cart cancels such an option and pays the money back; this needs the cashier capability. A plugin that refunds the buyers itself says so:
+
+| Member | Meaning |
+|--------|---------|
+| `optionid`, `context` | Option and its module context |
+| `set_handled()` | The plugin refunds the buyers |
+
+The option is then cancelled with the dialog of Booking. **Booking does not refund anybody in that case.** The plugin has to observe the event `\mod_booking\event\bookingoption_cancelled` and pay the money back.
+
+---
+
+## Slot booking summaries
+
+Three hooks add rows to the summaries a user sees before confirming. Booking shows start, end, duration, location and its own price; a plugin adds what only it knows, e.g. a price from its own tariff.
+
+| Hook | When | Data |
+|------|------|------|
+| `booking_review` | Step *Review booking* before a slot booking is confirmed | `optionid`, `userid`, `ranges` (selected time ranges, each `['start' => int, 'end' => int]`), `get_duration()`, `get_start()` |
+| `booking_change_review` | Step *Review change* when a user-defined slot is moved, shortened or extended | `optionid`, `userid`, `oldstart`, `oldend`, `newstart`, `newend`, `now` |
+| `booking_extension_review` | Dialog *Extend booking*, asked once for every possible new end | `optionid`, `userid`, `start`, `oldend`, `newend` |
+
+All three have the same method:
+
+```php
+$hook->add_row(string $label, string $value, bool $total = false, bool $warning = false);
+```
+
+`$total` emphasises the row (e.g. the amount to pay), `$warning` shows the value as a warning (e.g. a cancellation fee). The value is plain text and is escaped by the template. The rows only inform, they do not change the price.
+
+---
+
+## Testing
+
+`redirectHook()` answers a hook in a PHPUnit test without a plugin:
+
+```php
+$this->redirectHook(\mod_booking\hook\restrict_options::class, function ($hook): void {
+    $hook->add_condition('bookingid <> :testbookingid', ['testbookingid' => 42]);
+});
+```
+
+---
+
+## See also
+
+- [Which interface do I need?](README.md)
+- [Booking extensions](BOOKING_EXTENSIONS_API.md)
+- [Integrations: events, web services, other plugins](INTEGRATIONS.md)

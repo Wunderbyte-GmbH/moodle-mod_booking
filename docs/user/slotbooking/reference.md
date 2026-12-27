@@ -21,14 +21,15 @@ All of them require a PRO licence; without one, the settings page shows the PRO 
 
 ## Hooks
 
-Plugins can add rows to the summaries of a slot booking with two hooks (register a callback in `db/hooks.php` of the plugin):
+Plugins can add rows to the summaries of a slot booking with three hooks (register a callback in `db/hooks.php` of the plugin):
 
 | Hook | When | Data |
 |------|------|------|
 | `mod_booking\hook\booking_review` | Step *Review booking* before a slot booking is confirmed | `optionid`, `userid`, `ranges` (selected time ranges, each `['start' => int, 'end' => int]`), `get_duration()`, `get_start()` |
+| `mod_booking\hook\booking_change_review` | Step *Review change*, when a user-defined slot is moved, shortened or extended | `optionid`, `userid`, `oldstart`, `oldend`, `newstart`, `newend`, `now` |
 | `mod_booking\hook\booking_extension_review` | Dialog *Extend booking*, for one possible new end | `optionid`, `userid`, `start`, `oldend`, `newend` |
 
-Both have `add_row(string $label, string $value, bool $total = false, bool $warning = false)`: `$total` emphasises the row (e.g. the amount to pay), `$warning` shows the value as a warning (e.g. a cancellation fee). The value is plain text and is escaped by the template. mod_booking fills its own rows (start, end, duration, booking option, location, price); a plugin adds what only it knows, e.g. a price from its own tariff or its cancellation terms.
+All of them have `add_row(string $label, string $value, bool $total = false, bool $warning = false)`: `$total` emphasises the row (e.g. the amount to pay), `$warning` shows the value as a warning (e.g. a cancellation fee). The value is plain text and is escaped by the template. mod_booking fills its own rows (start, end, duration, booking option, location, price); a plugin adds what only it knows, e.g. a price from its own tariff or its cancellation terms. All hooks of Booking are described in the [Hooks developer API](https://github.com/Wunderbyte-GmbH/moodle-mod_booking/blob/main/docs/developer-guides/HOOKS_API.md).
 
 ---
 
