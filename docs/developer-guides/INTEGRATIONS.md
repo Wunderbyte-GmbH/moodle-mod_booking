@@ -39,7 +39,7 @@ The most useful events (all in the namespace `mod_booking\event`):
 Two things to know:
 
 - `objecttable` of some events says `booking_answers` although `objectid` is the id of the option. Rely on the table above.
-- `bookingoption_created` is declared but not triggered at the moment.
+- `bookingoption_created` is declared but not triggered at the moment, and a new option does not trigger `bookingoption_updated` either.
 
 The complete list is in `classes/event/`. The same events can start [booking rules](../user/booking_rules/README.md), without any code.
 

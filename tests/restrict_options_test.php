@@ -173,6 +173,68 @@ final class restrict_options_test extends \advanced_testcase {
     }
 
     /**
+     * Places that open one option by its id, each with a call for an option id.
+     *
+     * @return array
+     */
+    public static function single_option_places(): array {
+        return [
+            'page in the Moodle app' => [
+                fn(int $optionid, int $userid) => output\mobile::mobile_booking_option_details(['optionid' => $optionid]),
+            ],
+            'steps of a booking' => [
+                fn(int $optionid, int $userid) => external\load_pre_booking_page::execute($optionid, $userid, 0),
+            ],
+            'slot picker' => [
+                fn(int $optionid, int $userid) => external\get_slots::execute($optionid, $userid),
+            ],
+        ];
+    }
+
+    /**
+     * An option that is not shown cannot be opened by its id either.
+     *
+     * @dataProvider single_option_places
+     * @param \Closure $open
+     */
+    public function test_places_of_a_single_option(\Closure $open): void {
+        global $PAGE;
+        $PAGE->set_url('/');
+        $this->restrict();
+        $this->setUser($this->student);
+        booking_option::require_shown((int)$this->options['open']->id);
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('optionnotshown', 'mod_booking'));
+        $open((int)$this->options['closed']->id, (int)$this->student->id);
+    }
+
+    /**
+     * The shortcode with the booking button of one option does not show the button.
+     */
+    public function test_button_shortcode(): void {
+        global $DB, $PAGE;
+        $PAGE->set_url('/');
+        $this->setUser($this->student);
+        $notshown = get_string('optionnotshown', 'mod_booking');
+        $render = fn(string $optionids): string =>
+            shortcodes::bookingoptionview('bookingoptionview', ['optionid' => $optionids], null, (object)[], fn() => '');
+        [$open, $closed] = [$this->options['open']->id, $this->options['closed']->id];
+        // Options with different types of slots cannot be shown together, so the message tells that both are looked at.
+        $DB->insert_record('booking_slot_config', (object)['optionid' => $closed, 'slot_type' => 'rolling']);
+        booking_option::purge_cache_for_option((int)$closed);
+        singleton_service::destroy_instance();
+        $mismatch = get_string('shortcode:slotbookingtypemismatch', 'mod_booking');
+        $this->assertStringContainsString($mismatch, $render("$open,$closed"));
+        $this->assertStringNotContainsString($notshown, $render($open));
+
+        $this->restrict();
+        $this->assertStringEndsWith($notshown, $render($closed));
+        $this->assertStringNotContainsString($notshown, $render($open));
+        // A further option that is not shown is left out.
+        $this->assertSame($render($open), $render("$open,$closed"));
+    }
+
+    /**
      * Conditions of several callbacks are combined; a parameter name is used once.
      */
     public function test_conditions_are_combined(): void {

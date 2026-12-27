@@ -81,18 +81,19 @@ public static function restrict_options(\mod_booking\hook\restrict_options $hook
 |-------|-----------|
 | Lists of booking options built with `booking::get_options_filter_sql()`: booking activity, shortcodes (also those of other plugins), lists in the Moodle app, web service `mod_booking_bookings` | The option is missing |
 | Page of the option (`optionview.php`) | "This booking option is not available", status 404, without the title |
-| Web service `mod_booking_get_booking_option_description` | Error |
+| Page of the option in the Moodle app | Error with the same text |
+| Shortcode `[bookingoptionview]` | The text instead of the button. Further options of a merged calendar are left out. |
+| Web services `mod_booking_get_booking_option_description`, `mod_booking_load_pre_booking_page` (steps of a booking) and `mod_booking_get_slots` | Error |
 | Global search (options and sub-bookings) | The option is not found |
 
 ### Where it does not apply
 
 - **Own bookings.** Users always see the options they have booked, are on the waiting list for or have reserved.
-- **Booking.** The hook only hides. Answer `option_purchasable` too when the option must not be booked.
-- **A single option that is addressed by its id** in other places than those above: the shortcode `[bookingoptionview]`, the page of the option in the Moodle app and the steps of a booking (`mod_booking_load_pre_booking_page`).
+- **Booking.** The hook hides, it is no lock: services that book or put into the cart (`mod_booking_bookit`, `mod_booking_allow_add_item_to_cart`) do not ask it. Answer `option_purchasable` too when the option must not be booked.
 - **Management:** bookings tracker, reports, the search for options in forms.
 - **Calendar events** that were already created for an option.
 
-To ask for one option in your own code, use `\mod_booking\booking_option::is_shown_to_user($optionid, $userid)`.
+To ask for one option in your own code, use `\mod_booking\booking_option::is_shown_to_user($optionid, $userid)`, or `require_shown($optionid)`, which throws an exception for the current user.
 
 ---
 

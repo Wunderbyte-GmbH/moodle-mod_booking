@@ -31,6 +31,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use mod_booking\booking_option;
 use mod_booking\local\slotbooking\slot_dto;
 use mod_booking\permissions;
 use mod_booking\singleton_service;
@@ -86,6 +87,8 @@ class get_slots extends external_api {
         // Users with mod/booking:choose may use the slot picker without course access (e.g. via shortcode lists).
         permissions::validate_context_for_booking((int)($settings->cmid ?? 0));
         require_capability('mod/booking:conditionforms', context_system::instance());
+        // Another plugin can keep the option from being shown.
+        booking_option::require_shown($params['optionid']);
         // Reading the picker state of another user needs the book for others (or cashier) rights.
         \mod_booking\form\condition\customform_form::require_userid_access($userid, $params['optionid']);
 
@@ -106,6 +109,7 @@ class get_slots extends external_api {
                     continue;
                 }
                 context_module::instance($additionalsettings->cmid);
+                booking_option::require_shown($additionaloptionid);
             } catch (\Throwable $e) {
                 continue;
             }
