@@ -263,6 +263,17 @@ Typical reasons:
 - the current user is not in the required group/cohort/supervisor context
 - the current course is not linked to any matching booking option
 
+### Some booking options are missing from every list
+
+If an option is missing from one list only, the arguments of this shortcode exclude it. If it is missing everywhere, check:
+
+1. The option is set to [invisible](../booking-option/01-general.md#7-visibility).
+2. Another plugin hides it. Plugins can restrict which booking options a user sees, e.g. a marketplace that only shows the options of published providers. *Site administration → Development → Hooks overview* names the plugins that do so, next to the hook `mod_booking\hook\restrict_options`. The reason is then found in that plugin, not in Booking.
+
+Such a restriction applies to all lists, to the page of the option, to its description and to the global search. No argument of a shortcode can switch it off. Users still see the options they have booked themselves.
+
+`onlyfilterforcolumns` and similar arguments of other plugins do not hide anything. They only choose which filters are offered above a list.
+
 ### `fieldofstudycohortoptions` does not work on MySQL
 
 That is expected. The implementation currently only supports **PostgreSQL** and **MariaDB**.

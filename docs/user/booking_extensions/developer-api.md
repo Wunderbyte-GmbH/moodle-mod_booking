@@ -78,12 +78,13 @@ The main plugin class must implement `mod_booking\plugininfo\bookingextension_in
 ```php
 namespace bookingextension_myplugin;
 
+use mod_booking\plugininfo\bookingextension;
 use mod_booking\plugininfo\bookingextension_interface;
 
-class myplugin implements bookingextension_interface {
+class myplugin extends bookingextension implements bookingextension_interface {
 
     public function get_plugin_name(): string {
-        return 'myplugin';
+        return get_string('pluginname', 'bookingextension_myplugin');
     }
 
     public function contains_option_fields(): bool {
@@ -106,12 +107,16 @@ class myplugin implements bookingextension_interface {
         return []; // Return key/value/label/description arrays for display on the option view page
     }
 
-    public static function add_options_to_col_actions(object $settings, $context): string {
+    public static function add_options_to_col_actions(object $settings, mixed $context): string {
         return ''; // Return HTML for extra action buttons in the booking options table
     }
 
     public static function get_allowedruleeventkeys(): array {
-        return []; // Return event class names that this extension fires
+        return []; // Return the short names of events that booking rules may react to
+    }
+
+    public static function get_booking_history_description(\stdClass $values, array $info): string {
+        return ''; // Return a text for the entries of this extension in the booking history
     }
 }
 ```
@@ -120,25 +125,28 @@ class myplugin implements bookingextension_interface {
 
 | Method | Purpose |
 |--------|---------|
-| `get_plugin_name()` | Returns the plugin shortname (used internally) |
+| `get_plugin_name()` | Returns the name of the extension |
 | `contains_option_fields()` | Returns `true` if the extension adds fields to the booking option form |
-| `get_option_fields_info_array()` | Returns field definitions for option form fields (see section 6) |
+| `get_option_fields_info_array()` | Describes the fields the extension adds to the option form (see section 6) |
 | `load_settings()` | Adds admin settings pages to the mod_booking settings tree |
 | `load_data_for_settings_singleton()` | Returns option-specific data for the singleton service cache |
 | `set_template_data_for_optionview()` | Returns data for rendering on the booking option detail page |
 | `add_options_to_col_actions()` | Returns HTML for extra action buttons in the options list |
-| `get_allowedruleeventkeys()` | Returns event class names that this extension fires and that can be used in booking rules |
+| `get_allowedruleeventkeys()` | Returns the short names of events of this extension that can be used in booking rules |
+| `get_booking_history_description()` | Returns the text of an entry of this extension in the booking history, or an empty string for all other entries |
 
 ---
 
 ## 4. Optional: implementing `confirmbooking_interface`
 
-If your extension provides a custom booking confirmation workflow, implement `mod_booking\local\interfaces\bookingextension\confirmbooking_interface` in addition to `bookingextension_interface`.
+If your extension provides a custom booking confirmation workflow, ship the class `\bookingextension_<name>\local\confirmbooking`. It is a class of its own, not the main class of the extension.
 
 ```php
+namespace bookingextension_myplugin\local;
+
 use mod_booking\local\interfaces\bookingextension\confirmbooking_interface;
 
-class myplugin implements bookingextension_interface, confirmbooking_interface {
+class confirmbooking implements confirmbooking_interface {
 
     public function get_name(): string {
         return get_string('pluginname', 'bookingextension_myplugin');
@@ -151,8 +159,23 @@ class myplugin implements bookingextension_interface, confirmbooking_interface {
     public static function get_required_confirmation_count(int $optionid): int {
         return 1; // Number of confirmations required (e.g., 1 or 2)
     }
+
+    // Not part of the interface, but called by Booking, so the class needs both methods.
+
+    public static function has_capability_to_confirm_booking(int $optionid, int $approverid, int $userid): array {
+        // [allowed, message, reload]. An empty message: this workflow is not responsible for the option.
+        return [false, '', false];
+    }
+
+    public function return_where_sql(array &$params): string {
+        // Condition for the list of bookings to confirm: which of them belong to this workflow. The table
+        // {booking_options} has the alias bo. The names of the parameters must be unique.
+        return '';
+    }
 }
 ```
+
+As soon as one enabled extension allows it, the user may confirm. If several extensions ask for confirmations, the highest number counts. The other workflow classes (who may book for others, who may book at all) are described in the [full reference](https://github.com/Wunderbyte-GmbH/moodle-mod_booking/blob/main/docs/developer-guides/BOOKING_EXTENSIONS_API.md#11-workflow-classes).
 
 ---
 
@@ -161,12 +184,12 @@ class myplugin implements bookingextension_interface, confirmbooking_interface {
 To allow booking rules to react to events fired by your extension:
 
 1. Define your event class under `classes/event/` following Moodle's standard event architecture.
-2. Return your event class names from `get_allowedruleeventkeys()`:
+2. Return the short names of the events, without the namespace, from `get_allowedruleeventkeys()`:
 
 ```php
 public static function get_allowedruleeventkeys(): array {
     return [
-        \bookingextension_myplugin\event\my_custom_event::class,
+        'my_custom_event', // The class \bookingextension_myplugin\event\my_custom_event.
     ];
 }
 ```
@@ -179,9 +202,11 @@ These events will appear as available triggers in the booking rules editor under
 
 To add new fields to the booking option form:
 
-1. Set `contains_option_fields()` to return `true`.
-2. Return field definitions from `get_option_fields_info_array()`. Each definition should include at minimum: `classname`, `area`, `name`, `type`.
-3. Create a field class under `classes/option/fields/` (optionally extending `mod_booking\option\field_base`).
+1. Create a field class under `classes/option/fields/`, extending `mod_booking\option\field_base`. Booking finds it by its namespace `bookingextension_<name>\option\fields`; its static property `$id` must be unique among all fields.
+2. Set `contains_option_fields()` to return `true`.
+3. Describe the field in `get_option_fields_info_array()`: field name => `['name' => …, 'class' => …, 'id' => …]`.
+
+Steps 2 and 3 belong to the interface and document the fields. They do not register them: a class in the namespace is offered in any case. If the field depends on a setting, check it in the methods of the field class.
 
 ---
 

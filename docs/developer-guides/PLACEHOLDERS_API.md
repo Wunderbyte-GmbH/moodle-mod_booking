@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Placeholders — Developer API
 

@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Booking Extensions — Full Developer API
 
@@ -27,6 +27,8 @@ This is the complete developer reference for building `bookingextension_*` subpl
 8. [Option view integration](#8-option-view-integration)
 9. [Uninstall cleanup](#9-uninstall-cleanup)
 10. [Adding booking form elements](#10-adding-booking-form-elements)
+11. [Workflow classes](#11-workflow-classes)
+12. [Adding rule types and rule conditions](#12-adding-rule-types-and-rule-conditions)
 
 ---
 
@@ -42,8 +44,24 @@ mod/booking/bookingextension/<pluginname>/
     ├── <pluginname>.php              # Main class implementing bookingextension_interface
     ├── event/                        # Optional: custom Moodle events
     ├── placeholders/                 # Optional: custom placeholder classes
-    └── option/fields/                # Optional: custom option form fields
+    ├── option/fields/                # Optional: custom option form fields
+    ├── rules/rules/                  # Optional: rule types for booking rules
+    ├── rules/conditions/             # Optional: conditions for booking rules
+    └── local/
+        ├── customformelements/       # Optional: elements of the booking form
+        ├── confirmbooking.php        # Optional: who confirms bookings
+        ├── bookforothers.php         # Optional: who may book for others
+        ├── bookingrestriction.php    # Optional: stop users from booking
+        └── answersrestriction.php    # Optional: whose bookings are visible
 ```
+
+Everything is found by its name and namespace, nothing has to be registered.
+
+### The switch "enabled"
+
+Booking asks the workflow classes (section 11) and the form elements (section 10) only while the extension is switched on. The setting is `bookingextension_<name> | <name>enabled`, where underscores are removed from the second name: `bookingextension_confirmation_trainer | confirmationtrainerenabled`. An extension with such classes has to offer this setting in `load_settings()`; without it, the classes are not asked.
+
+One exception: the lists of bookings to confirm ask `confirmbooking` of every installed extension, also of one that is switched off. Check the setting in `return_where_sql()` and `has_capability_to_confirm_booking()` if that matters for your workflow.
 
 ---
 
@@ -53,14 +71,15 @@ Full interface: `mod_booking\plugininfo\bookingextension_interface`
 
 | Method | Return type | Purpose |
 |--------|-------------|---------|
-| `get_plugin_name()` | `string` | Short name of the plugin (e.g., `myplugin`) |
+| `get_plugin_name()` | `string` | Name of the extension |
 | `contains_option_fields()` | `bool` | Whether the extension adds fields to the option form |
-| `get_option_fields_info_array()` | `array` | Field definitions if `contains_option_fields()` is true |
+| `get_option_fields_info_array()` | `array` | Description of these fields, see [section 4](#4-adding-option-fields) |
 | `load_settings($adminroot, $parentnodename, $hassiteconfig)` | `void` | Adds settings pages to the Moodle admin tree |
 | `load_data_for_settings_singleton(int $optionid)` | `object` | Data injected into the singleton service for this option |
 | `set_template_data_for_optionview(object $settings)` | `array[]` | Key/value/label/description arrays for the option view page |
 | `add_options_to_col_actions(object $settings, mixed $context)` | `string` | HTML for extra action buttons in the options list |
-| `get_allowedruleeventkeys()` | `array` | Event class names that this extension fires (for booking rules) |
+| `get_allowedruleeventkeys()` | `array` | Short names of events of this extension that booking rules may react to |
+| `get_booking_history_description(\stdClass $values, array $info)` | `string` | Text of an entry of this extension in the booking history. `$info` is the decoded JSON of the entry; Booking asks the extension named in `$info['component']`. Return an empty string for the standard text. |
 
 ---
 
@@ -68,37 +87,42 @@ Full interface: `mod_booking\plugininfo\bookingextension_interface`
 
 Full interface: `mod_booking\local\interfaces\bookingextension\confirmbooking_interface`
 
-Implement this interface if your extension provides a custom booking confirmation workflow.
+Implement this interface in the class `\bookingextension_<name>\local\confirmbooking` if your extension decides who confirms bookings. It is a class of its own, not the main class of the extension.
 
 | Method | Return type | Purpose |
 |--------|-------------|---------|
 | `get_name()` | `string` | Human-readable workflow name |
 | `get_description()` | `string` | Description of what this workflow does |
-| `get_required_confirmation_count(int $optionid)` | `int` | Number of confirmations required (e.g., 1 or 2) |
+| `get_required_confirmation_count(int $optionid)` | `int` | Static. Number of confirmations required (e.g., 1 or 2). With several extensions, the highest number counts. |
+
+Booking also calls two methods that are not part of the interface. The class needs both:
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `has_capability_to_confirm_booking(int $optionid, int $approverid, int $userid)` | `array` | Static. `[bool $allowed, string $message, bool $reload]`. The user may confirm as soon as one extension allows it. Return an empty message when your workflow is not responsible for the option, so that it does not replace the message of the responsible one. |
+| `return_where_sql(array &$params)` | `string` | Condition for the list of bookings to confirm: which of them belong to this workflow. The table `{booking_options}` has the alias `bo`. Start the parameter names with a prefix of your own. |
 
 ---
 
 ## 4. Adding option fields
 
-To add fields to the booking option form:
+To add fields to the booking option form, put one class per field into `classes/option/fields/`, namespace `bookingextension_<name>\option\fields`. Booking finds the classes by this namespace. The static property `$id` of the class must be unique among all fields of Booking and its extensions.
 
-1. Set `contains_option_fields()` to `true`.
-2. Return field definitions from `get_option_fields_info_array()`.
-
-Each field definition should be an associative array:
+`contains_option_fields()` and `get_option_fields_info_array()` describe the fields, they do not register them:
 
 ```php
 public function get_option_fields_info_array(): array {
     return [
-        [
-            'classname' => 'bookingextension_myplugin\option\fields\myfield',
-            'area'      => 'bookingextension_myplugin',
-            'name'      => 'myfield',
-            'type'      => 'text', // or 'checkbox', 'select', etc.
+        'myfield' => [
+            'name'  => 'myfield',
+            'class' => 'bookingextension_myplugin\\option\\fields\\myfield',
+            'id'    => MOD_BOOKING_OPTION_FIELD_MYFIELD, // The same value as $id of the class.
         ],
     ];
 }
 ```
+
+A class in the namespace is therefore offered even if `contains_option_fields()` returns `false`. If the field depends on a setting, check it in the methods of the field class.
 
 The field class should follow the same pattern as classes in `mod_booking/classes/option/fields/`.
 
@@ -121,12 +145,12 @@ The class must have a static `return_value()` method following the same signatur
 ## 6. Adding custom events for booking rules
 
 1. Create event classes under `classes/event/` following Moodle's standard event structure.
-2. Return the event class names from `get_allowedruleeventkeys()`:
+2. Return the short names of the events, without the namespace, from `get_allowedruleeventkeys()`:
 
 ```php
 public static function get_allowedruleeventkeys(): array {
     return [
-        \bookingextension_myplugin\event\my_event::class,
+        'my_event', // The class \bookingextension_myplugin\event\my_event.
     ];
 }
 ```
@@ -243,8 +267,60 @@ On a slot booking option, such a bundle is managed by its buyer: cancelling, rel
 
 ---
 
+## 11. Workflow classes
+
+These classes decide who may do what. Booking looks for them under fixed names in the namespace `bookingextension_<name>\local` and asks them only while the extension is [enabled](#the-switch-enabled). The interfaces are in `mod_booking\local\interfaces\bookingextension`.
+
+| Class | Interface | Question |
+|-------|-----------|----------|
+| `confirmbooking` | `confirmbooking_interface` | Who may confirm a booking, and how many confirmations are needed? See [section 3](#3-interface-reference-confirmbooking_interface). |
+| `bookforothers` | `bookforothers_interface` | May this user book for that user? |
+| `bookingrestriction` | `bookingrestriction_interface` | Is there a reason why this user may not book the option? |
+| `answersrestriction` | `answersrestriction_interface` | Whose bookings may the current user see? |
+
+### `bookforothers`
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `has_capability_to_book_for_others(int $optionid, int $agentid, int $userid)` | `array` | Static. `[bool $allowed, string $message, bool $reload]` |
+| `get_my_team_user_ids(int $agentid)` | `int[]` | Static. The users this user may book for, used to filter the list of users. Return an empty array if there is no fixed team. |
+
+Booking for oneself and users with `mod/booking:bookforothers` are always allowed, the extension is not asked. It can only allow more: one extension that allows it is enough.
+
+### `bookingrestriction`
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `get_booking_restriction(int $optionid, int $userid)` | `?string` | Static. The reason shown to the user, or `null` if your extension does not stop the booking |
+
+The reason of the first extension that says no is shown. Results are remembered within the request. A plugin that is not a booking extension uses the hook [`option_purchasable`](HOOKS_API.md#option_purchasable) for the same purpose.
+
+### `answersrestriction`
+
+| Method | Return type | Purpose |
+|--------|-------------|---------|
+| `restrict_to_user_ids(scope_base $scopeclass, int $scopeid)` | `?array` | Static. Ids of the users whose bookings stay visible, an empty array for nobody, `null` for no restriction |
+
+Several restrictions are combined, each one can only narrow the result. Details and the pages concerned: [Restricting visible booking answers](../user/booking_extensions/developer-api.md#8-restricting-visible-booking-answers-answersrestriction).
+
+---
+
+## 12. Adding rule types and rule conditions
+
+An extension can bring its own parts for [booking rules](BOOKING_RULES_API.md):
+
+| Part | Namespace | Interface |
+|------|-----------|-----------|
+| Rule type | `bookingextension_<name>\rules\rules` | `mod_booking\booking_rules\booking_rule` |
+| Condition | `bookingextension_<name>\rules\conditions` | `mod_booking\booking_rules\booking_rule_condition` |
+
+Actions cannot come from an extension at the moment.
+
+---
+
 ## See also
 
+- [Hooks](HOOKS_API.md) — for plugins that are not booking extensions
 - [Booking extensions overview](../user/booking_extensions/README.md)
 - [Booking extensions quick-start](../user/booking_extensions/developer-api.md)
 - [Placeholders API](PLACEHOLDERS_API.md)

@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Availability Conditions — Developer API
 
@@ -160,6 +160,8 @@ If you are building a user-configurable condition, make sure to:
 ## 4. Registering your condition
 
 Conditions are auto-discovered by `bo_info`, which scans the `classes/bo_availability/conditions/` directory. No explicit registration is needed.
+
+Only this directory of mod_booking is scanned. Another plugin cannot bring a condition of its own. To block booking from outside, answer the hook [`option_purchasable`](HOOKS_API.md#option_purchasable) or, in a booking extension, implement [`bookingrestriction`](BOOKING_EXTENSIONS_API.md#11-workflow-classes).
 
 To verify your condition is loaded:
 

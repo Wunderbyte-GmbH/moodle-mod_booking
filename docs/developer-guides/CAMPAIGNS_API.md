@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Campaigns — Developer API
 
@@ -127,7 +127,7 @@ class campaign_mytype implements booking_campaign {
 
 ## 3. Registering your campaign type
 
-Campaign types are auto-discovered by `campaigns_info`, which scans the `classes/booking_campaigns/campaigns/` directory. No explicit registration is needed.
+Campaign types are auto-discovered by `campaigns_info`, which scans the `classes/booking_campaigns/campaigns/` directory. No explicit registration is needed. Other plugins and booking extensions cannot bring campaign types.
 
 ---
 

@@ -31,6 +31,8 @@ This `docs/` directory is the central reference for administrators, teachers, an
 | Automatically remove bookings when a user loses access | [Check answers](developer-guides/CHECKANSWERS_API.md) |
 | Render a shortcode in a page of a plugin without the shortcode password, or show the password warning for own shortcodes | [Shortcodes](developer-guides/SHORTCODES_API.md) |
 | Allow external links to bypass profile-field restrictions | [Override user field](user/override_user_field/README.md) |
+| Connect another plugin with Booking (hooks, events, web services) | [Developer guides](developer-guides/README.md) |
+| Find out why booking options are missing from all lists | [Shortcodes, troubleshooting](user/shortcodes/README.md#some-booking-options-are-missing-from-every-list) |
 | Build or install a booking extension (subplugin) | [Booking extensions](user/booking_extensions/README.md) |
 | Understand and use shortcodes in booking | [`shortcodes/`](user/shortcodes/README.md) |
 
@@ -110,7 +112,10 @@ Common next steps:
 
 | Directory | Description |
 |-----------|-------------|
-| [`developer-guides/`](developer-guides/BOOKING_RULES_API.md) | APIs for extending rules, conditions, campaigns, sub-bookings, and placeholders |
+| [`developer-guides/`](developer-guides/README.md) | Start here: which interface fits which need |
+| [`HOOKS_API.md`](developer-guides/HOOKS_API.md) | Hooks for any plugin: hide options, block booking, refund buyers, add rows to slot bookings |
+| [`INTEGRATIONS.md`](developer-guides/INTEGRATIONS.md) | Events, web services and the plugins Booking works with |
+| [`BOOKING_EXTENSIONS_API.md`](developer-guides/BOOKING_EXTENSIONS_API.md) | Building a booking extension (subplugin) |
 
 ### Examples
 

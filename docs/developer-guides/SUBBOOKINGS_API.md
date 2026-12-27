@@ -1,4 +1,4 @@
-[Back to parent section](../README.md)
+[Back to the developer guides](README.md)
 
 # Sub-bookings — Developer API
 
@@ -143,7 +143,7 @@ class subbooking_mytype implements booking_subbooking {
 
 ## 3. Registering your sub-booking type
 
-Sub-booking types are auto-discovered by `subbookings_info`, which scans `classes/subbookings/sb_types/`. No explicit registration is needed.
+Sub-booking types are auto-discovered by `subbookings_info`, which scans `classes/subbookings/sb_types/`. No explicit registration is needed. Other plugins and booking extensions cannot bring sub-booking types.
 
 ---
 
