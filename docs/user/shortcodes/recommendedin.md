@@ -39,7 +39,7 @@ The current course context comes from `$PAGE->course`.
 | `sortby="coursestarttime"` | Default sort column. |
 | `sortorder="asc"` / `sortorder="desc"` | Default sort direction. |
 | `countlabel="false"` | Hide the result counter. |
-| `progress="1"` | Add the progress subcolumn. |
+| `progress="1"` | Add the progress subcolumn: progress of the user in the connected course, empty without completion tracking. |
 | `favorites="1"` | Show the favorites star toggle on each booking option, so logged-in users can mark it as favorite. |
 | `requirelogin="false"` | Disable table-level login requirement. |
 | `exclude="description,teacher,rightside"` | Hide selected display fragments. |

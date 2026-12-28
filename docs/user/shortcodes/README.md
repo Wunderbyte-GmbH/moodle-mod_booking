@@ -132,7 +132,7 @@ These parameters are used by the table-based shortcodes that render booking opti
 | `sortby="coursestarttime"` | Default sort column | Sanitised to alphanumeric / underscore / dash characters. |
 | `sortorder="asc"` / `sortorder="desc"` | Default sort direction | Default is ascending. |
 | `countlabel="false"` | Hide the result counter | Default is visible. |
-| `progress="1"` | Add the progress subcolumn | Only where the table renderer supports it. |
+| `progress="1"` | Add the progress subcolumn | Only where the table renderer supports it. Shows how far the user has got in the course connected to the booking option (for example "33.33% completed"). When the list is rendered for another user (see [Acting for another user](#acting-for-another-user)), it is the progress of that user. Options without a connected course and courses without completion tracking show no progress. |
 | `favorites="1"` | Show the favorites star toggle on each booking option | Lets logged-in users mark options as favorites (the same star as on view.php with the PRO setting `enablefavoritestoggle`). Guests never see the star. |
 | `requirelogin="false"` | Disable table-level login enforcement | Use carefully; this does not bypass Moodle capability checks elsewhere. |
 

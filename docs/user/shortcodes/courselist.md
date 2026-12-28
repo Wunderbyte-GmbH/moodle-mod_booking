@@ -44,7 +44,7 @@ This is the main shortcode for embedding the option list of a single booking ins
 | `filterontop="true"` | Move filters to the top. |
 | `filteronloadactive="true"` | Start with filters active/visible. |
 | `countlabel="false"` | Hide the result counter. |
-| `progress="1"` | Add the progress subcolumn. |
+| `progress="1"` | Add the progress subcolumn: progress of the user in the connected course, empty without completion tracking. |
 | `requirelogin="false"` | Disable table-level login requirement. |
 
 ### Display shaping

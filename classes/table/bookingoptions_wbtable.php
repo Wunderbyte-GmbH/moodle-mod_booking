@@ -2267,18 +2267,24 @@ class bookingoptions_wbtable extends wunderbyte_table {
 
     /**
      * Shows course progress if courseid is set.
+     * Like col_completion, the progress belongs to the user acted for (foruserid), otherwise to the current user.
      *
      * @param object $values Contains object with all the values of record.
-     * @return string $invisible Returns visibility of the booking option as string.
+     * @return string the progress in the connected course, empty without course or without completion tracking
      * @throws coding_exception
      */
     public function col_progress($values) {
         global $USER;
-        if ($values->courseid) {
-            $completion = round(progress::get_course_progress_percentage(get_course($values->courseid), $USER->id), 2);
-            return ($completion === null) ? '' : '| ' . $completion . get_string('postprogressstring', 'mod_booking');
+        if (empty($values->courseid)) {
+            return '';
         }
-        return '';
+        $userid = !empty($this->foruserid) ? (int)$this->foruserid : (int)$USER->id;
+        $progress = progress::get_course_progress_percentage(get_course($values->courseid), $userid);
+        // Null if completion is disabled in the course or the user is not tracked: there is no progress to show.
+        if ($progress === null) {
+            return '';
+        }
+        return '| ' . round($progress, 2) . get_string('postprogressstring', 'mod_booking');
     }
 
     /**

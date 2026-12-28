@@ -52,7 +52,7 @@ None.
 | `sortorder="desc"` | Default sort direction. |
 | `filterontop="true"` | Move filters to the top. |
 | `countlabel="false"` | Hide the result counter. |
-| `progress="1"` | Add the progress subcolumn. |
+| `progress="1"` | Add the progress subcolumn: progress of the user in the connected course, empty without completion tracking. |
 | `requirelogin="false"` | Disable table-level login requirement. |
 
 ### Display shaping and custom fields

@@ -69,7 +69,7 @@ None.
 | `sortby="coursestarttime"` | Default sort column. |
 | `sortorder="desc"` | Default sort direction. |
 | `countlabel="false"` | Hide the result counter. |
-| `progress="1"` | Add the progress subcolumn. |
+| `progress="1"` | Add the progress subcolumn: progress of the user in the connected course, empty without completion tracking. |
 | `filterontop="true"` | Show filters at the top. |
 | `filteronloadactive="true"` | Keep filters active/visible on first render. |
 | `inlinestartpage="cart"` | Passes an inline start-page identifier to the "Book now" rendering. |
