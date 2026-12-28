@@ -31,6 +31,15 @@ use require_login_exception;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class permissions {
+    /** @var string[] The capabilities that allow editing booking options, each one is enough. */
+    private const OPTION_EDITING_CAPABILITIES = [
+        'mod/booking:limitededitownoption',
+        'mod/booking:editownoption',
+        'mod/booking:duplicateownoption',
+        'mod/booking:editteachersownoption',
+        'mod/booking:updatebooking',
+    ];
+
     /**
      * Checks a capability in all possible contexts. It's expensive.
      * @param string $capability
@@ -67,11 +76,25 @@ class permissions {
      * @return bool
      */
     public static function has_any_booking_editing_capability(): bool {
-        return self::has_capability_anywhere('mod/booking:limitededitownoption')
-            || self::has_capability_anywhere('mod/booking:editownoption')
-            || self::has_capability_anywhere('mod/booking:duplicateownoption')
-            || self::has_capability_anywhere('mod/booking:editteachersownoption')
-            || self::has_capability_anywhere('mod/booking:updatebooking');
+        foreach (self::OPTION_EDITING_CAPABILITIES as $capability) {
+            if (self::has_capability_anywhere($capability)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks if the current user holds one of the option editing capabilities in the given context.
+     *
+     * Use it where a webservice that is gated by {@see self::has_any_booking_editing_capability()}
+     * returns data of one particular booking instance: editing options somewhere else is not enough for that.
+     *
+     * @param context $context usually the module context of the booking instance
+     * @return bool
+     */
+    public static function has_booking_editing_capability_in_context(context $context): bool {
+        return has_any_capability(self::OPTION_EDITING_CAPABILITIES, $context);
     }
 
     /**

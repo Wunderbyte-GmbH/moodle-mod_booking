@@ -39,6 +39,8 @@ An autocomplete search field (powered by AJAX) lets you search users by name or 
 
 > **Tip:** When you start typing in the search field, matching users are shown with their name and email address. You can select multiple users.
 
+Users who are already **booked** or **on the waiting list** of this booking option are not suggested by the search: they hold their place already and do not need to be on the list. Users who only have a reservation in the shopping cart, or who are on the notification list, are still suggested, because they need to be on the list to complete their booking. Users who are already on the list stay on it when they book. The same holds for the simplified availability form.
+
 ### Step 3 — Override condition (optional)
 
 Check **Allow override by another condition** to let a different condition "unlock" this one for additional users.

@@ -40,6 +40,12 @@ export async function transport(selector, query, callback, failure) {
     },
   };
 
+  // The form element can name a booking option whose booked users must not be suggested.
+  const excludebookedoptionid = parseInt(document.querySelector(selector)?.dataset.excludebookedoptionid ?? 0, 10);
+  if (excludebookedoptionid > 0) {
+    request.args.excludebookedoptionid = excludebookedoptionid;
+  }
+
   try {
     const response = await Ajax.call([request])[0];
 

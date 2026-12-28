@@ -293,7 +293,7 @@ class selectusers implements bo_condition, freezable_condition {
 
         // Check if PRO version is activated.
         if (wb_payment::pro_version_is_activated()) {
-            $options = [
+            $options = self::search_attributes($optionid) + [
                 'ajax' => 'mod_booking/form_users_selector',
                 'multiple' => true,
                 'noselectionstring' => get_string('choose...', 'mod_booking'),
@@ -505,6 +505,40 @@ class selectusers implements bo_condition, freezable_condition {
         }
         // Might be an empty object.
         return $conditionobject;
+    }
+
+    /**
+     * The HTML attributes that tell the user search of the list which users it must not suggest.
+     *
+     * Users who are booked or on the waiting list of the option need no permission to book any more,
+     * so the search (mod_booking/form_users_selector) leaves them out. A new option has no bookings yet.
+     *
+     * @param int $optionid
+     * @return array attributes for the autocomplete element
+     */
+    public static function search_attributes(int $optionid): array {
+        return $optionid > 0 ? ['data-excludebookedoptionid' => $optionid] : [];
+    }
+
+    /**
+     * SQL returning the ids of the users who already hold a place in the option: booked or on the waiting list.
+     *
+     * Reservations in the shopping cart and the notification list do not count:
+     * these users still need to be on the list to complete their booking.
+     *
+     * @param int $optionid
+     * @return array SQL and its params
+     */
+    public static function booked_users_sql(int $optionid): array {
+        $sql = "SELECT ba.userid
+                  FROM {booking_answers} ba
+                 WHERE ba.optionid = :excludebookedoptionid
+                       AND ba.waitinglist IN (:excludestatusbooked, :excludestatuswaitinglist)";
+        return [$sql, [
+            'excludebookedoptionid' => $optionid,
+            'excludestatusbooked' => MOD_BOOKING_STATUSPARAM_BOOKED,
+            'excludestatuswaitinglist' => MOD_BOOKING_STATUSPARAM_WAITINGLIST,
+        ]];
     }
 
     /**

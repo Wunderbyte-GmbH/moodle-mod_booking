@@ -208,9 +208,18 @@ class booking {
      * @param string $restrictsql Optional SQL restricting the user ids, e.g. from get_enrolled_sql(),
      *                            applied as "u.id IN ($restrictsql)" so the 100 rows limit only counts matches.
      * @param array $restrictparams Params of $restrictsql.
+     * @param string $excludesql Optional SQL returning user ids to leave out, applied as "u.id NOT IN ($excludesql)".
+     *                           Like $restrictsql it is part of the query, so the 100 rows limit only counts matches.
+     * @param array $excludeparams Params of $excludesql (named, and not named "paramN").
      * @return array
      */
-    public static function load_users(string $query, string $restrictsql = '', array $restrictparams = []) {
+    public static function load_users(
+        string $query,
+        string $restrictsql = '',
+        array $restrictparams = [],
+        string $excludesql = '',
+        array $excludeparams = []
+    ) {
         global $DB;
 
         $values = explode(' ', $query);
@@ -229,6 +238,7 @@ class booking {
 
         // We do not load any deleted, suspended or unconfirmed users.
         $restrict = $restrictsql !== '' ? " AND u.id IN ($restrictsql)" : '';
+        $restrict .= $excludesql !== '' ? " AND u.id NOT IN ($excludesql)" : '';
         $sql = "SELECT * FROM (
                     SELECT u.id, u.firstname, u.lastname, u.email, $fullsql AS fulltextstring
                       FROM {user} u
@@ -238,7 +248,7 @@ class booking {
                        $restrict
                 ) AS fulltexttable";
 
-        $params = $restrictparams;
+        $params = array_merge($restrictparams, $excludeparams);
         if (!empty($query)) {
             // We search for every word extra to get better results.
             $firstrun = true;

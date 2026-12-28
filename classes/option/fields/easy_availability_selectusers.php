@@ -222,7 +222,8 @@ class easy_availability_selectusers extends field_base {
         $mform->setDefault('selectusersoverbookcheckbox', 'checked');
         $mform->hideIf('selectusersoverbookcheckbox', 'bo_cond_selectusers_restrict', 'notchecked');
 
-        $options = [
+        $optionid = (int)($formdata['id'] ?? $formdata['optionid'] ?? 0);
+        $options = selectusers::search_attributes($optionid) + [
             'multiple' => true,
             'noselectionstring' => get_string('choose...', 'mod_booking'),
             'ajax' => 'mod_booking/form_users_selector',
@@ -254,7 +255,6 @@ class easy_availability_selectusers extends field_base {
         $mform->hideIf('bo_cond_selectusers_userids', 'bo_cond_selectusers_restrict', 'notchecked');
 
         // The setting is offered when the site allows it, and kept visible where an option already uses it.
-        $optionid = (int)($formdata['id'] ?? $formdata['optionid'] ?? 0);
         if (selectusers::remove_after_booking_enabled() || selectusers::stored_removeafterbooking($optionid)) {
             $mform->addElement(
                 'advcheckbox',
