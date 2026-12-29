@@ -14,9 +14,9 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-namespace mod_booking\bo_availability\conditions;
+namespace mod_booking\bo_availability;
 
-use mod_booking\bo_availability\bo_info;
+use mod_booking\bo_availability\conditions\bookingpolicy;
 use mod_booking\booking_bookit;
 use mod_booking\booking_option_settings;
 use mod_booking\form\condition\bookingpolicy_form;
