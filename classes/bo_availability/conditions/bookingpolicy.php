@@ -25,10 +25,13 @@
 namespace mod_booking\bo_availability\conditions;
 
 use cache;
+use context_module;
 use context_system;
 use mod_booking\bo_availability\bo_condition;
 use mod_booking\bo_availability\bo_info;
 use mod_booking\booking_option_settings;
+use mod_booking\hook\booking_policy;
+use mod_booking\hook\booking_policy_accepted;
 use mod_booking\singleton_service;
 use MoodleQuickForm;
 
@@ -115,7 +118,10 @@ class bookingpolicy implements bo_condition {
 
         $bosettings = singleton_service::get_instance_of_booking_settings_by_cmid($settings->cmid);
 
-        if ($USER->id != $userid || empty($bosettings->bookingpolicy)) {
+        if (
+            $USER->id != $userid
+            || (empty($bosettings->bookingpolicy) && !self::ask($settings, $userid)->has_policy())
+        ) {
             $isavailable = true;
         }
 
@@ -155,26 +161,26 @@ class bookingpolicy implements bo_condition {
      */
     public function hard_block(booking_option_settings $settings, $userid): bool {
 
-        $hardblock = true;
-
         $context = context_system::instance();
         if (has_capability('mod/booking:overrideboconditions', $context)) {
             return false;
         }
 
         // The user might have accepted the booking policy for this booking option already.
-        // First, we see if we have something in the conditions cache.
-        $cache = cache::make('mod_booking', 'conditionforms');
-        $cachekey = $userid . '_' . $settings->id . '_bookingpolicy';
-
-        // The cache value is set to true, so we don't need to block.
-        if ($data = $cache->get($cachekey)) {
-            if ($data->bookingpolicy_checkbox == 1) {
-                $hardblock = false;
-            }
+        // The conditions cache holds what was ticked.
+        $data = cache::make('mod_booking', 'conditionforms')->get(self::cachekey((int)$userid, (int)$settings->id));
+        if (!$data) {
+            return true;
         }
 
-        return $hardblock;
+        $bosettings = singleton_service::get_instance_of_booking_settings_by_cmid($settings->cmid);
+        if (!empty($bosettings->bookingpolicy) && empty($data->bookingpolicy_checkbox)) {
+            return true;
+        }
+
+        // Terms of another plugin have to be accepted in their current version.
+        $policy = self::ask($settings, (int)$userid);
+        return $policy->has_policy() && ($data->policyreference ?? '') !== $policy->get_reference();
     }
 
     /**
@@ -299,5 +305,60 @@ class bookingpolicy implements bo_condition {
                 get_string('bocondalreadybookednotavailable', 'mod_booking');
         }
         return $description;
+    }
+
+    /**
+     * Asks other plugins for terms to accept, through the hook booking_policy.
+     *
+     * @param booking_option_settings $settings
+     * @param int $userid
+     * @return booking_policy
+     */
+    public static function ask(booking_option_settings $settings, int $userid): booking_policy {
+        $hook = new booking_policy(
+            (int)$settings->id,
+            context_module::instance((int)$settings->cmid),
+            $userid,
+            (new priceisset())->is_available($settings, $userid)
+        );
+        \core\di::get(\core\hook\manager::class)->dispatch($hook);
+        return $hook;
+    }
+
+    /**
+     * Key of what a user ticked for an option in the cache conditionforms.
+     *
+     * @param int $userid
+     * @param int $optionid
+     * @return string
+     */
+    public static function cachekey(int $userid, int $optionid): string {
+        return $userid . '_' . $optionid . '_bookingpolicy';
+    }
+
+    /**
+     * Tells other plugins that their terms were accepted with this booking. They have to be accepted anew for the
+     * next booking.
+     *
+     * @param int $optionid
+     * @param int $userid User who is booked.
+     * @param int $answerid Id of the booking.
+     */
+    public static function report_acceptance(int $optionid, int $userid, int $answerid): void {
+        global $USER;
+        // Somebody else who books for the user has not accepted anything.
+        if ($answerid <= 0 || (int)$USER->id !== $userid) {
+            return;
+        }
+        $cache = cache::make('mod_booking', 'conditionforms');
+        $key = self::cachekey($userid, $optionid);
+        $data = $cache->get($key);
+        if (!$data || empty($data->policyreference)) {
+            return;
+        }
+        $cache->delete($key);
+        \core\di::get(\core\hook\manager::class)->dispatch(
+            new booking_policy_accepted($data->policyreference, $optionid, $answerid, $userid, (int)$data->timeaccepted)
+        );
     }
 }

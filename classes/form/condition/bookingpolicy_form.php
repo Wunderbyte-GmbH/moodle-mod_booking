@@ -33,6 +33,8 @@ use cache;
 use context;
 use context_system;
 use core_form\dynamic_form;
+use mod_booking\bo_availability\conditions\bookingpolicy;
+use mod_booking\hook\booking_policy;
 use mod_booking\local\slotbooking\slot_review;
 use mod_booking\singleton_service;
 use mod_booking\subbookings\subbookings_info;
@@ -49,6 +51,9 @@ use stdClass;
 class bookingpolicy_form extends dynamic_form {
     /** @var int $id */
     private $id = null;
+
+    /** @var booking_policy|null $policy Terms of another plugin, null as long as nobody was asked. */
+    private ?booking_policy $policy = null;
 
     /**
      * Get context for dynamic submission.
@@ -84,10 +89,12 @@ class bookingpolicy_form extends dynamic_form {
 
         $cache = cache::make('mod_booking', 'conditionforms');
         $userid = $data->userid ?? $USER->id;
-        $cachekey = $userid . '_' . $optionid . '_bookingpolicy';
+        $cachekey = bookingpolicy::cachekey((int)$userid, (int)$optionid);
 
         if ($cachedata = $cache->get($cachekey)) {
-            $data->bookingpolicy_checkbox = $cachedata->bookingpolicy_checkbox;
+            $data->bookingpolicy_checkbox = $cachedata->bookingpolicy_checkbox ?? 0;
+            $reference = $this->get_policy()->get_reference();
+            $data->policy_checkbox = (int)($reference !== '' && ($cachedata->policyreference ?? '') === $reference);
         }
 
         $this->set_data($data);
@@ -105,9 +112,14 @@ class bookingpolicy_form extends dynamic_form {
 
         $cache = cache::make('mod_booking', 'conditionforms');
         $userid = $data->userid ?? $USER->id;
-        $cachekey = $userid . '_' . $data->id . '_bookingpolicy';
+        $cachekey = bookingpolicy::cachekey((int)$userid, (int)$data->id);
 
-        if ($data->bookingpolicy_checkbox == 1) {
+        // The validation makes sure that everything that is shown is ticked.
+        if (!empty($data->policy_checkbox)) {
+            $data->policyreference = $this->get_policy()->get_reference();
+            $data->timeaccepted = time();
+        }
+        if (!empty($data->bookingpolicy_checkbox) || !empty($data->policy_checkbox)) {
             $cache->set($cachekey, $data);
         } else {
             $cache->delete($cachekey);
@@ -122,6 +134,8 @@ class bookingpolicy_form extends dynamic_form {
      */
     public function definition(): void {
 
+        global $OUTPUT, $USER;
+
         $formdata = $this->_ajaxformdata;
         $mform = $this->_form;
 
@@ -132,19 +146,50 @@ class bookingpolicy_form extends dynamic_form {
         $bookingsettings = singleton_service::get_instance_of_booking_settings_by_cmid($settings->cmid);
 
         $mform->addElement('hidden', 'id', $id);
+        $mform->setType('id', PARAM_INT);
 
         // Slot options: "Review booking" - what is about to be booked, above the policy.
         if (slot_review::is_slot_option((int)$id)) {
-            global $OUTPUT, $USER;
             $review = slot_review::export_for_template((int)$id, (int)($formdata['userid'] ?? $USER->id));
             if (!empty($review)) {
                 $mform->addElement('html', $OUTPUT->render_from_template('mod_booking/slotbooking/booking_review', $review));
             }
         }
 
-        $mform->addElement('html', $bookingsettings->bookingpolicy);
+        $policy = $this->get_policy();
 
-        $mform->addElement('advcheckbox', 'bookingpolicy_checkbox', '', get_string('bookingpolicyagree', 'mod_booking'));
+        // Without terms of another plugin, the checkbox of the instance is always there.
+        if (!empty($bookingsettings->bookingpolicy) || !$policy->has_policy()) {
+            $mform->addElement('html', $bookingsettings->bookingpolicy);
+
+            $mform->addElement('advcheckbox', 'bookingpolicy_checkbox', '', get_string('bookingpolicyagree', 'mod_booking'));
+        }
+
+        if ($policy->has_policy()) {
+            $mform->addElement('html', $OUTPUT->render_from_template('mod_booking/condition/bookingpolicy_terms', [
+                'title' => $policy->get_title(),
+                'html' => $policy->get_content(),
+            ]));
+            $mform->addElement('advcheckbox', 'policy_checkbox', '', s($policy->get_label()));
+            // The version the user has read. After a change the form shows the new one.
+            $mform->addElement('hidden', 'policyshown', $policy->get_reference());
+            $mform->setType('policyshown', PARAM_RAW);
+            $mform->setConstant('policyshown', $policy->get_reference());
+        }
+    }
+
+    /**
+     * Terms of another plugin for this option and user.
+     *
+     * @return booking_policy
+     */
+    private function get_policy(): booking_policy {
+        global $USER;
+        if ($this->policy === null) {
+            $settings = singleton_service::get_instance_of_booking_option_settings((int)$this->_ajaxformdata['id']);
+            $this->policy = bookingpolicy::ask($settings, (int)$USER->id);
+        }
+        return $this->policy;
     }
 
     /**
@@ -156,8 +201,17 @@ class bookingpolicy_form extends dynamic_form {
     public function validation($data, $files): array {
         $errors = [];
 
-        if ($data['bookingpolicy_checkbox'] != 1) {
+        if ($this->_form->elementExists('bookingpolicy_checkbox') && empty($data['bookingpolicy_checkbox'])) {
             $errors['bookingpolicy_checkbox'] = get_string('bookingpolicynotchecked', 'mod_booking');
+        }
+
+        $policy = $this->get_policy();
+        if ($policy->has_policy()) {
+            if (empty($data['policy_checkbox'])) {
+                $errors['policy_checkbox'] = get_string('bookingpolicytermsnotchecked', 'mod_booking');
+            } else if (($this->_ajaxformdata['policyshown'] ?? '') !== $policy->get_reference()) {
+                $errors['policy_checkbox'] = get_string('bookingpolicytermschanged', 'mod_booking');
+            }
         }
 
         return $errors;
