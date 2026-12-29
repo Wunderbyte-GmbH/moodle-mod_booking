@@ -929,6 +929,11 @@ div.checkbox:has(label[for^="id_bo_cond_allowedtobookininstance_capabilitynotnee
     display: flex;
 }
 
+.mod_booking-policyterms-text {
+    max-height: 20rem;
+    overflow-wrap: anywhere;
+}
+
 .text-darkgreen {
     color: #146c43;
 }

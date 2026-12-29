@@ -8,6 +8,8 @@ mod_booking asks other plugins at certain points with [Moodle hooks](https://moo
 |------|---------|
 | [`restrict_options`](#restrict_options) | Which booking options may be shown to this user? |
 | [`option_purchasable`](#option_purchasable) | May this option be booked or bought now? |
+| [`booking_policy`](#booking_policy) | Which terms does the user have to accept before booking? |
+| [`booking_policy_accepted`](#booking_policy) | Tells which terms were accepted with a booking |
 | [`option_cancel_refund`](#option_cancel_refund) | Does a plugin refund the buyers itself when the option is cancelled? |
 | [`booking_review`](#slot-booking-summaries) | Rows for *Review booking* of a slot booking |
 | [`booking_change_review`](#slot-booking-summaries) | Rows for *Review change* of a slot booking |
@@ -117,6 +119,40 @@ public static function option_purchasable(\mod_booking\hook\option_purchasable $
 - The hook is asked per option and user, also for every option of a list. Remember results within the request.
 - Users with `mod/booking:overrideboconditions` in the system context are not blocked.
 - It also applies to options without a price. When only sales must stop, check the price in the callback.
+
+---
+
+## `booking_policy`
+
+Adds terms to the step *Booking policy*, e.g. the terms and conditions of a seller. The user has to accept them in addition to the booking policy of the booking instance.
+
+| Member | Meaning |
+|--------|---------|
+| `optionid`, `context`, `userid` | Option, its module context and the user who wants to book |
+| `bookeddirectly` | `true` when the user books without the shopping cart, i.e. the option has no price for them. Otherwise the checkout can show the terms. |
+| `set_policy(string $reference, string $title, string $label, \Closure $content)` | The terms: a reference that names them and their version, the heading of the closed text, the text of the checkbox, and a function that returns the terms as safe HTML. With several plugins, the first terms count. |
+
+After the booking, `booking_policy_accepted` hands the `reference` back with `optionid`, `answerid` (id in `booking_answers`), `userid` and `timeaccepted`.
+
+```php
+public static function booking_policy(\mod_booking\hook\booking_policy $hook): void {
+    if ($hook->bookeddirectly && $terms = \local_myplugin\terms::for_context($hook->context)) {
+        $hook->set_policy('local_myplugin:' . $terms->version, $terms->title, $terms->label, fn() => $terms->html());
+    }
+}
+
+public static function booking_policy_accepted(\mod_booking\hook\booking_policy_accepted $hook): void {
+    if (str_starts_with($hook->reference, 'local_myplugin:')) {
+        \local_myplugin\terms::store_acceptance($hook->reference, $hook->answerid, $hook->userid, $hook->timeaccepted);
+    }
+}
+```
+
+- The hook is asked per option and user, also for every option of a list. Remember results within the request; the text is only built when it is shown.
+- When the reference changes, the user has to accept again before booking.
+- Joining the waiting list counts as a booking: `booking_policy_accepted` comes then, not again when the user moves up.
+- Nobody is asked when somebody books for another user. Users with `mod/booking:overrideboconditions` in the system context are not blocked.
+- `booking_policy_accepted` goes to every plugin. Check that the reference is yours.
 
 ---
 

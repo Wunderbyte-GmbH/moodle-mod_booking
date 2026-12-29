@@ -40,6 +40,7 @@ use invalid_parameter_exception;
 use local_entities\entitiesrelation_handler;
 use mod_booking\local\autocreateoption;
 use mod_booking\local\entities_compat;
+use mod_booking\bo_availability\conditions\bookingpolicy;
 use mod_booking\bo_availability\conditions\customform;
 use mod_booking\bo_availability\conditions\slotbooking;
 use mod_booking\local\waitinglist\waitinglist_sync_status;
@@ -2523,6 +2524,9 @@ class booking_option {
         ) {
             return true;
         }
+
+        // Other plugins keep which of their terms were accepted with this booking.
+        bookingpolicy::report_acceptance((int)$this->optionid, (int)$user->id, $baid);
 
         // At this point, we trigger the after booking actions.
         // Depending on the status, we have different ways of continueing.
