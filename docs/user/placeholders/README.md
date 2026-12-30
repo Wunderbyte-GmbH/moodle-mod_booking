@@ -104,6 +104,7 @@ These placeholders resolve to properties of the **booking option** itself.
 | `{bookinglink}` | URL to the booking activity list page |
 | `{bookingoptiondetaillink}` | URL to the detail page of this booking option |
 | `{bookingconfirmationlink}` | URL the recipient can click to confirm their booking (used in confirmation workflow) |
+| `{acceptedterms}` | Link to the terms and conditions the recipient accepted with the booking (only if another plugin provides them, otherwise empty). Use it as `{#acceptedterms}…{/acceptedterms}` to leave out the whole line when there are none |
 | `{courselink}` | URL to the linked Moodle course (only if a course is linked) |
 | `{enrollink}` | URL to directly enrol the user into the linked course |
 | `{gotobookingoption}` | A "Go to booking option" button/link (HTML) |
