@@ -10,6 +10,7 @@ mod_booking asks other plugins at certain points with [Moodle hooks](https://moo
 | [`option_purchasable`](#option_purchasable) | May this option be booked or bought now? |
 | [`booking_policy`](#booking_policy) | Which terms does the user have to accept before booking? |
 | [`booking_policy_accepted`](#booking_policy) | Tells which terms were accepted with a booking |
+| [`accepted_terms`](#accepted_terms) | Which terms did the user accept with the booking? For messages |
 | [`option_cancel_refund`](#option_cancel_refund) | Does a plugin refund the buyers itself when the option is cancelled? |
 | [`booking_review`](#slot-booking-summaries) | Rows for *Review booking* of a slot booking |
 | [`booking_change_review`](#slot-booking-summaries) | Rows for *Review change* of a slot booking |
@@ -153,6 +154,19 @@ public static function booking_policy_accepted(\mod_booking\hook\booking_policy_
 - Joining the waiting list counts as a booking: `booking_policy_accepted` comes then, not again when the user moves up.
 - Nobody is asked when somebody books for another user. Users with `mod/booking:overrideboconditions` in the system context are not blocked.
 - `booking_policy_accepted` goes to every plugin. Check that the reference is yours.
+
+---
+
+## `accepted_terms`
+
+Asked when a message contains the placeholder `{acceptedterms}`. The plugin that keeps the acceptance (see [`booking_policy`](#booking_policy)) gives the link.
+
+| Member | Meaning |
+|--------|---------|
+| `optionid`, `userid` | Option and the user who receives the message |
+| `set_terms(string $title, \moodle_url $url)` | Text of the link and the page with exactly the accepted version. It should be readable without login and stay available. With several plugins, the first terms count. |
+
+Without an answer the placeholder is empty, and a section `{#acceptedterms}…{/acceptedterms}` is left out.
 
 ---
 

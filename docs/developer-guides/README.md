@@ -13,6 +13,7 @@ This page is the starting point for plugins that extend mod_booking or react to 
 | Hide booking options from users by a rule, in all lists | Hook `restrict_options` | [Hooks](HOOKS_API.md#restrict_options) |
 | Block booking or buying an option and say why | Hook `option_purchasable`, or `bookingrestriction` in a booking extension | [Hooks](HOOKS_API.md#option_purchasable), [Booking extensions](BOOKING_EXTENSIONS_API.md#11-workflow-classes) |
 | Let users accept terms before booking and keep the acceptance | Hooks `booking_policy`, `booking_policy_accepted` | [Hooks](HOOKS_API.md#booking_policy) |
+| Link the accepted terms in the confirmation email | Hook `accepted_terms`, placeholder `{acceptedterms}` | [Hooks](HOOKS_API.md#accepted_terms) |
 | Refund the buyers itself when an option is cancelled | Hook `option_cancel_refund` | [Hooks](HOOKS_API.md#option_cancel_refund) |
 | Add rows (price, terms, fees) to the summaries of a slot booking | Hooks `booking_review`, `booking_change_review`, `booking_extension_review` | [Hooks](HOOKS_API.md#slot-booking-summaries) |
 | Do something after a booking, a cancellation or a change | Moodle events | [Integrations](INTEGRATIONS.md#events) |

@@ -25,6 +25,7 @@
 $string['aboutmodaloptiondateform'] = 'Hier können Sie benutzerdefinierte Termine anlegen
 (z.B. bei Block-Veranstaltungen oder wenn einzelne Termine von der Terminserie abweichen).';
 $string['accept'] = 'Akzeptieren';
+$string['acceptedterms'] = 'Link zu den AGB, die der/die Nutzer:in mit der Buchung akzeptiert hat (leer, wenn es keine gibt)';
 $string['accessdenied'] = 'Zugriff verweigert';
 $string['action_createcertificate'] = 'Zertifikat erstellen';
 $string['action_createcertificate_certid'] = 'Zertifikat-ID';
@@ -3925,7 +3926,7 @@ $string['ruletemplatebookingoptionuncompleted'] = "Template - Buchungsoption abg
 $string['ruletemplatebookingoptionuncompletedbody'] = "Der Abschluss für die folgende Buchungsoption wurde rückgängig gemacht:<br>{bookingdetails}";
 $string['ruletemplatebookingoptionuncompletedsubject'] = "Buchungsoption abgeschlossen rückgängig gemacht";
 $string['ruletemplateconfirmbooking'] = "Template - Bestätige Buchung";
-$string['ruletemplateconfirmbookingbody'] = "Sehr geehrte/r {firstname} {lastname},<br>Vielen Dank für Ihre Buchung<br>{bookingdetails}<br>Alles Gute!";
+$string['ruletemplateconfirmbookingbody'] = "Sehr geehrte/r {firstname} {lastname},<br>Vielen Dank für Ihre Buchung<br>{bookingdetails}{#acceptedterms}<br>Für Ihre Buchung gelten diese AGB: {acceptedterms}{/acceptedterms}<br>Alles Gute!";
 $string['ruletemplateconfirmbookingsubject'] = "Sie haben erfolgreich gebucht";
 $string['ruletemplateconfirmwaitinglist'] = "Template - Bestätigung Wartelistenplatz";
 $string['ruletemplateconfirmwaitinglistbody'] = "Sehr geehrte/r {firstname} {lastname},<br>Sie befinden sich auf der Warteliste<br>{bookingdetails}<br>Alles Gute!";
@@ -3937,7 +3938,7 @@ $string['ruletemplatedaysbefore'] = "Template - Benachrichtigung n Tage vor Begi
 $string['ruletemplatedaysbeforebody'] = "Ihre Buchung startet in einigen Tagen:<br>{bookingdetails} <br> Um eine Übersicht über alle Buchungen zu erhalten, klicken Sie auf den folgenden Link: {bookinglink}<br> Hier geht's zum Kurs: {courselink}";
 $string['ruletemplatedaysbeforesubject'] = "Ihr Kurs fängt in einigen Tagen an";
 $string['ruletemplatepaymentconfirmation'] = "Template - Zahlung der Buchung bestätigt";
-$string['ruletemplatepaymentconfirmationbody'] = "Vielen Dank für Ihre Buchung!<br>Ihre Buchung {Title} mit dem Preis: {price} wurde erfolgreich gebucht.<br>Hier ist der der Bestätigungslink:<br>{bookingconfirmationlink}<br>Hier geht's zum Kurs:<br>{courselink}<br>Mit freundlichen Grüßen";
+$string['ruletemplatepaymentconfirmationbody'] = "Vielen Dank für Ihre Buchung!<br>Ihre Buchung {Title} mit dem Preis: {price} wurde erfolgreich gebucht.<br>Hier ist der der Bestätigungslink:<br>{bookingconfirmationlink}<br>Hier geht's zum Kurs:<br>{courselink}{#acceptedterms}<br>Für Ihre Buchung gelten diese AGB: {acceptedterms}{/acceptedterms}<br>Mit freundlichen Grüßen";
 $string['ruletemplatepaymentconfirmationsubject'] = "Zahlung von {Title} bestätigt";
 $string['ruletemplateselectusersuseradded'] = 'Template - Benutzer:in zu "Nur bestimmte Benutzer:in(nen) dürfen buchen" hinzugefügt';
 $string['ruletemplateselectusersuseraddedbody'] = 'Guten Tag {firstname} {lastname},<br>Sie wurden zu den Personen hinzugefügt, die "{title}" buchen dürfen:<br>{bookingdetails}<br>Hier können Sie buchen: {bookingoptiondetaillink}';

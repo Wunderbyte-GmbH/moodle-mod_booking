@@ -25,6 +25,7 @@
 $string['aboutmodaloptiondateform'] = 'Create custom dates
 (e.g. for blocked events or for single dates that differ from the date series).';
 $string['accept'] = 'Accept';
+$string['acceptedterms'] = 'Link to the terms and conditions the user accepted with the booking (empty without such terms)';
 $string['accessdenied'] = 'Access denied';
 $string['action_createcertificate'] = 'Create certificate';
 $string['action_createcertificate_certid'] = 'Certificate ID';
@@ -3912,7 +3913,7 @@ $string['ruletemplatebookingoptionuncompleted'] = "Template - Bookingoption comp
 $string['ruletemplatebookingoptionuncompletedbody'] = "The completion of the following booking option has been undone:<br>{bookingdetails}";
 $string['ruletemplatebookingoptionuncompletedsubject'] = "Completion undone";
 $string['ruletemplateconfirmbooking'] = "Template - Confirm booking";
-$string['ruletemplateconfirmbookingbody'] = "Dear {firstname} {lastname},<br>Thank you very much for your booking<br>{bookingdetails}<br>All the best!";
+$string['ruletemplateconfirmbookingbody'] = "Dear {firstname} {lastname},<br>Thank you very much for your booking<br>{bookingdetails}{#acceptedterms}<br>These terms apply to your booking: {acceptedterms}{/acceptedterms}<br>All the best!";
 $string['ruletemplateconfirmbookingsubject'] = "You have successfully booked";
 $string['ruletemplateconfirmwaitinglist'] = "Template - Confirm waiting list";
 $string['ruletemplateconfirmwaitinglistbody'] = "Dear {firstname} {lastname},<br>You are on the waiting list<br>{bookingdetails}<br>All the best!";
@@ -3924,7 +3925,7 @@ $string['ruletemplatedaysbefore'] = "Template - Notification n days before start
 $string['ruletemplatedaysbeforebody'] = "Your booking starts in a few days: {bookingdetails} <br> Name: {participant} <br> To get an overview of all bookings, click on the following link:{bookinglink}<br> Here is the link to the course: {courselink}";
 $string['ruletemplatedaysbeforesubject'] = "Your booking starts in a few days";
 $string['ruletemplatepaymentconfirmation'] = "Template - Payment for booking is confirmed";
-$string['ruletemplatepaymentconfirmationbody'] = "Thank you for your booking!<br>Your booking {Title} with the price: {price} has been successfully made.<br>Here is the confirmation link:<br>{bookingconfirmationlink}<br>Here is the course link:<br>{courselink}<br>Best regards";
+$string['ruletemplatepaymentconfirmationbody'] = "Thank you for your booking!<br>Your booking {Title} with the price: {price} has been successfully made.<br>Here is the confirmation link:<br>{bookingconfirmationlink}<br>Here is the course link:<br>{courselink}{#acceptedterms}<br>These terms apply to your booking: {acceptedterms}{/acceptedterms}<br>Best regards";
 $string['ruletemplatepaymentconfirmationsubject'] = "Payment for {Title} confirmed";
 $string['ruletemplateselectusersuseradded'] = 'Template - User added to "Only specific user(s) are allowed to book"';
 $string['ruletemplateselectusersuseraddedbody'] = 'Dear {firstname} {lastname},<br>you have been added to the users who are allowed to book "{title}":<br>{bookingdetails}<br>You can book here: {bookingoptiondetaillink}';
