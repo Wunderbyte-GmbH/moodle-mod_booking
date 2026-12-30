@@ -32,6 +32,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['acceptedterms'] = 'Link zu den AGB, die der/die Nutzer/in mit der Buchung akzeptiert hat (leer, wenn es keine gibt)';
 $string['activitycompletionsuccess'] = 'Alle Nutzer/innen wurden für den Aktivitätsabschluss ausgewählt';
 $string['addtocalendar_locked_desc'] = 'Wenn aktiviert, ist das Auswahlfeld "Zum Moodle-Kalender hinzufügen" im Formular der Buchungsoption auf die oben eingestellte Vorbelegung fixiert und kann von Bearbeiter/innen der Option nicht geändert werden. Nutzer-Kalendereinträge für gebuchte Optionen werden unabhängig davon weiterhin erstellt.';
 $string['addtocalendardefault_desc'] = 'Vorausgewählter Wert des Auswahlfelds "Zum Moodle-Kalender hinzufügen" beim Anlegen einer neuen Buchungsoption. "Website-Termin" greift nur für Nutzer/innen mit der Berechtigung mod/booking:createcalendarsiteevents (Administrator/innen haben sie immer) - für alle anderen wird stattdessen "Kurs-Termin" vorbelegt. Bestehende Buchungsoptionen, der CSV-Import und der Webservice sind von dieser Vorbelegung nicht betroffen.';
