@@ -237,7 +237,7 @@ class pricecategories_form extends dynamic_form {
      * @return void
      */
     protected function check_access_for_dynamic_submission(): void {
-        require_capability('moodle/site:config', context_system::instance());
+        require_capability('mod/booking:managepricecategories', context_system::instance());
     }
 
     /**
