@@ -37,7 +37,18 @@
  // Make sure the user is logged in.
 // No guest autologin.
 require_login(0, false);
-admin_externalpage_setup('modbookingpricecategories');
+// Activity module settings (and with them this admin page) exist only for users with moodle/site:config.
+// Others with mod/booking:managepricecategories (e.g. a site manager) get a standard page.
+if (has_capability('moodle/site:config', context_system::instance())) {
+    admin_externalpage_setup('modbookingpricecategories');
+} else {
+    require_capability('mod/booking:managepricecategories', context_system::instance());
+    $PAGE->set_context(context_system::instance());
+    $PAGE->set_url(new moodle_url('/mod/booking/pricecategories.php'));
+    $PAGE->set_pagelayout('admin');
+    $PAGE->set_title(get_string('pricecategories', 'mod_booking'));
+    $PAGE->set_heading(get_string('pricecategories', 'mod_booking'));
+}
 
 // Define URLs.
 $pageurl = new moodle_url('/mod/booking/pricecategories.php');
