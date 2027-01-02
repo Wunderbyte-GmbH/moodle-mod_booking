@@ -11,6 +11,9 @@ mod_booking asks other plugins at certain points with [Moodle hooks](https://moo
 | [`booking_policy`](#booking_policy) | Which terms does the user have to accept before booking? |
 | [`booking_policy_accepted`](#booking_policy) | Tells which terms were accepted with a booking |
 | [`accepted_terms`](#accepted_terms) | Which terms did the user accept with the booking? For messages |
+| [`option_form`](#option_form) | Adapts the form of a booking option |
+| [`option_saved`](#option_saved) | Tells that an option was saved, in the form or in any other way |
+| [`assistant_option_fields`](#assistant_option_fields) | Which custom fields should the AI assistant fill for a new option? |
 | [`option_cancel_refund`](#option_cancel_refund) | Does a plugin refund the buyers itself when the option is cancelled? |
 | [`booking_review`](#slot-booking-summaries) | Rows for *Review booking* of a slot booking |
 | [`booking_change_review`](#slot-booking-summaries) | Rows for *Review change* of a slot booking |
@@ -167,6 +170,52 @@ Asked when a message contains the placeholder `{acceptedterms}`. The plugin that
 | `set_terms(string $title, \moodle_url $url)` | Text of the link and the page with exactly the accepted version. It should be readable without login and stay available. With several plugins, the first terms count. |
 
 Without an answer the placeholder is empty, and a section `{#acceptedterms}…{/acceptedterms}` is left out.
+
+---
+
+## `option_form`
+
+Sent when the form of a booking option is complete and holds its values, both when it is shown and when it is submitted. Use it for custom fields your plugin owns.
+
+| Member | Meaning |
+|--------|---------|
+| `mform` | The form (`MoodleQuickForm`) |
+| `cmid`, `optionid` | Booking instance and option; `optionid` is 0 for a new option |
+
+```php
+public static function option_form(\mod_booking\hook\option_form $hook): void {
+    $mform = $hook->mform;
+    if (!$mform->elementExists('customfield_level')) {
+        return; // Hidden by the form configuration.
+    }
+    if (!$mform->isSubmitted() && !$mform->getElementValue('customfield_level')) {
+        $mform->getElement('customfield_level')->setValue('beginner');
+    }
+    $mform->addFormRule(static fn(array $data) => empty($data['customfield_level'])
+        ? ['customfield_level' => get_string('required')] : true);
+}
+```
+
+It is only sent for the form. Options are also created by import, web service, duplication and the AI assistant; use [`option_saved`](#option_saved) for these.
+
+---
+
+## `option_saved`
+
+Sent at the end of every save of a booking option, whether it comes from the form, an import, a web service, a duplication or the AI assistant, and also if nothing changed. Use it to complete custom fields your plugin owns.
+
+| Member | Meaning |
+|--------|---------|
+| `optionid` | The option, with all its data stored |
+| `isnew` | Whether the option was created just now |
+
+If you change the option, call `\mod_booking\booking_option::purge_cache_for_option($optionid)` afterwards. Do not call `booking_option::update()`, it would send the hook again. For a log of changes use the event `bookingoption_updated`; it is not sent for new options.
+
+---
+
+## `assistant_option_fields`
+
+Asked when the AI assistant gets the description of its skills for booking options. `add_field(string $shortname, string $instruction)` names a custom field the assistant should fill for a new option, with one short English sentence on what belongs there. Keep it short, because it is part of every request.
 
 ---
 

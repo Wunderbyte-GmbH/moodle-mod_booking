@@ -6415,6 +6415,11 @@ class booking_option {
             $bo->enrol_user_coursestart($bookeduser->id);
         }
 
+        // Tell other plugins, e.g. to complete the custom fields they own.
+        \core\di::get(\core\hook\manager::class)->dispatch(
+            new \mod_booking\hook\option_saved((int)$newoption->id, empty($originaloptionid))
+        );
+
         return $newoption->id;
     }
 
