@@ -187,6 +187,10 @@ class customfields extends field_base {
             $oldvalue = $data->get($data->datafield());
 
             $key = $data->get_form_element_name();
+            if (!property_exists($formdata, $key)) {
+                // A field that is not part of the data is not saved either, so it does not change.
+                continue;
+            }
             $newvalue = $formdata->$key ?? "";
             // Handling for editor fields.
             if (is_array($newvalue) && isset($newvalue['text'])) {

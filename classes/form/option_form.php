@@ -158,6 +158,12 @@ class option_form extends dynamic_form {
         $formdata = $this->_customdata ?? $this->_ajaxformdata;
 
         fields_info::definition_after_data($mform, $formdata);
+
+        // Other plugins may adapt the form, which holds its values now.
+        $optionid = (int)($formdata['id'] ?? 0) ?: (int)($formdata['optionid'] ?? 0);
+        $cmid = (int)($formdata['cmid'] ?? 0)
+            ?: (int)singleton_service::get_instance_of_booking_option_settings($optionid)->cmid;
+        \core\di::get(\core\hook\manager::class)->dispatch(new \mod_booking\hook\option_form($mform, $cmid, $optionid));
     }
 
     /**

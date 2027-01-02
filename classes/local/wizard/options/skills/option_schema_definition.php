@@ -16,6 +16,8 @@
 
 namespace mod_booking\local\wizard\options\skills;
 
+use mod_booking\hook\assistant_option_fields;
+
 /**
  * Shared option schema properties used by booking mutation tasks.
  *
@@ -30,6 +32,9 @@ class option_schema_definition {
      * @return array
      */
     public static function common_properties(): array {
+        // Custom fields other plugins want to have filled.
+        $pluginfields = new assistant_option_fields();
+        \core\di::get(\core\hook\manager::class)->dispatch($pluginfields);
         return [
             'description' => [
                 'type' => 'string',
@@ -40,8 +45,8 @@ class option_schema_definition {
             'address'     => ['type' => 'string', 'description' => 'Address of the venue.', 'required' => false],
             'optionfields' => [
                 'type' => 'object',
-                'description' => 'Booking option fields by field key, e.g. {"kursformat": "Präsenz"}; a select field takes '
-                    . 'one of its displayed values.',
+                'description' => trim('Booking option fields by field key, e.g. {"kursformat": "Präsenz"}; a select field takes '
+                    . 'one of its displayed values. ' . $pluginfields->get_text()),
                 'required' => false,
             ],
             'maxanswers'  => ['type' => 'integer', 'description' => 'Maximum number of participants. '
